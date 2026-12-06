@@ -20,6 +20,7 @@ import { waitNextPaint } from '../utils/asyncYield.js';
 import { reportRuntimeError } from '../utils/errorBoundary.js';
 import { showToast } from './toast.js';
 import { setButtonIconText } from './icons.js';
+import { openAnimated, closeAnimated, isElementOpen } from './motion.js';
 
 const MIDI_NOTE_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 const ROLE_LABELS = {
@@ -138,11 +139,11 @@ export class MidiStudioModal {
   open() {
     if (!this.el.midiStudioModal) return;
     this.actions.closeHeaderMenus?.();
-    this.el.midiStudioModal.classList.remove('hidden');
+    openAnimated(this.el.midiStudioModal);
   }
 
   closeAudioExportMenu() {
-    this.el.midiExportAudioDropdown?.classList.add('hidden');
+    closeAnimated(this.el.midiExportAudioDropdown, 145);
     this.el.midiExportAudioBtn?.setAttribute('aria-expanded', 'false');
   }
 
@@ -150,7 +151,7 @@ export class MidiStudioModal {
     this.closeAudioExportMenu();
     this.stopWavPreview();
     if (!this.el.midiStudioModal) return;
-    this.el.midiStudioModal.classList.add('hidden');
+    closeAnimated(this.el.midiStudioModal, 155);
   }
 
   populateSelects() {
@@ -359,10 +360,10 @@ export class MidiStudioModal {
     this.el.midiExportAudioBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
       if (!this.state.lastResult || this.state.busy || !this.el.midiExportAudioDropdown) return;
-      const willOpen = this.el.midiExportAudioDropdown.classList.contains('hidden');
+      const willOpen = !isElementOpen(this.el.midiExportAudioDropdown);
       this.closeAudioExportMenu();
       if (willOpen) {
-        this.el.midiExportAudioDropdown.classList.remove('hidden');
+        openAnimated(this.el.midiExportAudioDropdown);
         this.el.midiExportAudioBtn.setAttribute('aria-expanded', 'true');
       }
     });

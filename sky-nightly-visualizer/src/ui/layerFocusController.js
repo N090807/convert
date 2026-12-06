@@ -38,7 +38,14 @@ export class LayerFocusController {
       const s = store.getState();
       const layer = s.song?.layers?.[s.focusLayer];
       if (layer) {
-        openLayerInfoPopover(this.el.focusInfoBtn, { layer, index: s.focusLayer, songPitch: s.song.pitch });
+        openLayerInfoPopover(this.el.focusInfoBtn, {
+          layer,
+          index: s.focusLayer,
+          songPitch: s.song.pitch,
+          song: s.song,
+          onApplyRecommendation: (instId, pitch) =>
+            this.actions.applyInstrumentRecommendation?.(s.focusLayer, instId, pitch)
+        });
       }
     });
     this.el.focusPracticeBtn?.addEventListener('click', () => {

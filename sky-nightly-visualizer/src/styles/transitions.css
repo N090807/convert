@@ -95,6 +95,110 @@
   }
 }
 
+@keyframes uiSpringPopIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes uiSpringPopOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -5px, 0) scale(0.96);
+  }
+}
+
+@keyframes sidebarFlyoutOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(-8px, 0, 0) scale(0.97);
+  }
+}
+
+@keyframes backdropFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes modalScaleOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.965);
+  }
+}
+
+@keyframes drawerSpringOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(20px, 0, 0);
+  }
+}
+
+@keyframes bottomSheetIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes bottomSheetOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.985);
+  }
+}
+
+@keyframes paneSlideFromRight {
+  from {
+    opacity: 0;
+    transform: translate3d(12px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes paneSlideFromLeft {
+  from {
+    opacity: 0;
+    transform: translate3d(-12px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 /* Stage & Workspace View Transitions */
 .empty-state:not(.hidden),
 .multi-grid:not(.hidden),
@@ -126,20 +230,59 @@
 #composerSkyViewWrap:not(.hidden),
 #composerGridWrap:not(.hidden),
 .settings-tab-pane:not(.hidden),
+.phone-tab-pane:not(.hidden),
 .layer-vol-row:not(.hidden),
 .chip-vol-wrap:not(.hidden),
 .ab-loop-group:not(.hidden) {
   animation: subPaneFade 0.18s var(--ease-out-expo) both;
 }
 
-/* Sidebar Portaled Flyouts, Modals, Backdrops & Drawers */
+.settings-tab-pane.slide-from-right:not(.hidden),
+.phone-tab-pane.slide-from-right:not(.hidden) {
+  animation: paneSlideFromRight 0.22s var(--ease-spring) both;
+}
+
+.settings-tab-pane.slide-from-left:not(.hidden),
+.phone-tab-pane.slide-from-left:not(.hidden) {
+  animation: paneSlideFromLeft 0.22s var(--ease-spring) both;
+}
+
+/* Sidebar Portaled Flyouts, Popovers, Dropdowns, Modals & Drawers */
+.dropdown-menu:not(.hidden):not(.sidebar-flyout-panel),
+.layer-info-popover:not(.hidden) {
+  animation: uiSpringPopIn 0.2s cubic-bezier(0.22, 1.12, 0.36, 1) both;
+}
+
+.dropdown-menu.ui-closing:not(.sidebar-flyout-panel),
+.layer-info-popover.ui-closing {
+  animation: uiSpringPopOut 0.14s ease-in both;
+  pointer-events: none;
+}
+
 .sidebar-flyout-panel:not(.hidden) {
-  animation: sidebarFlyoutIn 0.2s var(--ease-spring) both;
+  animation: sidebarFlyoutIn 0.22s cubic-bezier(0.22, 1.1, 0.36, 1) both;
+}
+
+.sidebar-flyout-panel.ui-closing {
+  animation: sidebarFlyoutOut 0.14s ease-in both;
+  pointer-events: none;
 }
 
 @media (max-width: 860px) {
   .sidebar-flyout-panel:not(.hidden) {
-    animation: barDropIn 0.2s var(--ease-spring) both;
+    animation: barDropIn 0.22s var(--ease-spring) both;
+  }
+  .sidebar-flyout-panel.ui-closing {
+    animation: uiSpringPopOut 0.14s ease-in both;
+  }
+}
+
+@media (max-width: 680px) {
+  .layer-info-popover:not(.hidden) {
+    animation: bottomSheetIn 0.24s var(--ease-spring) both;
+  }
+  .layer-info-popover.ui-closing {
+    animation: bottomSheetOut 0.15s ease-in both;
   }
 }
 
@@ -149,14 +292,31 @@
   animation: backdropFadeIn 0.18s ease-out both;
 }
 
+.midi-modal-backdrop.ui-closing,
+.help-modal-backdrop.ui-closing,
+.sidebar-backdrop.ui-closing {
+  animation: backdropFadeOut 0.15s ease-in both;
+  pointer-events: none;
+}
+
 .midi-modal-backdrop:not(.hidden) .midi-modal-dialog,
 .help-modal-backdrop:not(.hidden) .help-modal-dialog {
-  animation: modalScaleIn 0.22s var(--ease-spring) both;
+  animation: modalScaleIn 0.24s cubic-bezier(0.22, 1.08, 0.36, 1) both;
+}
+
+.midi-modal-backdrop.ui-closing .midi-modal-dialog,
+.help-modal-backdrop.ui-closing .help-modal-dialog {
+  animation: modalScaleOut 0.15s ease-in both;
 }
 
 .appearance-drawer:not(.hidden),
 body.phone-studio .phone-studio-panel {
   animation: drawerSpringIn 0.24s var(--ease-spring) both;
+}
+
+.appearance-drawer.ui-closing {
+  animation: drawerSpringOut 0.15s ease-in both;
+  pointer-events: none;
 }
 
 /* Tactile Micro-Interactions (GPU-only) */
@@ -237,10 +397,14 @@ body.phone-studio .phone-studio-panel {
   #composerSkyViewWrap:not(.hidden),
   #composerGridWrap:not(.hidden),
   .settings-tab-pane:not(.hidden),
+  .phone-tab-pane:not(.hidden),
   .layer-vol-row:not(.hidden),
   .chip-vol-wrap:not(.hidden),
   .ab-loop-group:not(.hidden),
+  .dropdown-menu:not(.hidden),
+  .layer-info-popover:not(.hidden),
   .sidebar-flyout-panel:not(.hidden),
+  .ui-closing,
   .midi-modal-backdrop:not(.hidden),
   .help-modal-backdrop:not(.hidden),
   .sidebar-backdrop:not(.hidden),
@@ -251,6 +415,7 @@ body.phone-studio .phone-studio-panel {
     animation: none !important;
   }
 
+  .settings-tabs::before,
   .sidebar-nav-item,
   .sidebar-nav-item .ui-icon,
   .menu-item,

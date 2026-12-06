@@ -17,6 +17,22 @@ const impulseResponseCache = new WeakMap();
 const softClipCurveCache = new Map();
 
 /**
+ * Detect mobile / touch-viewport runtime where OS efficiency-core scheduling
+ * and micro-speaker resonance require larger AudioContext ring buffers,
+ * shorter convolver IR, tighter voice caps, and higher high-pass protection.
+ */
+export function isMobileAudioDevice() {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+      return window.innerWidth <= 900 || (typeof navigator !== 'undefined' && /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent || ''));
+    }
+  } catch (_) {}
+  const touchPts = typeof navigator !== 'undefined' ? (navigator.maxTouchPoints || 0) : 0;
+  return touchPts > 0 && window.innerWidth <= 900;
+}
+
+/**
  * Compute ensemble gain headroom scale so multi-layer arrangements (6–16 layers)
  * do not saturate the compressor/limiter or distort weak laptop/phone speakers.
  */
@@ -186,28 +202,47 @@ export class SkyAudioEngine {
       return;
     }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    try {
-      this.ctx = new AudioCtx({ latencyHint: 0.032 });
-    } catch (_) {
-      this.ctx = new AudioCtx();
+    const isMobile = isMobileAudioDevice();
+    this.isMobileProfile = isMobile;
+    if (isMobile) {
+      this.lookaheadMs = 210;
+      try {
+        this.ctx = new AudioCtx({ latencyHint: 'playback', sampleRate: 44100 });
+      } catch (_) {
+        try {
+          this.ctx = new AudioCtx({ latencyHint: 'playback' });
+        } catch (__) {
+          this.ctx = new AudioCtx();
+        }
+      }
+    } else {
+      try {
+        this.ctx = new AudioCtx({ latencyHint: 0.036 });
+      } catch (_) {
+        this.ctx = new AudioCtx();
+      }
     }
     const now = this.ctx.currentTime;
 
     this.reverbHpFilter = this.ctx.createBiquadFilter();
     this.reverbHpFilter.type = 'highpass';
-    this.reverbHpFilter.frequency.setValueAtTime(170, now);
+    this.reverbHpFilter.frequency.setValueAtTime(isMobile ? 210 : 170, now);
     this.reverbHpFilter.Q.setValueAtTime(0.707, now);
+
+    const hpFreq = this.speakerSafeMode ? (isMobile ? 135 : 92) : 36;
+    const mudFreq = isMobile ? 205 : 185;
+    const mudGain = this.speakerSafeMode ? (isMobile ? -3.6 : -3.2) : 0;
 
     this.speakerHpFilter = this.ctx.createBiquadFilter();
     this.speakerHpFilter.type = 'highpass';
-    this.speakerHpFilter.frequency.setValueAtTime(this.speakerSafeMode ? 92 : 36, now);
+    this.speakerHpFilter.frequency.setValueAtTime(hpFreq, now);
     this.speakerHpFilter.Q.setValueAtTime(0.707, now);
 
     this.speakerMudFilter = this.ctx.createBiquadFilter();
     this.speakerMudFilter.type = 'peaking';
-    this.speakerMudFilter.frequency.setValueAtTime(185, now);
+    this.speakerMudFilter.frequency.setValueAtTime(mudFreq, now);
     this.speakerMudFilter.Q.setValueAtTime(1.1, now);
-    this.speakerMudFilter.gain.setValueAtTime(this.speakerSafeMode ? -3.2 : 0, now);
+    this.speakerMudFilter.gain.setValueAtTime(mudGain, now);
 
     this.compressor = this.ctx.createDynamicsCompressor();
     this.compressor.threshold.setValueAtTime(-11, now);
@@ -239,9 +274,11 @@ export class SkyAudioEngine {
     this.refGain.gain.setValueAtTime(this.compareWavEnabled ? 1.0 : 0.0, now);
 
     const preset = REVERB_PRESETS[this.reverbPreset] || REVERB_PRESETS.forest;
-    const irDur = this.speakerSafeMode ? Math.min(preset.duration, 2.0) : preset.duration;
+    const maxIrDur = isMobile ? 1.1 : 2.0;
+    const irDur = this.speakerSafeMode ? Math.min(preset.duration, maxIrDur) : (isMobile ? Math.min(preset.duration, 1.8) : preset.duration);
+    const irDecay = (this.speakerSafeMode && isMobile) ? preset.decay + 0.55 : preset.decay;
     this.convolver = this.ctx.createConvolver();
-    this.convolver.buffer = createImpulseResponse(irDur, preset.decay, this.ctx, preset.damp);
+    this.convolver.buffer = createImpulseResponse(irDur, irDecay, this.ctx, preset.damp);
 
     this.analyser = this.ctx.createAnalyser();
     this.analyser.fftSize = 128;
@@ -374,16 +411,20 @@ export class SkyAudioEngine {
     this.speakerSafeMode = next;
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
+    const isMobile = Boolean(this.isMobileProfile || isMobileAudioDevice());
     if (this.speakerHpFilter) {
-      this.speakerHpFilter.frequency.setTargetAtTime(next ? 92 : 36, now, 0.025);
+      this.speakerHpFilter.frequency.setTargetAtTime(next ? (isMobile ? 135 : 92) : 36, now, 0.025);
     }
     if (this.speakerMudFilter) {
-      this.speakerMudFilter.gain.setTargetAtTime(next ? -3.2 : 0, now, 0.025);
+      this.speakerMudFilter.frequency.setTargetAtTime(isMobile ? 205 : 185, now, 0.025);
+      this.speakerMudFilter.gain.setTargetAtTime(next ? (isMobile ? -3.6 : -3.2) : 0, now, 0.025);
     }
     if (this.convolver) {
       const preset = REVERB_PRESETS[this.reverbPreset] || REVERB_PRESETS.forest;
-      const irDur = next ? Math.min(preset.duration, 2.0) : preset.duration;
-      this.convolver.buffer = createImpulseResponse(irDur, preset.decay, this.ctx, preset.damp);
+      const maxIr = isMobile ? 1.1 : 2.0;
+      const irDur = next ? Math.min(preset.duration, maxIr) : (isMobile ? Math.min(preset.duration, 1.8) : preset.duration);
+      const irDecay = (next && isMobile) ? preset.decay + 0.55 : preset.decay;
+      this.convolver.buffer = createImpulseResponse(irDur, irDecay, this.ctx, preset.damp);
     }
   }
 
@@ -412,8 +453,11 @@ export class SkyAudioEngine {
     }
 
     if (this.ctx && this.convolver && prevPreset !== preset.id) {
-      const irDur = this.speakerSafeMode ? Math.min(preset.duration, 2.0) : preset.duration;
-      this.convolver.buffer = createImpulseResponse(irDur, preset.decay, this.ctx, preset.damp);
+      const isMobile = Boolean(this.isMobileProfile || isMobileAudioDevice());
+      const maxIr = isMobile ? 1.1 : 2.0;
+      const irDur = this.speakerSafeMode ? Math.min(preset.duration, maxIr) : (isMobile ? Math.min(preset.duration, 1.8) : preset.duration);
+      const irDecay = (this.speakerSafeMode && isMobile) ? preset.decay + 0.55 : preset.decay;
+      this.convolver.buffer = createImpulseResponse(irDur, irDecay, this.ctx, preset.damp);
     }
     if (this.ctx && this.reverbSend && !this.compareWavEnabled) {
       this.reverbSend.gain.setTargetAtTime(this.getEffectiveReverbSendGain(), this.ctx.currentTime, 0.03);
@@ -689,7 +733,8 @@ export class SkyAudioEngine {
       this.startReferenceSourceAt(this.seekOffsetMs);
     }
     this.schedulerTick();
-    this.schedulerTimer = setInterval(() => this.schedulerTick(), 22);
+    const tickIntervalMs = this.isMobileProfile ? 32 : 22;
+    this.schedulerTimer = setInterval(() => this.schedulerTick(), tickIntervalMs);
     if (this.onPlayStateChange) this.onPlayStateChange(true);
   }
 
@@ -798,7 +843,8 @@ export class SkyAudioEngine {
       this.activeKeyVoices.set(voiceKey, tracker);
     }
 
-    const maxVoices = this.speakerSafeMode ? 36 : 64;
+    const isMobile = Boolean(this.isMobileProfile);
+    const maxVoices = this.speakerSafeMode ? (isMobile ? 22 : 36) : (isMobile ? 42 : 64);
     while (this.activeSources.size >= maxVoices) {
       let victim = null;
       let fallbackVictim = null;
@@ -1212,7 +1258,8 @@ export class SkyAudioEngine {
       const naturalDur = buffer.duration / rate;
       let stopAt = null;
       if (trackActive) {
-        const maxOneShotSec = this.speakerSafeMode ? 2.2 : 3.6;
+        const isMobile = Boolean(this.isMobileProfile);
+        const maxOneShotSec = this.speakerSafeMode ? (isMobile ? 1.65 : 2.2) : (isMobile ? 2.6 : 3.6);
         if (naturalDur > maxOneShotSec) {
           const fadeTail = 0.22;
           env.gain.setValueAtTime(1.0, startTime + Math.max(0.05, maxOneShotSec - fadeTail));

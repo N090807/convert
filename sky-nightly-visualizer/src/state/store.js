@@ -127,7 +127,12 @@ export const store = createStore({
   phoneHideMuted: true,
   phoneShowBorder: true,
   phoneSafeZone: false,
+  phoneFontScale: 100,
+  phoneBoardScale: 100,
+  phoneCustomSubtitle: '',
+  phonePanelCollapsed: false,
   videoResolution: '1080p',
+  videoFps: 30,
   lyrics: [],
   currentLyricText: '',
 

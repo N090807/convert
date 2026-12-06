@@ -13,6 +13,7 @@ import {
 import { showToast } from './toast.js';
 import { svgIcon, setButtonIconText } from './icons.js';
 import { positionSidebarFlyout } from './sidebarController.js';
+import { openAnimated, closeAnimated, isElementOpen } from './motion.js';
 
 export class PlaylistController {
   constructor(el, actions) {
@@ -28,12 +29,12 @@ export class PlaylistController {
   }
 
   hasOpenPopover() {
-    return Boolean(this.el.playlistPopover && !this.el.playlistPopover.classList.contains('hidden'));
+    return isElementOpen(this.el.playlistPopover);
   }
 
   closePopover() {
     if (!this.el.playlistPopover) return;
-    this.el.playlistPopover.classList.add('hidden');
+    closeAnimated(this.el.playlistPopover, 145);
     if (this.el.playlistMenuBtn) this.el.playlistMenuBtn.setAttribute('aria-expanded', 'false');
   }
 
@@ -41,11 +42,11 @@ export class PlaylistController {
     if (this.el.playlistMenuBtn) {
       this.el.playlistMenuBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        const willOpen = this.el.playlistPopover.classList.contains('hidden');
+        const willOpen = !isElementOpen(this.el.playlistPopover);
         this.actions.closeHeaderMenus?.();
         if (willOpen) {
           this.actions.closeMobileSidebar?.();
-          this.el.playlistPopover.classList.remove('hidden');
+          openAnimated(this.el.playlistPopover);
           this.el.playlistMenuBtn.setAttribute('aria-expanded', 'true');
           this.render();
           positionSidebarFlyout(this.el.playlistMenuBtn, this.el.playlistPopover);

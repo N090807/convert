@@ -421,7 +421,12 @@ function gatherElements() {
     phoneProgressFill: byId('phoneProgressFill'),
     phoneProgressTime: byId('phoneProgressTime'),
     phoneStudioPanel: byId('phoneStudioPanel'),
+    phoneCollapseBtn: byId('phoneCollapseBtn'),
+    phoneFloatingExpandBtn: byId('phoneFloatingExpandBtn'),
     phoneCloseBtn: byId('phoneCloseBtn'),
+    phoneTabsBar: byId('phoneTabsBar'),
+    phonePaneLayout: byId('phonePaneLayout'),
+    phonePaneExport: byId('phonePaneExport'),
     phoneRatioGroup: byId('phoneRatioGroup'),
     phoneColsGroup: byId('phoneColsGroup'),
     phoneViewBtn: byId('phoneViewBtn'),
@@ -432,7 +437,13 @@ function gatherElements() {
     phoneHideMuted: byId('phoneHideMuted'),
     phoneShowBorder: byId('phoneShowBorder'),
     phoneSafeZoneChk: byId('phoneSafeZoneChk'),
+    phoneFontScaleSlider: byId('phoneFontScaleSlider'),
+    phoneFontScaleVal: byId('phoneFontScaleVal'),
+    phoneBoardScaleSlider: byId('phoneBoardScaleSlider'),
+    phoneBoardScaleVal: byId('phoneBoardScaleVal'),
+    phoneSubtitleInput: byId('phoneSubtitleInput'),
     phoneResGroup: byId('phoneResGroup'),
+    phoneFpsGroup: byId('phoneFpsGroup'),
     phoneCountdownGroup: byId('phoneCountdownGroup'),
     phoneRecStartBtn: byId('phoneRecStartBtn'),
     phoneRecordWebmBtn: byId('phoneRecordWebmBtn'),
@@ -517,7 +528,11 @@ function bootstrap() {
     phoneHideMuted: saved.phoneHideMuted,
     phoneShowBorder: saved.phoneShowBorder,
     phoneSafeZone: saved.phoneSafeZone,
+    phoneFontScale: saved.phoneFontScale ?? 100,
+    phoneBoardScale: saved.phoneBoardScale ?? 100,
+    phoneCustomSubtitle: saved.phoneCustomSubtitle ?? '',
     videoResolution: saved.videoResolution,
+    videoFps: saved.videoFps === 60 ? 60 : 30,
     countdownSec: saved.countdownSec
   }, null);
 
@@ -1241,6 +1256,28 @@ function bootstrap() {
       store.emit('layer:updated', { index: idx });
     },
 
+    async applyInstrumentRecommendation(idx, instId, suggestedPitch = null) {
+      const song = store.getState().song;
+      if (!song || !song.layers[idx] || !instId) return;
+      const shouldSetPitch = Boolean(
+        suggestedPitch &&
+        PITCH_OFFSETS[suggestedPitch] !== undefined &&
+        song.layers[idx].pitch !== suggestedPitch
+      );
+      const dispName = getInstrumentDisplayName(instId);
+      const loadPromise = actions.setLayerInstrument(idx, instId);
+      if (shouldSetPitch) {
+        actions.setLayerPitch(idx, suggestedPitch);
+      }
+      showToast(
+        shouldSetPitch
+          ? `Đã đổi tầng #${idx + 1} sang ${dispName} · Tông ${suggestedPitch}`
+          : `Đã đổi tầng #${idx + 1} sang ${dispName}`,
+        { type: 'success', duration: 2400 }
+      );
+      await loadPromise;
+    },
+
     resetLayerToDefault(idx) {
       const song = store.getState().song;
       if (!song || !song.layers[idx]) return;
@@ -1643,15 +1680,19 @@ function bootstrap() {
     frameCount++;
 
     const s = store.getState();
+    const isMobile = canvasManager.isMobileViewport();
     const soundActive = engine.isActivelyProducingSound() || interaction.hasAnyActiveInput();
-    if (s.bgAudioReactive && soundActive && engine.getFrequencyData(spectrumFreqBuf)) {
-      let sum = 0;
-      for (let i = 0; i < 24; i++) sum += spectrumFreqBuf[i];
-      starfield.setAudioLevel(sum / (24 * 210));
+    // Throttle cross-thread FFT reads (~20fps) to avoid locking the WebAudio render thread on mobile
+    if (s.bgAudioReactive && soundActive) {
+      if ((frameCount % 3) === 0 && engine.getFrequencyData(spectrumFreqBuf)) {
+        let sum = 0;
+        for (let i = 0; i < 24; i++) sum += spectrumFreqBuf[i];
+        starfield.setAudioLevel(sum / (24 * 210));
+      }
     } else {
       starfield.setAudioLevel(0);
     }
-    const heavyFrame = !s.isRecording && (emaFrameMs > 25 || (s.speakerSafeMode && (s.song?.layers?.length || 0) >= 8));
+    const heavyFrame = !s.isRecording && (isMobile || emaFrameMs > 25 || (s.speakerSafeMode && (s.song?.layers?.length || 0) >= 8));
     if (!heavyFrame || (frameCount & 1) === 0) {
       starfield.render(perfNow);
     }
@@ -1793,6 +1834,8 @@ function bootstrap() {
         for (let l = 0; l < multiGrid.cards.length; l++) {
           if (s.focusLayer >= 0 && l !== s.focusLayer) continue;
           const cardObj = multiGrid.cards[l];
+          // Skip expensive 2D draws for cards scrolled completely out of mobile/desktop viewport
+          if (!s.isRecording && s.focusLayer < 0 && !canvasManager.isVisible(cardObj.canvas)) continue;
           const maps = interaction.getLayerMaps(l);
           const audible = engine.isLayerAudible(l);
           const isSingleOrFree = Boolean(s.song.isFreePlay || layerCount === 1 || l === s.focusLayer);

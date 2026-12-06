@@ -14,6 +14,7 @@ import {
 } from '../state/persistence.js';
 import { taskProgress } from './taskProgress.js';
 import { showToast } from './toast.js';
+import { openAnimated, closeAnimated, isElementOpen } from './motion.js';
 
 const DEFAULT_APPEARANCE = {
   themeId: 'night',
@@ -89,19 +90,19 @@ export class AppearanceController {
   }
 
   isOpen() {
-    return Boolean(this.el.appearanceDrawer && !this.el.appearanceDrawer.classList.contains('hidden'));
+    return isElementOpen(this.el.appearanceDrawer);
   }
 
   open() {
     if (!this.el.appearanceDrawer) return;
     this.actions.closeHeaderMenus?.();
-    this.el.appearanceDrawer.classList.remove('hidden');
+    openAnimated(this.el.appearanceDrawer);
     this.el.appearanceHeaderBtn?.classList.add('active');
     this.syncUI();
   }
 
   close() {
-    this.el.appearanceDrawer?.classList.add('hidden');
+    closeAnimated(this.el.appearanceDrawer, 155);
     this.el.appearanceHeaderBtn?.classList.remove('active');
   }
 

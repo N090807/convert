@@ -12,7 +12,9 @@ import {
   isInstrumentSustainable,
   resolveBuiltinInstrument
 } from '../config/instruments.js';
+import { isSongMultiPitch, recommendInstrumentsForLayer } from '../audio/instrumentRecommender.js';
 import { svgIcon } from './icons.js';
+import { openAnimated, closeAnimated, isElementOpen } from './motion.js';
 
 const ROLE_LABELS = {
   melody: 'Melody',
@@ -38,7 +40,7 @@ function ensurePopoverEl() {
   if (!boundGlobal) {
     boundGlobal = true;
     document.addEventListener('click', (e) => {
-      if (!popoverEl || popoverEl.classList.contains('hidden')) return;
+      if (!isElementOpen(popoverEl)) return;
       if (popoverEl.contains(e.target)) return;
       if (currentAnchor && currentAnchor.contains(e.target)) return;
       closeLayerInfoPopover();
@@ -56,12 +58,17 @@ function ensurePopoverEl() {
 }
 
 export function isLayerInfoOpen() {
-  return Boolean(popoverEl && !popoverEl.classList.contains('hidden'));
+  return isElementOpen(popoverEl);
 }
 
-export function closeLayerInfoPopover() {
+export function closeLayerInfoPopover(immediate = false) {
   if (popoverEl) {
-    popoverEl.classList.add('hidden');
+    if (immediate) {
+      popoverEl.classList.remove('ui-closing');
+      popoverEl.classList.add('hidden');
+    } else {
+      closeAnimated(popoverEl, 145);
+    }
   }
   if (currentAnchor) {
     currentAnchor.classList.remove('active');
@@ -85,20 +92,32 @@ function addRow(listEl, label, value, muted = false) {
 /**
  * Open or toggle the anchored Layer Info popover for a visualizer or composer layer.
  */
-export function openLayerInfoPopover(anchorEl, payload) {
+export function openLayerInfoPopover(anchorEl, payload, opts = {}) {
   if (typeof document === 'undefined' || !payload || !payload.layer) return;
 
-  if (isLayerInfoOpen() && currentAnchor === anchorEl) {
+  if (!opts.forceRefresh && isLayerInfoOpen() && currentAnchor === anchorEl) {
     closeLayerInfoPopover();
     return;
   }
 
-  closeLayerInfoPopover();
+  if (!opts.forceRefresh) {
+    closeLayerInfoPopover(true);
+  }
   const el = ensurePopoverEl();
+  if (currentAnchor && currentAnchor !== anchorEl) {
+    currentAnchor.classList.remove('active');
+  }
   currentAnchor = anchorEl || null;
   currentAnchor?.classList.add('active');
 
-  const { layer, index = 0, songPitch = 'C', columnSpanText = null } = payload;
+  const {
+    layer,
+    index = 0,
+    songPitch = 'C',
+    columnSpanText = null,
+    song = null,
+    onApplyRecommendation = null
+  } = payload;
   const instDisplay = getInstrumentDisplayName(layer.name);
   const builtin = resolveBuiltinInstrument(layer.name);
   const keyCount = builtin?.keyCount || 15;
@@ -207,8 +226,76 @@ export function openLayerInfoPopover(anchorEl, payload) {
     }
   }
 
+  // Smart instrument (+ pitch) recommendations
+  if (song && typeof onApplyRecommendation === 'function') {
+    const recs = recommendInstrumentsForLayer(song, index, 5);
+    if (recs.length > 0) {
+      const div = document.createElement('div');
+      div.className = 'layer-info-divider';
+      body.appendChild(div);
+
+      const recSection = document.createElement('div');
+      recSection.className = 'layer-rec-section';
+
+      const recTitle = document.createElement('div');
+      recTitle.className = 'layer-rec-title';
+      recTitle.textContent = isSongMultiPitch(song)
+        ? 'Đề xuất đổi nhạc cụ · Đa pitch'
+        : 'Đề xuất đổi nhạc cụ phù hợp';
+      recSection.appendChild(recTitle);
+
+      const recList = document.createElement('div');
+      recList.className = 'layer-rec-list';
+
+      for (const rec of recs) {
+        const chipBtn = document.createElement('button');
+        chipBtn.type = 'button';
+        chipBtn.className = 'layer-rec-chip';
+        chipBtn.title = rec.pitchChanged
+          ? `Đổi sang ${rec.displayName} (tự chỉnh tông ${rec.suggestedPitch})`
+          : `Đổi sang ${rec.displayName}`;
+
+        const chipHead = document.createElement('span');
+        chipHead.className = 'layer-rec-chip-head';
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'layer-rec-name';
+        nameSpan.textContent = rec.displayName;
+        chipHead.appendChild(nameSpan);
+
+        if (rec.pitchChanged) {
+          const pitchBadge = document.createElement('span');
+          pitchBadge.className = 'layer-rec-pitch';
+          pitchBadge.textContent = `Tông ${rec.suggestedPitch}`;
+          chipHead.appendChild(pitchBadge);
+        }
+
+        const reasonSpan = document.createElement('span');
+        reasonSpan.className = 'layer-rec-reason';
+        reasonSpan.textContent = rec.reasonLabel;
+
+        chipBtn.append(chipHead, reasonSpan);
+        chipBtn.addEventListener('click', () => {
+          onApplyRecommendation(rec.id, rec.pitchChanged ? rec.suggestedPitch : null);
+          const refreshedLayer = song.layers?.[index];
+          if (refreshedLayer) {
+            openLayerInfoPopover(anchorEl, {
+              ...payload,
+              layer: refreshedLayer,
+              songPitch: song.pitch || songPitch
+            }, { forceRefresh: true });
+          }
+        });
+        recList.appendChild(chipBtn);
+      }
+
+      recSection.appendChild(recList);
+      body.appendChild(recSection);
+    }
+  }
+
   el.appendChild(body);
-  el.classList.remove('hidden');
+  openAnimated(el);
 
   // Position smartly near anchorEl on desktop, or let CSS bottom-sheet handle <= 680px
   if (window.innerWidth > 680 && anchorEl) {

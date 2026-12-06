@@ -1,17 +1,22 @@
 /**
  * Studio Video Recorder Pro:
- * Composites Theme/Chroma Key + Starfield + Title + Audio Spectrum + Sky Board(s) + Lyrics + Progress
- * at 720p / 1080p / 1440p (2K) 60fps and records Canvas + WebAudio to .webm.
+ * Composites Theme/Chroma Key + Wallpaper + Starfield + Title + Audio Spectrum + Sky Board(s)
+ * + Multi-pitch badges + Merged legend pills + Lyrics + Progress at 480p / 720p / 1080p / 2K
+ * and 30 / 60 fps (zero ctx.shadowBlur, cached gradients, VP8 fast-path for weak devices).
  */
 
 import { SKY_THEMES, VIDEO_RESOLUTIONS, formatTime, getKeyboardLayout } from '../config/skyConstants.js';
 import { DEFAULT_ACCENT_RGB } from '../config/palette.js';
+import { isSongMultiPitch } from '../audio/instrumentRecommender.js';
 import { sanitizeExportBaseName, triggerBlobDownload } from '../parser/skysheetExporter.js';
 import { renderSkyBoardToContext } from '../renderer/skyBoardRenderer.js';
 import { drawSpectrumBar } from '../renderer/effectsRenderer.js';
 import { store } from '../state/store.js';
 import { showToast } from '../ui/toast.js';
 import { setButtonIconText } from '../ui/icons.js';
+
+const CANVAS_FONT_SANS = '"Nunito", "SF Pro Rounded", "Segoe UI", system-ui, sans-serif';
+const CANVAS_FONT_MONO = '"JetBrains Mono", ui-monospace, monospace';
 
 function getDimensionsForSettings(ratio, resolutionId) {
   const res = VIDEO_RESOLUTIONS[resolutionId] || VIDEO_RESOLUTIONS['1080p'];
@@ -22,22 +27,53 @@ function getDimensionsForSettings(ratio, resolutionId) {
   if (ratio === '4-5') {
     return { width: shortSide, height: Math.round((shortSide * 5) / 4), bitrate: res.bitrate };
   }
+  if (ratio === '1-1') {
+    return { width: shortSide, height: shortSide, bitrate: res.bitrate };
+  }
   return { width: Math.round((shortSide * 16) / 9), height: shortSide, bitrate: res.bitrate };
 }
 
-function pickSupportedMimeType() {
+function pickSupportedMimeType(preferFastCodec = false) {
   if (typeof MediaRecorder === 'undefined') return '';
-  const candidates = [
-    'video/webm;codecs=vp9,opus',
-    'video/webm;codecs=vp8,opus',
-    'video/webm;codecs=vp9',
-    'video/webm;codecs=vp8',
-    'video/webm'
-  ];
+  const candidates = preferFastCodec
+    ? [
+      'video/webm;codecs=vp8,opus',
+      'video/webm;codecs=vp8',
+      'video/webm;codecs=vp9,opus',
+      'video/webm;codecs=vp9',
+      'video/webm'
+    ]
+    : [
+      'video/webm;codecs=vp9,opus',
+      'video/webm;codecs=vp8,opus',
+      'video/webm;codecs=vp9',
+      'video/webm;codecs=vp8',
+      'video/webm'
+    ];
   for (const mime of candidates) {
     if (MediaRecorder.isTypeSupported(mime)) return mime;
   }
   return '';
+}
+
+function fitTextWithEllipsis(ctx, rawText, maxWidth) {
+  const text = String(rawText || '');
+  if (!text || maxWidth <= 12) return '';
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  const ell = '…';
+  const ellW = ctx.measureText(ell).width;
+  if (ellW >= maxWidth) return ell;
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (ctx.measureText(text.slice(0, mid)).width + ellW <= maxWidth) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return `${text.slice(0, lo).trimEnd()}${ell}`;
 }
 
 export class VideoRecorder {
@@ -50,12 +86,17 @@ export class VideoRecorder {
     this.youtubeHud = youtubeHud;
 
     this.canvas = document.createElement('canvas');
-    this.ctx = this.canvas.getContext('2d');
+    this.ctx = this.canvas.getContext('2d', { alpha: false });
     this.mediaRecorder = null;
     this.chunks = [];
     this.recStartPerf = 0;
+    this.lastCompositePerf = 0;
+    this.activeFps = 30;
+    this.activeRatio = '9-16';
     this.videoStream = null;
     this.freqBuf = new Uint8Array(64);
+    this._bgGradCache = { key: '', grad: null };
+    this._progGradCache = { key: '', grad: null };
 
     this.bindEvents();
   }
@@ -91,7 +132,9 @@ export class VideoRecorder {
       return;
     }
 
-    const mimeType = pickSupportedMimeType();
+    const targetFps = s.videoFps === 60 ? 60 : 30;
+    const preferFastCodec = targetFps <= 30 || Boolean(s.speakerSafeMode);
+    const mimeType = pickSupportedMimeType(preferFastCodec);
     if (!mimeType) {
       showToast('Trình duyệt không hỗ trợ định dạng video/webm', { type: 'error' });
       return;
@@ -99,9 +142,14 @@ export class VideoRecorder {
 
     const effectiveRatio = s.phoneStudio ? s.phoneRatio : '16-9';
     const dims = getDimensionsForSettings(effectiveRatio, s.videoResolution);
+    const effectiveBitrate = targetFps <= 30 ? Math.round(dims.bitrate * 0.72) : dims.bitrate;
     this.canvas.width = dims.width;
     this.canvas.height = dims.height;
     this.activeRatio = effectiveRatio;
+    this.activeFps = targetFps;
+    this.lastCompositePerf = 0;
+    this._bgGradCache.key = '';
+    this._progGradCache.key = '';
 
     if (s.phoneStudio) {
       this.youtubeHud.forceHideCursorAndHud();
@@ -121,7 +169,7 @@ export class VideoRecorder {
     // Ensure AudioContext exists before tapping recording stream (essential for Free Play before 1st note!)
     this.engine.initContext();
     const audioStream = this.engine.getRecordingAudioStream();
-    this.videoStream = this.canvas.captureStream(60);
+    this.videoStream = this.canvas.captureStream(targetFps);
 
     const tracks = [...this.videoStream.getVideoTracks()];
     if (audioStream) {
@@ -133,8 +181,8 @@ export class VideoRecorder {
     try {
       this.mediaRecorder = new MediaRecorder(combinedStream, {
         mimeType,
-        videoBitsPerSecond: dims.bitrate,
-        audioBitsPerSecond: 192_000
+        videoBitsPerSecond: effectiveBitrate,
+        audioBitsPerSecond: targetFps <= 30 ? 160_000 : 192_000
       });
     } catch (_) {
       this.mediaRecorder = new MediaRecorder(combinedStream);
@@ -148,8 +196,8 @@ export class VideoRecorder {
       const blob = new Blob(this.chunks, { type: mimeType || 'video/webm' });
       this.chunks = [];
       const curState = store.getState();
-      const base = sanitizeExportBaseName(curState.sourceFileName, curState.song?.name);
-      const outName = `${base}_${this.activeRatio || curState.phoneRatio}_${curState.videoResolution}.webm`;
+      const base = sanitizeExportBaseName(curState.song?.name, curState.sourceFileName);
+      const outName = `${base}_${this.activeRatio || curState.phoneRatio}_${curState.videoResolution}_${this.activeFps}fps.webm`;
       triggerBlobDownload(blob, outName);
       const mb = (blob.size / (1024 * 1024)).toFixed(1);
       showToast(`Đã lưu video: ${outName} (${mb} MB)`, { duration: 4000, type: 'success' });
@@ -160,19 +208,20 @@ export class VideoRecorder {
       this.phoneStudio.syncDisplayToggles();
     };
 
-    this.mediaRecorder.start(250);
+    this.mediaRecorder.start(targetFps <= 30 ? 400 : 250);
     this.recStartPerf = performance.now();
     store.setState({ isRecording: true, recordingElapsedSec: 0 }, null);
     this.syncRecordingUI();
 
+    const codecLabel = mimeType.includes('vp8') ? 'VP8 nhẹ' : (mimeType.includes('vp9') ? 'VP9' : 'WebM');
     if (s.song.isFreePlay) {
-      showToast(`Đang quay Đánh tự do (${s.videoResolution}) — Bấm Dừng khi biểu diễn xong`, 3200);
+      showToast(`Đang quay Đánh tự do (${s.videoResolution} · ${targetFps}fps · ${codecLabel}) — Bấm Dừng khi xong`, 3200);
     } else {
       this.engine.pause();
       this.engine.seek(0);
       this.engine.play();
       store.emit('playback:state', { isPlaying: true });
-      showToast(`Đang quay video ${s.videoResolution} (.webm)...`, 2400);
+      showToast(`Đang quay ${s.videoResolution} · ${targetFps}fps (${codecLabel})...`, 2400);
     }
   }
 
@@ -219,6 +268,32 @@ export class VideoRecorder {
     }
   }
 
+  getCachedBgGradient(ctx, w, h, bgTop, bgMid, bgDeep) {
+    const key = `${w}|${h}|${bgTop}|${bgMid}|${bgDeep}`;
+    if (this._bgGradCache.key !== key || !this._bgGradCache.grad) {
+      const grad = ctx.createRadialGradient(w * 0.5, 0, 10, w * 0.5, h * 0.25, Math.max(w, h) * 0.9);
+      grad.addColorStop(0, bgTop);
+      grad.addColorStop(0.48, bgMid);
+      grad.addColorStop(1, bgDeep);
+      this._bgGradCache.key = key;
+      this._bgGradCache.grad = grad;
+    }
+    return this._bgGradCache.grad;
+  }
+
+  getCachedProgressGradient(ctx, padX, barW) {
+    const key = `${padX}|${barW}`;
+    if (this._progGradCache.key !== key || !this._progGradCache.grad) {
+      const grad = ctx.createLinearGradient(padX, 0, padX + barW, 0);
+      grad.addColorStop(0, '#38bdf8');
+      grad.addColorStop(0.5, '#c084fc');
+      grad.addColorStop(1, '#fde047');
+      this._progGradCache.key = key;
+      this._progGradCache.grad = grad;
+    }
+    return this._progGradCache.grad;
+  }
+
   renderCompositeFrame(perfNow, nowMs, frameData) {
     const s = store.getState();
     if (!s.isRecording || !s.song) return;
@@ -231,10 +306,21 @@ export class VideoRecorder {
       }
     }
 
+    // 30fps cadence throttle keeps weak devices & mobile CPUs smooth and cool
+    if (this.activeFps <= 30 && this.lastCompositePerf > 0 && (perfNow - this.lastCompositePerf) < 30) {
+      return;
+    }
+    this.lastCompositePerf = perfNow;
+
     const w = this.canvas.width;
     const h = this.canvas.height;
+    const minDim = Math.min(w, h);
     const ctx = this.ctx;
     const theme = SKY_THEMES[s.themeId] || SKY_THEMES.night;
+    const fontScale = Math.max(0.75, Math.min(1.4, (Number(s.phoneFontScale) || 100) / 100));
+    const boardScale = Math.max(0.8, Math.min(1.15, (Number(s.phoneBoardScale) || 100) / 100));
+    const customSub = (s.phoneCustomSubtitle || '').trim();
+    const multiPitch = isSongMultiPitch(s.song);
 
     // 1. Theme / Custom Background + Wallpaper + Ambient Dynamic Effects
     const bgTop = s.themeId === 'custom' ? (s.bgCustomTop || theme.bgTop) : theme.bgTop;
@@ -245,64 +331,79 @@ export class VideoRecorder {
       ctx.fillStyle = theme.bgDeep;
       ctx.fillRect(0, 0, w, h);
     } else {
-      const bgGrad = ctx.createRadialGradient(w * 0.5, 0, 10, w * 0.5, h * 0.25, Math.max(w, h) * 0.9);
-      bgGrad.addColorStop(0, bgTop);
-      bgGrad.addColorStop(0.48, bgMid);
-      bgGrad.addColorStop(1, bgDeep);
-      ctx.fillStyle = bgGrad;
+      ctx.fillStyle = this.getCachedBgGradient(ctx, w, h, bgTop, bgMid, bgDeep);
       ctx.fillRect(0, 0, w, h);
       this.starfield.drawWallpaperToContext?.(ctx, w, h);
       this.starfield.drawToContext(ctx, w, h, perfNow * 0.001);
     }
 
-    const padX = Math.round(w * 0.04);
-    let topY = Math.round(h * 0.025);
-    const lyricReserve = s.currentLyricText ? Math.round(h * 0.045) : 0;
-    const bottomReserve = (s.phoneShowProgress ? Math.round(h * 0.055) : Math.round(h * 0.025)) + lyricReserve;
+    const basePadX = Math.max(14, Math.round(w * 0.04));
+    const stageW = Math.min(w - 16, Math.round((w - basePadX * 2) * boardScale));
+    const stageX = Math.round((w - stageW) / 2);
+    let topY = Math.round(h * 0.026);
+    const lyricReserve = s.currentLyricText ? Math.round(h * 0.048 * Math.min(1.2, fontScale)) : 0;
+    const bottomReserve = (s.phoneShowProgress ? Math.round(h * 0.056) : Math.round(h * 0.026)) + lyricReserve;
     const keyLabels = getKeyboardLayout(s.keyboardLayout).labels;
 
-    // 2. Top Title Banner + Audio Spectrum
+    // 2. Top Title Banner + Audio Spectrum (zero shadowBlur)
     if (s.phoneShowTitle) {
-      const titleSize = Math.round(Math.min(w * 0.044, h * 0.026));
-      const subSize = Math.round(titleSize * 0.58);
+      const titleSize = Math.max(16, Math.round(Math.min(w * 0.044, h * 0.027) * fontScale));
+      const subSize = Math.max(11, Math.round(titleSize * 0.54));
+      const maxTextW = w - basePadX * 2;
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      ctx.font = `700 ${titleSize}px "Inter", "Segoe UI", sans-serif`;
+      ctx.font = `800 ${titleSize}px ${CANVAS_FONT_SANS}`;
+      const titleText = fitTextWithEllipsis(ctx, s.song.name, maxTextW);
+      // Fast 2-pass subtle drop shadow instead of slow ctx.shadowBlur
+      ctx.fillStyle = 'rgba(4, 10, 26, 0.65)';
+      ctx.fillText(titleText, w / 2, topY + Math.max(2, Math.round(titleSize * 0.06)));
       ctx.fillStyle = '#f8fafc';
-      ctx.shadowColor = 'rgba(56, 189, 248, 0.45)';
-      ctx.shadowBlur = 14;
-      ctx.fillText(s.song.name, w / 2, topY, w - padX * 2);
-      ctx.shadowBlur = 0;
+      ctx.fillText(titleText, w / 2, topY);
 
-      ctx.font = `500 ${subSize}px "JetBrains Mono", monospace`;
-      ctx.fillStyle = 'rgba(203, 213, 225, 0.85)';
-      const subLine = s.song.isFreePlay
+      ctx.font = `500 ${subSize}px ${CANVAS_FONT_MONO}`;
+      ctx.fillStyle = 'rgba(203, 213, 225, 0.88)';
+      const baseSub = s.song.isFreePlay
         ? `Đánh tự do · Tông ${s.song.pitch} · ${s.song.layers[0]?.name || ''}`
-        : `BPM: ${s.song.bpm} · Pitch: ${s.song.pitch}`;
-      ctx.fillText(subLine, w / 2, topY + titleSize + 8);
+        : `BPM: ${s.song.bpm} · Pitch: ${s.song.pitch} · ${s.song.layers.length} layers`;
+      const rawSub = customSub ? `${baseSub} · ${customSub}` : baseSub;
+      const subText = fitTextWithEllipsis(ctx, rawSub, maxTextW);
+      ctx.fillText(subText, w / 2, topY + titleSize + Math.max(6, Math.round(titleSize * 0.22)));
       ctx.restore();
-      topY += titleSize + subSize + 22;
+      topY += titleSize + subSize + Math.round(titleSize * 0.56);
 
       if (s.spectrumEnabled && this.engine.getFrequencyData(this.freqBuf)) {
-        const specW = Math.min(w * 0.52, 480);
-        const specH = Math.max(18, Math.round(h * 0.018));
+        const specW = Math.min(w * 0.54, 480);
+        const specH = Math.max(14, Math.round(h * 0.017));
         drawSpectrumBar(ctx, this.freqBuf, (w - specW) / 2, topY, specW, specH, DEFAULT_ACCENT_RGB);
-        topY += specH + 14;
+        topY += specH + 12;
       }
     }
 
     // 3. Main Board Area
-    const stageH = Math.max(200, h - topY - bottomReserve);
-    const stageW = w - padX * 2;
+    const stageH = Math.max(160, h - topY - bottomReserve);
 
     if (s.viewMode === 'merged') {
-      const boxH = Math.min(stageH, stageW * 0.72);
-      const boxY = topY + (stageH - boxH) / 2;
-      this.drawCardContainer(ctx, padX, boxY, stageW, boxH, 'rgba(125, 211, 252, 0.3)', true);
+      const audibleIndices = [];
+      for (let i = 0; i < s.song.layers.length; i++) {
+        if (!s.phoneHideMuted || this.engine.isLayerAudible(i)) {
+          audibleIndices.push(i);
+        }
+      }
+      const chipSize = Math.max(11, Math.round(minDim * 0.019 * fontScale));
+      const legendH = audibleIndices.length > 0 ? Math.min(Math.round(stageH * 0.22), chipSize * 3.8 + 20) : 0;
+      const boardAvailH = Math.max(120, stageH - legendH);
+      const boxH = Math.min(boardAvailH, stageW * 0.7);
+      const boxW = Math.min(stageW, Math.round(boxH / 0.56));
+      const boxX = Math.round((w - boxW) / 2);
+      const totalBlockH = boxH + (legendH > 0 ? legendH : 0);
+      const boxY = topY + Math.max(0, Math.round((stageH - totalBlockH) / 2));
+      const innerPad = Math.max(10, Math.round(minDim * 0.018));
+
+      this.drawCardContainer(ctx, boxX, boxY, boxW, boxH, 'rgba(125, 211, 252, 0.45)', true, minDim);
       ctx.save();
-      ctx.translate(padX + 18, boxY + 18);
-      renderSkyBoardToContext(ctx, stageW - 36, boxH - 36, {
+      ctx.translate(boxX + innerPad, boxY + innerPad);
+      renderSkyBoardToContext(ctx, boxW - innerPad * 2, boxH - innerPad * 2, {
         notesWindow: frameData.mergedNotes,
         showApproach: s.showApproach,
         approachWindowMs: frameData.approachScaled,
@@ -318,6 +419,20 @@ export class VideoRecorder {
         nowPerf: perfNow
       });
       ctx.restore();
+
+      if (audibleIndices.length > 0) {
+        this.drawMergedLegendPills(
+          ctx,
+          s.song,
+          audibleIndices,
+          frameData.layerIsActive,
+          stageX,
+          boxY + boxH + 14,
+          stageW,
+          chipSize,
+          multiPitch
+        );
+      }
     } else {
       const visibleIndices = [];
       for (let i = 0; i < s.song.layers.length; i++) {
@@ -327,9 +442,9 @@ export class VideoRecorder {
       }
       const cols = visibleIndices.length === 1 ? 1 : Math.max(1, this.phoneStudio.getEffectiveColumnCount());
       const rows = Math.max(1, Math.ceil(visibleIndices.length / cols));
-      const gap = Math.round(Math.min(w, h) * 0.018);
+      const gap = Math.max(8, Math.round(minDim * 0.016 / boardScale));
       const cardW = (stageW - gap * (cols - 1)) / cols;
-      const cardH = Math.min((stageH - gap * (rows - 1)) / rows, cardW * 0.85);
+      const cardH = Math.min((stageH - gap * (rows - 1)) / rows, cardW * 0.84);
       const totalGridH = cardH * rows + gap * (rows - 1);
       const startGridY = topY + Math.max(0, (stageH - totalGridH) / 2);
 
@@ -338,7 +453,7 @@ export class VideoRecorder {
         const layer = s.song.layers[lIdx];
         const r = Math.floor(vi / cols);
         const c = vi % cols;
-        const cx = padX + c * (cardW + gap);
+        const cx = stageX + c * (cardW + gap);
         const cy = startGridY + r * (cardH + gap);
 
         const audible = this.engine.isLayerAudible(lIdx);
@@ -349,22 +464,56 @@ export class VideoRecorder {
 
         ctx.save();
         if (!audible) ctx.globalAlpha = 0.28;
-        else if (!active) ctx.globalAlpha = 0.56;
+        else if (!active) ctx.globalAlpha = 0.58;
 
-        this.drawCardContainer(ctx, cx, cy, cardW, cardH, active ? layer.color : 'rgba(148, 163, 184, 0.2)', active);
+        this.drawCardContainer(ctx, cx, cy, cardW, cardH, active ? layer.color : 'rgba(148, 163, 184, 0.24)', active, cardW);
 
-        const labelPad = Math.max(12, Math.round(cardW * 0.03));
-        const labelSize = Math.max(15, Math.round(cardW * 0.042));
-        ctx.font = `700 ${labelSize}px "Inter", sans-serif`;
+        const labelPad = Math.max(8, Math.round(cardW * 0.032));
+        const labelSize = Math.max(11, Math.min(Math.round(cardH * 0.14), Math.round(cardW * 0.044 * fontScale)));
+        const showPitchBadge = Boolean(layer.pitched !== false && (multiPitch || s.song.isFreePlay));
+        let badgeReserve = 0;
+
+        if (showPitchBadge) {
+          const pFont = Math.max(9, Math.round(labelSize * 0.72));
+          ctx.font = `600 ${pFont}px ${CANVAS_FONT_MONO}`;
+          const pText = layer.pitch || s.song.pitch || 'C';
+          const pW = Math.ceil(ctx.measureText(pText).width) + Math.round(pFont * 1.15);
+          const pH = Math.round(pFont * 1.48);
+          const pX = cx + cardW - labelPad - pW;
+          const pY = cy + Math.round(labelPad * 0.72) + Math.round((labelSize - pH) * 0.5);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.2)';
+          this.fillRoundRect(ctx, pX, pY, pW, pH, pH / 2);
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.45)';
+          ctx.lineWidth = 1;
+          this.strokeRoundRect(ctx, pX, pY, pW, pH, pH / 2);
+          ctx.fillStyle = '#bae6fd';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(pText, pX + pW / 2, pY + pH / 2 + 0.5);
+          badgeReserve = pW + 8;
+        }
+
+        ctx.font = `700 ${labelSize}px ${CANVAS_FONT_SANS}`;
         ctx.fillStyle = '#f8fafc';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
-        const cardTitle = s.song.isFreePlay ? `${layer.name} [${layer.pitch}]` : layer.alias;
-        ctx.fillText(cardTitle, cx + labelPad, cy + labelPad * 0.8, cardW - labelPad * 2);
+        const dotR = Math.max(3, Math.round(labelSize * 0.24));
+        const titleY = cy + Math.round(labelPad * 0.75);
+        ctx.beginPath();
+        ctx.arc(cx + labelPad + dotR, titleY + labelSize * 0.54, dotR, 0, Math.PI * 2);
+        ctx.fillStyle = layer.color;
+        ctx.fill();
 
-        const headH = labelPad + labelSize + 10;
-        ctx.translate(cx + 10, cy + headH);
-        renderSkyBoardToContext(ctx, cardW - 20, Math.max(60, cardH - headH - 10), {
+        ctx.fillStyle = '#f8fafc';
+        const textStartX = cx + labelPad + dotR * 2 + Math.max(5, Math.round(dotR * 1.4));
+        const maxLabelW = cardW - (textStartX - cx) - labelPad - badgeReserve;
+        const cardTitle = fitTextWithEllipsis(ctx, layer.alias || layer.name, maxLabelW);
+        ctx.fillText(cardTitle, textStartX, titleY);
+
+        const headH = Math.round(labelPad * 0.95) + labelSize + Math.max(5, Math.round(labelSize * 0.25));
+        const sideInset = Math.max(6, Math.round(cardW * 0.018));
+        ctx.translate(cx + sideInset, cy + headH);
+        renderSkyBoardToContext(ctx, cardW - sideInset * 2, Math.max(44, cardH - headH - sideInset), {
           notesWindow: frameData.perLayerNotes[lIdx],
           showApproach: s.showApproach,
           approachWindowMs: frameData.approachScaled,
@@ -387,67 +536,135 @@ export class VideoRecorder {
       }
     }
 
-    // 4. Synchronized .lrc Lyric Line
+    // 4. Synchronized .lrc Lyric Line (soft pill backdrop, zero shadowBlur)
     if (s.currentLyricText) {
-      const lyricSize = Math.round(Math.min(w * 0.032, h * 0.02));
-      const lyricY = h - bottomReserve + Math.round(lyricReserve * 0.45);
+      const lyricSize = Math.max(12, Math.round(Math.min(w * 0.031, h * 0.02) * fontScale));
+      const lyricY = h - bottomReserve + Math.round(lyricReserve * 0.48);
       ctx.save();
-      ctx.font = `600 ${lyricSize}px "Inter", sans-serif`;
+      ctx.font = `700 ${lyricSize}px ${CANVAS_FONT_SANS}`;
+      const maxLyricW = w - basePadX * 2 - 24;
+      const lineText = fitTextWithEllipsis(ctx, s.currentLyricText, maxLyricW);
+      const tw = ctx.measureText(lineText).width;
+      const pillPadX = Math.round(lyricSize * 0.85);
+      const pillH = Math.round(lyricSize * 1.65);
+      ctx.fillStyle = 'rgba(5, 10, 24, 0.64)';
+      this.fillRoundRect(ctx, w / 2 - tw / 2 - pillPadX, lyricY - pillH / 2, tw + pillPadX * 2, pillH, pillH / 2);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#f8fafc';
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
-      ctx.shadowBlur = 10;
-      ctx.fillText(s.currentLyricText, w / 2, lyricY, w - padX * 2);
+      ctx.fillText(lineText, w / 2, lyricY + 0.5);
       ctx.restore();
     }
 
     // 5. Optional Mini Progress Bar (or Live Recording Elapsed Badge for Free Play)
     if (s.phoneShowProgress) {
       const barY = h - Math.round(h * 0.032);
+      const timeFontSize = Math.max(11, Math.round(minDim * 0.021 * Math.min(1.2, fontScale)));
       ctx.save();
+      ctx.font = `600 ${timeFontSize}px ${CANVAS_FONT_MONO}`;
       if (s.song.isFreePlay) {
-        ctx.font = `600 ${Math.max(16, Math.round(w * 0.019))}px "JetBrains Mono", monospace`;
         ctx.fillStyle = '#cbd5e1';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`● LIVE · ${formatTime(elapsedSec * 1000)}`, w / 2, barY + 4);
+        ctx.fillText(`● LIVE · ${formatTime(elapsedSec * 1000)}`, w / 2, barY + 3);
       } else {
-        const barW = stageW - 140;
+        const timeText = `${formatTime(nowMs)} / ${formatTime(s.song.durationMs)}`;
+        const timeReserve = Math.ceil(ctx.measureText('00:00 / 00:00').width) + 16;
+        const barW = Math.max(80, w - basePadX * 2 - timeReserve);
+        const barH = Math.max(5, Math.round(minDim * 0.0075));
         const pct = s.song.durationMs > 0 ? Math.max(0, Math.min(1, nowMs / s.song.durationMs)) : 0;
 
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
-        this.fillRoundRect(ctx, padX, barY, barW, 8, 4);
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.24)';
+        this.fillRoundRect(ctx, basePadX, barY, barW, barH, barH / 2);
         if (pct > 0) {
-          const grad = ctx.createLinearGradient(padX, 0, padX + barW, 0);
-          grad.addColorStop(0, '#38bdf8');
-          grad.addColorStop(0.5, '#c084fc');
-          grad.addColorStop(1, '#fde047');
-          ctx.fillStyle = grad;
-          this.fillRoundRect(ctx, padX, barY, Math.max(8, barW * pct), 8, 4);
+          ctx.fillStyle = this.getCachedProgressGradient(ctx, basePadX, barW);
+          this.fillRoundRect(ctx, basePadX, barY, Math.max(barH, barW * pct), barH, barH / 2);
         }
 
-        ctx.font = `600 ${Math.max(16, Math.round(w * 0.019))}px "JetBrains Mono", monospace`;
         ctx.fillStyle = '#cbd5e1';
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`${formatTime(nowMs)} / ${formatTime(s.song.durationMs)}`, w - padX, barY + 4);
+        ctx.fillText(timeText, w - basePadX, barY + barH / 2 + 0.5);
       }
       ctx.restore();
     }
   }
 
-  drawCardContainer(ctx, x, y, w, h, borderColor, glowing) {
+  drawMergedLegendPills(ctx, song, indices, layerIsActive, areaX, startY, areaW, fontSize, multiPitch) {
+    const shown = indices.slice(0, 8);
     ctx.save();
-    ctx.fillStyle = glowing ? 'rgba(20, 31, 58, 0.90)' : 'rgba(12, 20, 42, 0.76)';
-    this.fillRoundRect(ctx, x, y, w, h, 24);
-    ctx.strokeStyle = borderColor;
-    ctx.lineWidth = glowing ? 2.5 : 1.5;
-    if (glowing) {
-      ctx.shadowColor = borderColor;
-      ctx.shadowBlur = 18;
+    ctx.font = `700 ${fontSize}px ${CANVAS_FONT_SANS}`;
+    const pillH = Math.round(fontSize * 1.85);
+    const padX = Math.round(fontSize * 0.72);
+    const dotR = Math.max(3, Math.round(fontSize * 0.28));
+    const gap = Math.max(6, Math.round(fontSize * 0.5));
+
+    // Measure pills & pack into max 2 centered rows
+    const pills = shown.map((lIdx) => {
+      const l = song.layers[lIdx];
+      const suffix = multiPitch && l.pitched !== false ? ` [${l.pitch}]` : '';
+      const label = fitTextWithEllipsis(ctx, `${l.alias || l.name}${suffix}`, Math.min(260, areaW * 0.44));
+      const width = padX * 2 + dotR * 2 + 7 + Math.ceil(ctx.measureText(label).width);
+      return { lIdx, layer: l, label, width };
+    });
+
+    const rows = [[]];
+    let curRowW = 0;
+    for (const p of pills) {
+      const nextW = curRowW === 0 ? p.width : curRowW + gap + p.width;
+      if (nextW > areaW && rows[rows.length - 1].length > 0 && rows.length < 2) {
+        rows.push([p]);
+        curRowW = p.width;
+      } else {
+        rows[rows.length - 1].push(p);
+        curRowW = nextW;
+      }
     }
-    this.strokeRoundRect(ctx, x, y, w, h, 24);
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    rows.forEach((row, rIdx) => {
+      const rowTotalW = row.reduce((acc, p) => acc + p.width, 0) + gap * Math.max(0, row.length - 1);
+      let x = areaX + Math.round((areaW - rowTotalW) / 2);
+      const y = startY + rIdx * (pillH + gap);
+      for (const p of row) {
+        const isActive = Boolean(layerIsActive[p.lIdx]);
+        ctx.fillStyle = isActive ? 'rgba(24, 38, 72, 0.92)' : 'rgba(12, 20, 42, 0.72)';
+        this.fillRoundRect(ctx, x, y, p.width, pillH, pillH / 2);
+        ctx.strokeStyle = isActive ? p.layer.color : 'rgba(148, 163, 184, 0.26)';
+        ctx.lineWidth = isActive ? 1.8 : 1;
+        this.strokeRoundRect(ctx, x, y, p.width, pillH, pillH / 2);
+
+        ctx.beginPath();
+        ctx.arc(x + padX + dotR, y + pillH / 2, dotR, 0, Math.PI * 2);
+        ctx.fillStyle = p.layer.color;
+        ctx.fill();
+
+        ctx.fillStyle = isActive ? '#f8fafc' : 'rgba(203, 213, 225, 0.84)';
+        ctx.fillText(p.label, x + padX + dotR * 2 + 7, y + pillH / 2 + 0.5);
+        x += p.width + gap;
+      }
+    });
+    ctx.restore();
+  }
+
+  drawCardContainer(ctx, x, y, w, h, borderColor, glowing, refDim = 600) {
+    const radius = Math.max(12, Math.min(24, Math.round(refDim * 0.032)));
+    ctx.save();
+    ctx.fillStyle = glowing ? 'rgba(20, 31, 58, 0.88)' : 'rgba(12, 20, 42, 0.74)';
+    this.fillRoundRect(ctx, x, y, w, h, radius);
+    if (glowing) {
+      // Fast alpha outer halo (zero ctx.shadowBlur CPU stall)
+      const prevAlpha = ctx.globalAlpha;
+      ctx.globalAlpha = prevAlpha * 0.22;
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 6.5;
+      this.strokeRoundRect(ctx, x, y, w, h, radius);
+      ctx.globalAlpha = prevAlpha;
+    }
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = glowing ? 2.2 : 1.4;
+    this.strokeRoundRect(ctx, x, y, w, h, radius);
     ctx.restore();
   }
 

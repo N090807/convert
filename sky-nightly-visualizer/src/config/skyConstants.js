@@ -215,6 +215,7 @@ export const BG_EFFECT_MODES = {
 };
 
 export const VIDEO_RESOLUTIONS = {
+  '480p': { id: '480p', label: '480p SD', shortSide: 480, bitrate: 2_500_000 },
   '720p': { id: '720p', label: '720p HD', shortSide: 720, bitrate: 5_000_000 },
   '1080p': { id: '1080p', label: '1080p FHD', shortSide: 1080, bitrate: 8_000_000 },
   '1440p': { id: '1440p', label: '1440p 2K', shortSide: 1440, bitrate: 14_000_000 }

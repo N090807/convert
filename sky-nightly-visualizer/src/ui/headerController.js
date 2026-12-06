@@ -12,6 +12,7 @@ import { getCachedSampleStats, saveSettings } from '../state/persistence.js';
 import { showToast } from './toast.js';
 import { setButtonIconText } from './icons.js';
 import { positionSidebarFlyout } from './sidebarController.js';
+import { openAnimated, closeAnimated, isElementOpen } from './motion.js';
 
 export class HeaderController {
   constructor(el, engine, actions) {
@@ -77,33 +78,36 @@ export class HeaderController {
   }
 
   closeAllMenus() {
-    this.el.fileMenuDropdown?.classList.add('hidden');
+    closeAnimated(this.el.fileMenuDropdown, 145);
     this.el.fileMenuBtn?.setAttribute('aria-expanded', 'false');
-    this.el.settingsPopover?.classList.add('hidden');
+    closeAnimated(this.el.settingsPopover, 145);
     this.el.settingsMenuBtn?.setAttribute('aria-expanded', 'false');
+    closeAnimated(this.el.presentMenuDropdown, 145);
+    this.el.presentMenuBtn?.setAttribute('aria-expanded', 'false');
     this.actions.closePlaylistPopover?.();
   }
 
   hasOpenMenu() {
     return (
-      Boolean(this.el.fileMenuDropdown && !this.el.fileMenuDropdown.classList.contains('hidden')) ||
-      Boolean(this.el.settingsPopover && !this.el.settingsPopover.classList.contains('hidden')) ||
+      isElementOpen(this.el.fileMenuDropdown) ||
+      isElementOpen(this.el.settingsPopover) ||
+      isElementOpen(this.el.presentMenuDropdown) ||
       Boolean(this.actions.hasOpenPlaylistPopover?.())
     );
   }
 
   isHelpOpen() {
-    return Boolean(this.el.helpModal && !this.el.helpModal.classList.contains('hidden'));
+    return isElementOpen(this.el.helpModal);
   }
 
   openHelpModal() {
     if (!this.el.helpModal) return;
     this.closeAllMenus();
-    this.el.helpModal.classList.remove('hidden');
+    openAnimated(this.el.helpModal);
   }
 
   closeHelpModal() {
-    this.el.helpModal?.classList.add('hidden');
+    closeAnimated(this.el.helpModal, 155);
   }
 
   toggleHelpModal() {
@@ -113,13 +117,25 @@ export class HeaderController {
 
   switchSettingsTab(tabId) {
     const isBasic = tabId !== 'advanced';
-    if (this.el.settingsTabBasic) {
-      this.el.settingsTabBasic.classList.toggle('hidden', !isBasic);
+    const nextIdx = isBasic ? 0 : 1;
+    const prevIdx = this._settingsTabIdx ?? 0;
+    this._settingsTabIdx = nextIdx;
+
+    const showPane = isBasic ? this.el.settingsTabBasic : this.el.settingsTabAdvanced;
+    const hidePane = isBasic ? this.el.settingsTabAdvanced : this.el.settingsTabBasic;
+    if (hidePane) {
+      hidePane.classList.add('hidden');
+      hidePane.classList.remove('slide-from-left', 'slide-from-right');
     }
-    if (this.el.settingsTabAdvanced) {
-      this.el.settingsTabAdvanced.classList.toggle('hidden', isBasic);
+    if (showPane) {
+      showPane.classList.remove('hidden', 'slide-from-left', 'slide-from-right');
+      if (prevIdx !== nextIdx) {
+        void showPane.offsetWidth;
+        showPane.classList.add(nextIdx > prevIdx ? 'slide-from-right' : 'slide-from-left');
+      }
     }
     if (this.el.settingsTabs) {
+      this.el.settingsTabs.style.setProperty('--tab-idx', String(nextIdx));
       this.el.settingsTabs.querySelectorAll('button[data-settings-tab]').forEach((btn) => {
         const active = btn.dataset.settingsTab === (isBasic ? 'basic' : 'advanced');
         btn.classList.toggle('active', active);
@@ -134,11 +150,11 @@ export class HeaderController {
   bindMenuToggles() {
     this.el.fileMenuBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      const willOpen = this.el.fileMenuDropdown.classList.contains('hidden');
+      const willOpen = !isElementOpen(this.el.fileMenuDropdown);
       this.actions.closeHeaderMenus?.();
       if (willOpen) {
         this.actions.closeMobileSidebar?.();
-        this.el.fileMenuDropdown.classList.remove('hidden');
+        openAnimated(this.el.fileMenuDropdown);
         this.el.fileMenuBtn.setAttribute('aria-expanded', 'true');
         positionSidebarFlyout(this.el.fileMenuBtn, this.el.fileMenuDropdown);
       }
@@ -147,10 +163,10 @@ export class HeaderController {
     if (this.el.presentMenuBtn && this.el.presentMenuDropdown) {
       this.el.presentMenuBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        const willOpen = this.el.presentMenuDropdown.classList.contains('hidden');
+        const willOpen = !isElementOpen(this.el.presentMenuDropdown);
         this.actions.closeHeaderMenus?.();
         if (willOpen) {
-          this.el.presentMenuDropdown.classList.remove('hidden');
+          openAnimated(this.el.presentMenuDropdown);
           this.el.presentMenuBtn.setAttribute('aria-expanded', 'true');
         }
       });
@@ -164,11 +180,11 @@ export class HeaderController {
 
     this.el.settingsMenuBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      const willOpen = this.el.settingsPopover.classList.contains('hidden');
+      const willOpen = !isElementOpen(this.el.settingsPopover);
       this.actions.closeHeaderMenus?.();
       if (willOpen) {
         this.actions.closeMobileSidebar?.();
-        this.el.settingsPopover.classList.remove('hidden');
+        openAnimated(this.el.settingsPopover);
         this.el.settingsMenuBtn.setAttribute('aria-expanded', 'true');
         this.refreshCacheStats();
         positionSidebarFlyout(this.el.settingsMenuBtn, this.el.settingsPopover);
@@ -197,9 +213,9 @@ export class HeaderController {
       const insideFile = Boolean(this.el.fileMenuBtn?.contains(t) || this.el.fileMenuDropdown?.contains(t));
       const insideSettings = Boolean(this.el.settingsMenuBtn?.contains(t) || this.el.settingsPopover?.contains(t));
       if (!insideFile && !insideSettings) {
-        this.el.fileMenuDropdown?.classList.add('hidden');
+        closeAnimated(this.el.fileMenuDropdown, 145);
         this.el.fileMenuBtn?.setAttribute('aria-expanded', 'false');
-        this.el.settingsPopover?.classList.add('hidden');
+        closeAnimated(this.el.settingsPopover, 145);
         this.el.settingsMenuBtn?.setAttribute('aria-expanded', 'false');
       }
     });

@@ -2,6 +2,7 @@
  * Merged Sky Nightly Board View + 2-way synced Legend Chips.
  */
 
+import { isSongMultiPitch } from '../audio/instrumentRecommender.js';
 import { canvasManager } from '../renderer/canvasManager.js';
 import { drawLayerIconBadgeSVG } from '../renderer/skyBoardRenderer.js';
 import { store } from '../state/store.js';
@@ -75,9 +76,10 @@ export class MergedBoardView {
 
       const instSelect = document.createElement('select');
       instSelect.className = 'chip-inst-select';
-      instSelect.title = 'Đổi nhạc cụ cho tầng này';
+      instSelect.title = 'Đổi nhạc cụ cho tầng này (có đề xuất phù hợp ở đầu danh sách)';
       instSelect.setAttribute('aria-label', `Nhạc cụ đàn #${idx + 1}`);
-      populateInstrumentSelect(instSelect, catalog, layer.name);
+      const initialRecKey = `${layer.name}|${layer.pitch || song.pitch || 'C'}|${isSongMultiPitch(song) ? 1 : 0}`;
+      populateInstrumentSelect(instSelect, catalog, layer.name, { song, layerIndex: idx });
 
       const pitchSelect = document.createElement('select');
       pitchSelect.className = 'chip-pitch-select';
@@ -154,7 +156,13 @@ export class MergedBoardView {
       this.legendEl.appendChild(chip);
 
       instSelect.addEventListener('change', (e) => {
-        this.actions.setLayerInstrument(idx, e.target.value);
+        const chosenOpt = e.target.selectedOptions?.[0];
+        const suggestedPitch = chosenOpt?.dataset?.suggestedPitch || '';
+        if (suggestedPitch) {
+          this.actions.applyInstrumentRecommendation?.(idx, e.target.value, suggestedPitch);
+        } else {
+          this.actions.setLayerInstrument(idx, e.target.value);
+        }
         e.target.blur();
       });
       pitchSelect.addEventListener('change', (e) => {
@@ -169,7 +177,14 @@ export class MergedBoardView {
         const curSong = store.getState().song;
         const curLayer = curSong?.layers?.[idx];
         if (curLayer) {
-          openLayerInfoPopover(infoBtn, { layer: curLayer, index: idx, songPitch: curSong.pitch });
+          openLayerInfoPopover(infoBtn, {
+            layer: curLayer,
+            index: idx,
+            songPitch: curSong.pitch,
+            song: curSong,
+            onApplyRecommendation: (instId, pitch) =>
+              this.actions.applyInstrumentRecommendation?.(idx, instId, pitch)
+          });
         }
       });
       mixerBtn.addEventListener('click', () => {
@@ -191,7 +206,8 @@ export class MergedBoardView {
         mixerBtn,
         volWrap,
         volSlider,
-        volVal
+        volVal,
+        _recKey: initialRecKey
       });
 
       this.syncChip(idx);
@@ -204,10 +220,12 @@ export class MergedBoardView {
     const song = store.getState().song;
     if (!song) return;
     const catalog = this.engine.getInstrumentCatalog();
+    const multiFlag = isSongMultiPitch(song) ? 1 : 0;
     song.layers.forEach((layer, idx) => {
       const chipObj = this.chips[idx];
       if (!chipObj) return;
-      populateInstrumentSelect(chipObj.instSelect, catalog, layer.name);
+      chipObj._recKey = `${layer.name}|${layer.pitch || song.pitch || 'C'}|${multiFlag}`;
+      populateInstrumentSelect(chipObj.instSelect, catalog, layer.name, { song, layerIndex: idx });
       chipObj.instSelect.classList.toggle(
         'changed',
         layer.name.toLowerCase() !== layer.defaultName.toLowerCase()
@@ -262,8 +280,19 @@ export class MergedBoardView {
       isPitchModified ||
       layer.sustainEnabled !== layer.defaultSustainEnabled;
     if (chipObj.mixerBtn) chipObj.mixerBtn.classList.toggle('modified', anyModified);
-    const matchedVal = findMatchingSelectValue(chipObj.instSelect, layer.name);
-    if (matchedVal) chipObj.instSelect.value = matchedVal;
+    const recKey = `${layer.name}|${layer.pitch || song.pitch || 'C'}|${isSongMultiPitch(song) ? 1 : 0}`;
+    if (chipObj._recKey !== recKey) {
+      chipObj._recKey = recKey;
+      populateInstrumentSelect(
+        chipObj.instSelect,
+        this.engine.getInstrumentCatalog(),
+        layer.name,
+        { song, layerIndex: idx }
+      );
+    } else {
+      const matchedVal = findMatchingSelectValue(chipObj.instSelect, layer.name);
+      if (matchedVal) chipObj.instSelect.value = matchedVal;
+    }
     chipObj.instSelect.classList.toggle('changed', isInstModified);
     chipObj.nameEl.textContent = layer.alias;
     chipObj.nameEl.title = layer.alias;

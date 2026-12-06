@@ -27,8 +27,8 @@
   --space-md: 12px;
   --space-lg: 16px;
 
-  /* Typography */
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  /* Typography (modern rounded geometric sans with full Vietnamese diacritics) */
+  --font-sans: "Nunito", "SF Pro Rounded", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace;
 
   /* Z-index scale */

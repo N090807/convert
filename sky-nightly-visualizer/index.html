@@ -12,7 +12,10 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Sky Visualizer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob: mediastream:; font-src 'self' data:; connect-src 'self' data: blob: ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; media-src 'self' data: blob: mediastream:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' data: blob: ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Nunito:wght@500;600;700;800&display=swap" />
   <link rel="canonical" href="https://n090807.github.io/convert/" />
   <link rel="icon" href="./favicon.ico" sizes="32x32" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -930,7 +933,7 @@
 
   <div class="popover-panel settings-popover sidebar-flyout-panel hidden" id="settingsPopover" role="dialog"
     aria-label="Cài đặt Visualizer">
-    <div class="settings-tabs" id="settingsTabs" role="tablist">
+    <div class="settings-tabs" id="settingsTabs" role="tablist" style="--tab-idx:0;">
       <button type="button" class="settings-tab active" data-settings-tab="basic" role="tab"
         aria-selected="true">Cơ bản</button>
       <button type="button" class="settings-tab" data-settings-tab="advanced" role="tab"
@@ -1158,111 +1161,167 @@
   </div>
 
   <!-- Bảng tinh chỉnh Phone Studio -->
-  <aside class="phone-studio-panel" id="phoneStudioPanel">
+  <aside class="phone-studio-panel" id="phoneStudioPanel" aria-label="Bảng tinh chỉnh khung quay video">
     <div class="phone-panel-title">
       <span class="title-with-icon">
         <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="2.5" width="9" height="15" rx="2"/><path d="M9 14.75h2"/></svg>
-        <span>Khung quay điện thoại</span>
+        <span>Studio quay video</span>
       </span>
-      <button type="button" id="phoneCloseBtn" class="mini-btn" style="width:auto;padding:0 6px;" aria-label="Thoát khung quay điện thoại"
-        title="Thoát khung quay (P)">
-        <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
-      </button>
-    </div>
-
-    <div class="phone-panel-group">
-      <div class="phone-panel-label">Tỷ lệ khung</div>
-      <div class="phone-btn-row" id="phoneRatioGroup">
-        <button type="button" data-ratio="9-16" class="active" title="Dọc 9:16">9:16</button>
-        <button type="button" data-ratio="4-5" title="Dọc 4:5">4:5</button>
-        <button type="button" data-ratio="16-9" title="Ngang 16:9">16:9</button>
-        <button type="button" data-ratio="fill" title="Tràn cửa sổ">Fill</button>
+      <div class="phone-panel-head-actions">
+        <button type="button" id="phoneCollapseBtn" class="mini-btn" aria-label="Thu gọn bảng điều khiển"
+          title="Thu gọn bảng để xem trọn khung hình">
+          <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg>
+        </button>
+        <button type="button" id="phoneCloseBtn" class="mini-btn" aria-label="Thoát khung quay điện thoại"
+          title="Thoát khung quay (P)">
+          <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
+        </button>
       </div>
     </div>
 
-    <div class="phone-panel-group phone-multilayer-only">
-      <div class="phone-panel-label">Số cột bàn phím</div>
-      <div class="phone-btn-row" id="phoneColsGroup">
-        <button type="button" data-cols="auto" class="active">Tự động</button>
-        <button type="button" data-cols="1">1 cột</button>
-        <button type="button" data-cols="2">2 cột</button>
+    <div class="phone-tabs" id="phoneTabsBar" role="tablist" aria-label="Nhóm tùy chỉnh khung quay" style="--tab-idx:0;">
+      <button type="button" class="phone-tab active" role="tab" aria-selected="true" data-phone-tab="layout">Bố cục</button>
+      <button type="button" class="phone-tab" role="tab" aria-selected="false" data-phone-tab="export">Chữ &amp; Xuất</button>
+    </div>
+
+    <div class="phone-panel-scroll">
+      <div class="phone-tab-pane" id="phonePaneLayout" role="tabpanel">
+        <div class="phone-panel-group">
+          <div class="phone-panel-label">Tỷ lệ khung</div>
+          <div class="phone-btn-row" id="phoneRatioGroup">
+            <button type="button" data-ratio="9-16" class="active" title="Dọc 9:16 (TikTok / Shorts)">9:16</button>
+            <button type="button" data-ratio="4-5" title="Dọc 4:5 (Instagram / FB)">4:5</button>
+            <button type="button" data-ratio="1-1" title="Vuông 1:1">1:1</button>
+            <button type="button" data-ratio="16-9" title="Ngang 16:9 (YouTube)">16:9</button>
+            <button type="button" data-ratio="fill" title="Tràn cửa sổ">Fill</button>
+          </div>
+        </div>
+
+        <div class="phone-panel-group phone-multilayer-only">
+          <div class="phone-panel-label">Số cột bàn phím</div>
+          <div class="phone-btn-row" id="phoneColsGroup">
+            <button type="button" data-cols="auto" class="active">Tự động</button>
+            <button type="button" data-cols="1">1</button>
+            <button type="button" data-cols="2">2</button>
+            <button type="button" data-cols="3">3</button>
+          </div>
+        </div>
+
+        <div class="phone-panel-group">
+          <div class="phone-panel-label">Chế độ &amp; Nền</div>
+          <button type="button" id="phoneViewBtn" class="phone-multilayer-only" style="width:100%;">Lưới đa tầng</button>
+          <select id="phoneThemeSelect" class="popover-select" style="max-width:100%;width:100%;padding:5px 7px;"
+            title="Chủ đề nền" aria-label="Chủ đề nền khung quay"></select>
+        </div>
+
+        <div class="phone-panel-group phone-multilayer-only">
+          <div class="phone-panel-label">Solo nhanh</div>
+          <div class="phone-quick-solo" id="phoneQuickSolo"></div>
+        </div>
+
+        <div class="phone-panel-group">
+          <div class="phone-panel-label">Hiển thị</div>
+          <label class="phone-toggle-item">
+            <span class="row-label-with-icon">
+              <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h12M4 10h9M4 14.5h11"/></svg>
+              <span>Tên bài hát</span>
+            </span>
+            <input type="checkbox" id="phoneShowTitle" checked />
+          </label>
+          <label class="phone-toggle-item phone-song-only">
+            <span class="row-label-with-icon">
+              <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10h13"/><circle cx="11" cy="10" r="2" fill="currentColor" stroke="none"/></svg>
+              <span>Thanh tiến trình</span>
+            </span>
+            <input type="checkbox" id="phoneShowProgress" checked />
+          </label>
+          <label class="phone-toggle-item phone-multilayer-only">
+            <span class="row-label-with-icon">
+              <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h3l3.75-3.25v10.5L6.5 12h-3z"/><path d="M13 8l4 4M17 8l-4 4"/></svg>
+              <span>Ẩn đàn bị tắt tiếng</span>
+            </span>
+            <input type="checkbox" id="phoneHideMuted" checked />
+          </label>
+          <label class="phone-toggle-item">
+            <span class="row-label-with-icon">
+              <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/></svg>
+              <span>Viền căn khung</span>
+            </span>
+            <input type="checkbox" id="phoneShowBorder" checked />
+          </label>
+          <label class="phone-toggle-item">
+            <span class="row-label-with-icon">
+              <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3l6 2.5v4.6c0 3.5-2.55 6.25-6 7.15-3.45-.9-6-3.65-6-7.15V5.5z"/></svg>
+              <span>Khung an toàn</span>
+            </span>
+            <input type="checkbox" id="phoneSafeZoneChk" />
+          </label>
+        </div>
+      </div>
+
+      <div class="phone-tab-pane hidden" id="phonePaneExport" role="tabpanel">
+        <div class="phone-panel-group">
+          <div class="phone-slider-row">
+            <span class="phone-panel-label">Cỡ chữ khung quay</span>
+            <span class="phone-slider-val" id="phoneFontScaleVal">100%</span>
+          </div>
+          <input type="range" id="phoneFontScaleSlider" min="75" max="140" step="5" value="100"
+            aria-label="Tỷ lệ cỡ chữ khung quay" />
+        </div>
+
+        <div class="phone-panel-group">
+          <div class="phone-slider-row">
+            <span class="phone-panel-label">Tỷ lệ khuôn đàn</span>
+            <span class="phone-slider-val" id="phoneBoardScaleVal">100%</span>
+          </div>
+          <input type="range" id="phoneBoardScaleSlider" min="80" max="115" step="5" value="100"
+            aria-label="Tỷ lệ kích thước khuôn đàn" />
+        </div>
+
+        <div class="phone-panel-group">
+          <label class="phone-panel-label" for="phoneSubtitleInput">Dòng phụ đề (tùy chọn)</label>
+          <input type="text" id="phoneSubtitleInput" class="phone-text-input" maxlength="60"
+            placeholder="Để trống nếu không hiển thị" autocomplete="off" />
+        </div>
+
+        <div class="phone-panel-group phone-song-only">
+          <div class="phone-panel-label">Lời bài hát đồng bộ</div>
+          <label class="btn-label" for="lrcInput" style="width:100%;padding:6px 9px;font-size:11.5px;">
+            <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h12M4 10h9M4 14.5h11"/></svg>
+            <span>Gắn tệp lời (.lrc)</span>
+          </label>
+        </div>
+
+        <div class="phone-panel-group">
+          <div class="phone-panel-label">Độ phân giải xuất</div>
+          <div class="phone-btn-row" id="phoneResGroup">
+            <button type="button" data-res="480p" title="Nhẹ nhất cho máy yếu (480p SD)">480p</button>
+            <button type="button" data-res="720p" title="Cân bằng (720p HD)">720p</button>
+            <button type="button" data-res="1080p" class="active" title="Sắc nét (1080p FHD)">1080p</button>
+            <button type="button" data-res="1440p" title="Siêu nét (2K)">2K</button>
+          </div>
+        </div>
+
+        <div class="phone-panel-group">
+          <div class="phone-panel-label">Tốc độ khung hình (FPS)</div>
+          <div class="phone-btn-row" id="phoneFpsGroup">
+            <button type="button" data-fps="30" class="active" title="Ưu tiên VP8 — nhẹ CPU gấp 3 lần, mượt cho máy yếu">30 fps (Mượt)</button>
+            <button type="button" data-fps="60" title="60 fps cho máy khỏe">60 fps</button>
+          </div>
+        </div>
+
+        <div class="phone-panel-group">
+          <div class="phone-panel-label">Đếm ngược trước khi phát</div>
+          <div class="phone-btn-row" id="phoneCountdownGroup">
+            <button type="button" data-sec="0">0s</button>
+            <button type="button" data-sec="3" class="active">3s</button>
+            <button type="button" data-sec="5">5s</button>
+          </div>
+        </div>
       </div>
     </div>
 
-    <div class="phone-panel-group">
-      <div class="phone-panel-label">Chế độ &amp; Nền</div>
-      <button type="button" id="phoneViewBtn" class="phone-multilayer-only" style="width:100%;">Lưới đa tầng</button>
-      <select id="phoneThemeSelect" class="popover-select" style="max-width:100%;width:100%;padding:5px 7px;"
-        title="Chủ đề nền"></select>
-    </div>
-
-    <div class="phone-panel-group phone-multilayer-only">
-      <div class="phone-panel-label">Solo nhanh</div>
-      <div class="phone-quick-solo" id="phoneQuickSolo"></div>
-    </div>
-
-    <div class="phone-panel-group">
-      <div class="phone-panel-label">Hiển thị</div>
-      <label class="phone-toggle-item">
-        <span class="row-label-with-icon">
-          <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h12M4 10h9M4 14.5h11"/></svg>
-          <span>Tên bài hát</span>
-        </span>
-        <input type="checkbox" id="phoneShowTitle" checked />
-      </label>
-      <label class="phone-toggle-item phone-song-only">
-        <span class="row-label-with-icon">
-          <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10h13"/><circle cx="11" cy="10" r="2" fill="currentColor" stroke="none"/></svg>
-          <span>Thanh tiến trình</span>
-        </span>
-        <input type="checkbox" id="phoneShowProgress" checked />
-      </label>
-      <label class="phone-toggle-item phone-multilayer-only">
-        <span class="row-label-with-icon">
-          <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h3l3.75-3.25v10.5L6.5 12h-3z"/><path d="M13 8l4 4M17 8l-4 4"/></svg>
-          <span>Ẩn đàn bị tắt tiếng</span>
-        </span>
-        <input type="checkbox" id="phoneHideMuted" checked />
-      </label>
-      <label class="phone-toggle-item">
-        <span class="row-label-with-icon">
-          <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/></svg>
-          <span>Viền căn khung</span>
-        </span>
-        <input type="checkbox" id="phoneShowBorder" checked />
-      </label>
-      <label class="phone-toggle-item">
-        <span class="row-label-with-icon">
-          <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3l6 2.5v4.6c0 3.5-2.55 6.25-6 7.15-3.45-.9-6-3.65-6-7.15V5.5z"/></svg>
-          <span>Khung an toàn</span>
-        </span>
-        <input type="checkbox" id="phoneSafeZoneChk" />
-      </label>
-    </div>
-
-    <div class="phone-panel-group">
-      <div class="phone-panel-label">Độ phân giải</div>
-      <label class="btn-label phone-song-only" for="lrcInput" style="width:100%;padding:5px 8px;font-size:11px;">
-        <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h12M4 10h9M4 14.5h11"/></svg>
-        <span>Gắn lời bài hát (.lrc)</span>
-      </label>
-      <div class="phone-btn-row" id="phoneResGroup">
-        <button type="button" data-res="720p">720p</button>
-        <button type="button" data-res="1080p" class="active">1080p</button>
-        <button type="button" data-res="1440p">2K</button>
-      </div>
-    </div>
-
-    <div class="phone-panel-group">
-      <div class="phone-panel-label">Đếm ngược</div>
-      <div class="phone-btn-row" id="phoneCountdownGroup">
-        <button type="button" data-sec="0">0s</button>
-        <button type="button" data-sec="3" class="active">3s</button>
-        <button type="button" data-sec="5">5s</button>
-      </div>
-    </div>
-
-    <div class="phone-panel-group" style="margin-top: 2px;">
+    <div class="phone-panel-actions">
       <button type="button" id="phoneRecStartBtn" class="primary" style="width:100%;"
         title="Đếm ngược, đưa về 0:00 và phát">
         <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M6.5 4.75l9.5 5.25-9.5 5.25z" fill="currentColor"/></svg>
@@ -1279,6 +1338,12 @@
       </button>
     </div>
   </aside>
+
+  <button type="button" id="phoneFloatingExpandBtn" class="phone-floating-expand-btn"
+    aria-label="Mở bảng điều khiển khung quay" title="Mở bảng tùy chỉnh khung quay">
+    <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg>
+    <span>Tùy chỉnh</span>
+  </button>
 
   <div class="yt-hud" id="ytHud">
     <div class="yt-timeline-bar" id="ytTimelineBar" title="Nhấp hoặc kéo để tua">

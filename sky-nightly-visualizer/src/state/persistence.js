@@ -61,7 +61,11 @@ const DEFAULT_SETTINGS = {
   phoneHideMuted: true,
   phoneShowBorder: true,
   phoneSafeZone: false,
+  phoneFontScale: 100,
+  phoneBoardScale: 100,
+  phoneCustomSubtitle: '',
   videoResolution: '1080p',
+  videoFps: 30,
   countdownSec: 3
 };
 

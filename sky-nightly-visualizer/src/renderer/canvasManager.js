@@ -1,12 +1,28 @@
 /**
- * ResizeObserver-backed Canvas Manager with DPR caching.
- * Eliminates getBoundingClientRect() layout thrashing inside the 60fps render loop.
+ * ResizeObserver + IntersectionObserver-backed Canvas Manager with DPR caching.
+ * Eliminates getBoundingClientRect() layout thrashing inside the 60fps render loop
+ * and skips off-screen canvas redraws on scrollable mobile multi-layer grids.
  */
+
+export function detectMobileViewport() {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true;
+  } catch (_) {}
+  return window.innerWidth <= 860;
+}
+
+function computeCappedDpr() {
+  if (typeof window === 'undefined') return 1;
+  const raw = window.devicePixelRatio || 1;
+  return Math.min(raw, detectMobileViewport() ? 1.25 : 2);
+}
 
 class CanvasManager {
   constructor() {
-    this.entries = new Map(); // HTMLCanvasElement -> { width, height, ctx, dirty }
-    this.dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+    this.entries = new Map(); // HTMLCanvasElement -> { width, height, ctx, maxDpr, dirty, inView }
+    this.mobileViewport = detectMobileViewport();
+    this.dpr = computeCappedDpr();
 
     this.observer = typeof ResizeObserver !== 'undefined'
       ? new ResizeObserver((list) => {
@@ -24,9 +40,20 @@ class CanvasManager {
         })
       : null;
 
+    this.intersectionObserver = typeof IntersectionObserver !== 'undefined'
+      ? new IntersectionObserver((list) => {
+          for (const item of list) {
+            const entry = this.entries.get(item.target);
+            if (!entry) continue;
+            entry.inView = Boolean(item.isIntersecting);
+          }
+        }, { rootMargin: '100px 0px' })
+      : null;
+
     if (typeof window !== 'undefined') {
       window.addEventListener('resize', () => {
-        const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+        this.mobileViewport = detectMobileViewport();
+        const nextDpr = computeCappedDpr();
         if (nextDpr !== this.dpr) {
           this.dpr = nextDpr;
           for (const entry of this.entries.values()) {
@@ -35,6 +62,16 @@ class CanvasManager {
         }
       }, { passive: true });
     }
+  }
+
+  isMobileViewport() {
+    return this.mobileViewport;
+  }
+
+  isVisible(canvas) {
+    if (!canvas) return false;
+    const entry = this.entries.get(canvas);
+    return entry ? entry.inView !== false : true;
   }
 
   register(canvas, opts = {}) {
@@ -53,16 +90,19 @@ class CanvasManager {
       height: canvas.clientHeight || 0,
       ctx: canvas.getContext('2d'),
       maxDpr,
-      dirty: true
+      dirty: true,
+      inView: true
     };
     this.entries.set(canvas, entry);
     if (this.observer) this.observer.observe(canvas);
+    if (this.intersectionObserver) this.intersectionObserver.observe(canvas);
     return entry;
   }
 
   unregister(canvas) {
     if (!canvas) return;
     if (this.observer) this.observer.unobserve(canvas);
+    if (this.intersectionObserver) this.intersectionObserver.unobserve(canvas);
     this.entries.delete(canvas);
   }
 

@@ -465,6 +465,15 @@ main {
   color: var(--text-muted);
 }
 
+@media (max-width: 860px), (pointer: coarse) {
+  header,
+  .controls-dock {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(11, 18, 36, 0.88);
+  }
+}
+
 /* Ultra-compact mobile viewport support (320px–360px) */
 @media (max-width: 360px) {
   .app {

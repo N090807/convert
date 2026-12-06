@@ -1,9 +1,10 @@
 /**
  * Phone Video Studio Controller Pro:
- * - Aspect ratios: 9:16, 4:5, 16:9, Fill
- * - Non-destructive auto column layout calculation
- * - Quick layer solo buttons & Safe-Zone guide overlay
- * - Creator Pro: Theme / Chroma Key selector, Video Resolution (720p/1080p/2K), Spectrum & .lrc Lyrics
+ * - Aspect ratios: 9:16, 4:5, 1:1, 16:9, Fill
+ * - Non-destructive auto / 1 / 2 / 3 column layout calculation
+ * - Collapsible 2-tab docked panel (Bố cục | Chữ & Xuất) with sliding tab indicator
+ * - Font scale (75–140%), Board scale (80–115%), optional custom subtitle, .lrc Lyrics
+ * - Quick layer solo buttons, Safe-Zone guide overlay, Resolution (480p/720p/1080p/2K) & FPS (30/60)
  */
 
 import { SKY_THEMES } from '../config/skyConstants.js';
@@ -13,6 +14,15 @@ import { saveSettings } from '../state/persistence.js';
 import { showToast } from '../ui/toast.js';
 import { setButtonIconText } from '../ui/icons.js';
 
+function updateRangeFill(sliderEl) {
+  if (!sliderEl) return;
+  const min = parseFloat(sliderEl.min) || 0;
+  const max = parseFloat(sliderEl.max) || 100;
+  const val = parseFloat(sliderEl.value) || 0;
+  const pct = max > min ? Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100)) : 0;
+  sliderEl.style.setProperty('--slider-pct', `${pct}%`);
+}
+
 export class PhoneStudioController {
   constructor(el, engine, youtubeHud, countdown, actions) {
     this.el = el;
@@ -20,9 +30,10 @@ export class PhoneStudioController {
     this.youtubeHud = youtubeHud;
     this.countdown = countdown;
     this.actions = actions;
+    this.activeTab = 'layout';
 
     if (this.el.phoneSpectrumCanvas) {
-      canvasManager.register(this.el.phoneSpectrumCanvas);
+      canvasManager.register(this.el.phoneSpectrumCanvas, { maxDpr: 1.5 });
     }
 
     this.populateThemes();
@@ -34,10 +45,12 @@ export class PhoneStudioController {
       this.applyEffectiveCols();
     });
     store.on('layer:updated', () => {
+      this.syncSongBanner(store.getState().song);
       this.renderQuickSoloChips();
       this.applyEffectiveCols();
     });
     store.on('layers:reset', () => {
+      this.syncSongBanner(store.getState().song);
       this.renderQuickSoloChips();
       this.applyEffectiveCols();
     });
@@ -45,6 +58,7 @@ export class PhoneStudioController {
     store.on('settings:changed', () => this.syncAllUI());
     store.on('lyrics:changed', () => this.syncLyricText(''));
 
+    this.switchTab('layout', false);
     this.syncAllUI();
     this.syncSongBanner(store.getState().song);
   }
@@ -60,17 +74,55 @@ export class PhoneStudioController {
     }
   }
 
+  switchTab(tabId, animate = true) {
+    const next = tabId === 'export' ? 'export' : 'layout';
+    const prevIdx = this.activeTab === 'export' ? 1 : 0;
+    const nextIdx = next === 'export' ? 1 : 0;
+    this.activeTab = next;
+
+    if (this.el.phoneTabsBar) {
+      this.el.phoneTabsBar.style.setProperty('--tab-idx', String(nextIdx));
+      this.el.phoneTabsBar.querySelectorAll('button[data-phone-tab]').forEach((btn) => {
+        const isActive = btn.dataset.phoneTab === next;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      });
+    }
+
+    const showPane = next === 'export' ? this.el.phonePaneExport : this.el.phonePaneLayout;
+    const hidePane = next === 'export' ? this.el.phonePaneLayout : this.el.phonePaneExport;
+    if (hidePane) {
+      hidePane.classList.add('hidden');
+      hidePane.classList.remove('slide-from-left', 'slide-from-right');
+    }
+    if (showPane) {
+      showPane.classList.remove('hidden', 'slide-from-left', 'slide-from-right');
+      if (animate && prevIdx !== nextIdx) {
+        void showPane.offsetWidth;
+        showPane.classList.add(nextIdx > prevIdx ? 'slide-from-right' : 'slide-from-left');
+      }
+    }
+  }
+
+  setPanelCollapsed(collapsed) {
+    const next = Boolean(collapsed);
+    store.setState({ phonePanelCollapsed: next }, null);
+    document.body.classList.toggle('phone-panel-collapsed', next);
+  }
+
   syncSongBanner(song) {
     if (!this.el.phoneSongTitle || !this.el.phoneSongSub) return;
+    const customSub = (store.getState().phoneCustomSubtitle || '').trim();
     if (!song) {
       this.el.phoneSongTitle.textContent = 'Sky Nightly Visualizer';
-      this.el.phoneSongSub.textContent = 'BPM: -- · Pitch: C';
+      this.el.phoneSongSub.textContent = customSub || 'BPM: -- · Pitch: C';
       return;
     }
     this.el.phoneSongTitle.textContent = song.name;
-    this.el.phoneSongSub.textContent = song.isFreePlay
+    const baseSub = song.isFreePlay
       ? `Đánh tự do · Tông ${song.pitch} · ${song.layers[0]?.name || ''}`
       : `BPM: ${song.bpm} · Pitch: ${song.pitch} · ${song.layers.length} layers`;
+    this.el.phoneSongSub.textContent = customSub ? `${baseSub} · ${customSub}` : baseSub;
     if (this.el.phoneMiniProgress) {
       this.el.phoneMiniProgress.classList.toggle('hidden', Boolean(song.isFreePlay));
     }
@@ -85,7 +137,7 @@ export class PhoneStudioController {
 
   getEffectiveColumnCount() {
     const s = store.getState();
-    if (s.phoneCols === '1' || s.phoneCols === '2') {
+    if (s.phoneCols === '1' || s.phoneCols === '2' || s.phoneCols === '3') {
       return Number(s.phoneCols);
     }
     if (s.phoneRatio === '16-9' || s.phoneRatio === 'fill') {
@@ -95,6 +147,11 @@ export class PhoneStudioController {
     const visibleCount = s.song.layers.filter((_, i) =>
       s.phoneHideMuted ? this.engine.isLayerAudible(i) : true
     ).length;
+    if (s.phoneRatio === '1-1') {
+      if (visibleCount <= 2) return 1;
+      if (visibleCount <= 6) return 2;
+      return 3;
+    }
     return visibleCount <= 3 ? 1 : 2;
   }
 
@@ -129,6 +186,33 @@ export class PhoneStudioController {
       : String(effective);
   }
 
+  syncScaleUI() {
+    const s = store.getState();
+    const fontScale = Math.max(75, Math.min(140, Math.round(Number(s.phoneFontScale) || 100)));
+    const boardScale = Math.max(80, Math.min(115, Math.round(Number(s.phoneBoardScale) || 100)));
+
+    document.body.style.setProperty('--phone-font-scale', (fontScale / 100).toFixed(2));
+    document.body.style.setProperty('--phone-board-scale', (boardScale / 100).toFixed(2));
+
+    if (this.el.phoneFontScaleSlider) {
+      this.el.phoneFontScaleSlider.value = String(fontScale);
+      updateRangeFill(this.el.phoneFontScaleSlider);
+    }
+    if (this.el.phoneFontScaleVal) {
+      this.el.phoneFontScaleVal.textContent = `${fontScale}%`;
+    }
+    if (this.el.phoneBoardScaleSlider) {
+      this.el.phoneBoardScaleSlider.value = String(boardScale);
+      updateRangeFill(this.el.phoneBoardScaleSlider);
+    }
+    if (this.el.phoneBoardScaleVal) {
+      this.el.phoneBoardScaleVal.textContent = `${boardScale}%`;
+    }
+    if (this.el.phoneSubtitleInput && document.activeElement !== this.el.phoneSubtitleInput) {
+      this.el.phoneSubtitleInput.value = s.phoneCustomSubtitle || '';
+    }
+  }
+
   syncDisplayToggles() {
     const s = store.getState();
     if (this.el.phoneShowTitle) this.el.phoneShowTitle.checked = s.phoneShowTitle;
@@ -151,7 +235,7 @@ export class PhoneStudioController {
     setButtonIconText(
       this.el.phoneViewBtn,
       isMulti ? 'grid' : 'merged',
-      isMulti ? 'Lưới đa tầng (Đổi sang 1 bàn phím)' : '1 bàn phím gộp (Đổi sang lưới)',
+      isMulti ? 'Lưới đa tầng (Đổi sang gộp)' : '1 bàn phím gộp (Đổi sang lưới)',
       null,
       14
     );
@@ -175,6 +259,12 @@ export class PhoneStudioController {
         btn.classList.toggle('active', btn.dataset.res === s.videoResolution);
       });
     }
+    if (this.el.phoneFpsGroup) {
+      const fps = s.videoFps === 60 ? '60' : '30';
+      this.el.phoneFpsGroup.querySelectorAll('button[data-fps]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.fps === fps);
+      });
+    }
   }
 
   syncAllUI() {
@@ -191,6 +281,7 @@ export class PhoneStudioController {
       });
     }
     this.applyEffectiveCols();
+    this.syncScaleUI();
     this.syncDisplayToggles();
     this.syncViewBtnLabel();
     this.syncCountdownUI();
@@ -287,12 +378,16 @@ export class PhoneStudioController {
     if (this.el.ytPhoneBtn) this.el.ytPhoneBtn.classList.toggle('active', on);
 
     if (on) {
+      // On narrow mobile screens, default to collapsed panel? Keep open initially so user sees controls immediately.
+      this.setPanelCollapsed(false);
       this.syncAllUI();
+      this.syncSongBanner(store.getState().song);
       this.renderQuickSoloChips();
       this.youtubeHud.revealHud(!this.engine.isPlaying);
-      showToast('Đã bật Studio Quay ĐT · Nhấn P hoặc Esc để thoát', 2600);
+      showToast('Đã bật Studio Quay Video · Nhấn P hoặc Esc để thoát', 2400);
     } else {
-      document.body.classList.remove('phone-safe-zone-on', 'phone-spectrum-on');
+      document.body.classList.remove('phone-safe-zone-on', 'phone-spectrum-on', 'phone-panel-collapsed');
+      store.setState({ phonePanelCollapsed: false }, null);
       if (!this.youtubeHud.isImmersiveMode()) {
         this.youtubeHud.clearIdleState();
       }
@@ -306,6 +401,20 @@ export class PhoneStudioController {
   bindEvents() {
     if (this.el.phoneStudioBtn) this.el.phoneStudioBtn.addEventListener('click', () => this.toggle());
     if (this.el.phoneCloseBtn) this.el.phoneCloseBtn.addEventListener('click', () => this.setActive(false));
+    if (this.el.phoneCollapseBtn) {
+      this.el.phoneCollapseBtn.addEventListener('click', () => this.setPanelCollapsed(true));
+    }
+    if (this.el.phoneFloatingExpandBtn) {
+      this.el.phoneFloatingExpandBtn.addEventListener('click', () => this.setPanelCollapsed(false));
+    }
+
+    if (this.el.phoneTabsBar) {
+      this.el.phoneTabsBar.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-phone-tab]');
+        if (!btn) return;
+        this.switchTab(btn.dataset.phoneTab, true);
+      });
+    }
 
     if (this.el.phoneRatioGroup) {
       this.el.phoneRatioGroup.addEventListener('click', (e) => {
@@ -337,6 +446,33 @@ export class PhoneStudioController {
       });
     }
 
+    if (this.el.phoneFontScaleSlider) {
+      this.el.phoneFontScaleSlider.addEventListener('input', (e) => {
+        const phoneFontScale = Math.max(75, Math.min(140, Math.round(Number(e.target.value) || 100)));
+        store.setState({ phoneFontScale }, null);
+        saveSettings({ phoneFontScale });
+        this.syncScaleUI();
+      });
+    }
+
+    if (this.el.phoneBoardScaleSlider) {
+      this.el.phoneBoardScaleSlider.addEventListener('input', (e) => {
+        const phoneBoardScale = Math.max(80, Math.min(115, Math.round(Number(e.target.value) || 100)));
+        store.setState({ phoneBoardScale }, null);
+        saveSettings({ phoneBoardScale });
+        this.syncScaleUI();
+      });
+    }
+
+    if (this.el.phoneSubtitleInput) {
+      this.el.phoneSubtitleInput.addEventListener('input', (e) => {
+        const phoneCustomSubtitle = String(e.target.value || '').slice(0, 60);
+        store.setState({ phoneCustomSubtitle }, null);
+        saveSettings({ phoneCustomSubtitle });
+        this.syncSongBanner(store.getState().song);
+      });
+    }
+
     if (this.el.phoneResGroup) {
       this.el.phoneResGroup.addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-res]');
@@ -344,6 +480,16 @@ export class PhoneStudioController {
         const videoResolution = btn.dataset.res;
         store.setState({ videoResolution }, 'settings:changed');
         saveSettings({ videoResolution });
+      });
+    }
+
+    if (this.el.phoneFpsGroup) {
+      this.el.phoneFpsGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-fps]');
+        if (!btn) return;
+        const videoFps = parseInt(btn.dataset.fps, 10) === 60 ? 60 : 30;
+        store.setState({ videoFps }, 'settings:changed');
+        saveSettings({ videoFps });
       });
     }
 

@@ -6,6 +6,7 @@
 
 import { LAYER_VOL_MAX } from '../config/skyConstants.js';
 import { resolveBuiltinInstrument } from '../config/instruments.js';
+import { isSongMultiPitch, recommendInstrumentsForLayer } from '../audio/instrumentRecommender.js';
 import { canvasManager } from '../renderer/canvasManager.js';
 import { drawLayerIconBadgeSVG } from '../renderer/skyBoardRenderer.js';
 import { store } from '../state/store.js';
@@ -34,19 +35,22 @@ export function findMatchingSelectValue(selectEl, targetName) {
   if (!targetName) return '';
   const selLower = targetName.trim().toLowerCase();
   for (const opt of selectEl.options) {
-    if (opt.value.toLowerCase() === selLower) return opt.value;
+    if (!opt.dataset.isRec && opt.value.toLowerCase() === selLower) return opt.value;
   }
   const resolved = resolveBuiltinInstrument(targetName);
   if (resolved) {
     const resLower = resolved.id.toLowerCase();
     for (const opt of selectEl.options) {
-      if (opt.value.toLowerCase() === resLower) return opt.value;
+      if (!opt.dataset.isRec && opt.value.toLowerCase() === resLower) return opt.value;
     }
+  }
+  for (const opt of selectEl.options) {
+    if (opt.value.toLowerCase() === selLower) return opt.value;
   }
   return '';
 }
 
-export function populateInstrumentSelect(selectEl, catalog, selectedName) {
+export function populateInstrumentSelect(selectEl, catalog, selectedName, recContext = null) {
   const { builtin = [], custom = [], synth = [] } = catalog;
   selectEl.innerHTML = '';
 
@@ -56,6 +60,28 @@ export function populateInstrumentSelect(selectEl, catalog, selectedName) {
     opt.textContent = `${prefix}${item.label}`;
     return opt;
   };
+
+  if (recContext?.song && Number.isInteger(recContext.layerIndex)) {
+    const recs = recommendInstrumentsForLayer(recContext.song, recContext.layerIndex, 5);
+    if (recs.length > 0) {
+      const grpRec = document.createElement('optgroup');
+      grpRec.label = isSongMultiPitch(recContext.song)
+        ? 'Đề xuất phù hợp (kèm pitch)'
+        : 'Đề xuất phù hợp cho tầng này';
+      for (const rec of recs) {
+        const opt = document.createElement('option');
+        opt.value = rec.id;
+        opt.dataset.isRec = '1';
+        if (rec.pitchChanged && rec.suggestedPitch) {
+          opt.dataset.suggestedPitch = rec.suggestedPitch;
+        }
+        const pitchTag = rec.pitchChanged ? ` (Tông ${rec.suggestedPitch})` : '';
+        opt.textContent = `• ${rec.displayName}${pitchTag} — ${rec.reasonLabel}`;
+        grpRec.appendChild(opt);
+      }
+      selectEl.appendChild(grpRec);
+    }
+  }
 
   if (custom.length > 0) {
     const grpCustom = document.createElement('optgroup');
@@ -169,9 +195,10 @@ export class MultiGridView {
 
       const instSelect = document.createElement('select');
       instSelect.className = 'layer-inst-select';
-      instSelect.title = 'Đổi nhạc cụ cho tầng này';
+      instSelect.title = 'Đổi nhạc cụ cho tầng này (có đề xuất phù hợp ở đầu danh sách)';
       instSelect.setAttribute('aria-label', `Nhạc cụ đàn #${idx + 1}`);
-      populateInstrumentSelect(instSelect, catalog, layer.name);
+      const initialRecKey = `${layer.name}|${layer.pitch || song.pitch || 'C'}|${isSongMultiPitch(song) ? 1 : 0}`;
+      populateInstrumentSelect(instSelect, catalog, layer.name, { song, layerIndex: idx });
 
       const pitchSelect = document.createElement('select');
       pitchSelect.className = 'layer-pitch-select';
@@ -320,7 +347,13 @@ export class MultiGridView {
 
       // Bind events
       instSelect.addEventListener('change', (e) => {
-        this.actions.setLayerInstrument(idx, e.target.value);
+        const chosenOpt = e.target.selectedOptions?.[0];
+        const suggestedPitch = chosenOpt?.dataset?.suggestedPitch || '';
+        if (suggestedPitch) {
+          this.actions.applyInstrumentRecommendation?.(idx, e.target.value, suggestedPitch);
+        } else {
+          this.actions.setLayerInstrument(idx, e.target.value);
+        }
         e.target.blur();
       });
       pitchSelect.addEventListener('change', (e) => {
@@ -335,7 +368,14 @@ export class MultiGridView {
         const curSong = store.getState().song;
         const curLayer = curSong?.layers?.[idx];
         if (curLayer) {
-          openLayerInfoPopover(infoBtn, { layer: curLayer, index: idx, songPitch: curSong.pitch });
+          openLayerInfoPopover(infoBtn, {
+            layer: curLayer,
+            index: idx,
+            songPitch: curSong.pitch,
+            song: curSong,
+            onApplyRecommendation: (instId, pitch) =>
+              this.actions.applyInstrumentRecommendation?.(idx, instId, pitch)
+          });
         }
       });
       mixerBtn.addEventListener('click', () => {
@@ -399,7 +439,8 @@ export class MultiGridView {
         panSlider,
         panVal,
         volResetBtn,
-        canvas
+        canvas,
+        _recKey: initialRecKey
       });
 
       this.syncLayer(idx);
@@ -434,10 +475,12 @@ export class MultiGridView {
     const song = store.getState().song;
     if (!song) return;
     const catalog = this.engine.getInstrumentCatalog();
+    const multiFlag = isSongMultiPitch(song) ? 1 : 0;
     song.layers.forEach((layer, idx) => {
       const cardObj = this.cards[idx];
       if (!cardObj) return;
-      populateInstrumentSelect(cardObj.instSelect, catalog, layer.name);
+      cardObj._recKey = `${layer.name}|${layer.pitch || song.pitch || 'C'}|${multiFlag}`;
+      populateInstrumentSelect(cardObj.instSelect, catalog, layer.name, { song, layerIndex: idx });
       cardObj.instSelect.classList.toggle(
         'changed',
         layer.name.toLowerCase() !== layer.defaultName.toLowerCase()
@@ -482,8 +525,19 @@ export class MultiGridView {
     cardObj.volWrap.classList.toggle('zero', vol === 0);
 
     const isInstModified = layer.name.toLowerCase() !== layer.defaultName.toLowerCase();
-    const matchedVal = findMatchingSelectValue(cardObj.instSelect, layer.name);
-    if (matchedVal) cardObj.instSelect.value = matchedVal;
+    const recKey = `${layer.name}|${layer.pitch || song.pitch || 'C'}|${isSongMultiPitch(song) ? 1 : 0}`;
+    if (cardObj._recKey !== recKey) {
+      cardObj._recKey = recKey;
+      populateInstrumentSelect(
+        cardObj.instSelect,
+        this.engine.getInstrumentCatalog(),
+        layer.name,
+        { song, layerIndex: idx }
+      );
+    } else {
+      const matchedVal = findMatchingSelectValue(cardObj.instSelect, layer.name);
+      if (matchedVal) cardObj.instSelect.value = matchedVal;
+    }
     cardObj.instSelect.classList.toggle('changed', isInstModified);
     cardObj.aliasEl.textContent = layer.alias;
     cardObj.aliasEl.title = layer.alias;
