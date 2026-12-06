@@ -21,7 +21,7 @@ header {
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(var(--card-blur, 12px));
   flex-shrink: 0;
   flex-wrap: wrap;
 }
@@ -85,7 +85,7 @@ main {
   flex-direction: column;
 }
 
-/* Empty State / Drop Prompt */
+/* Empty State / Drop Prompt — frameless over Sky backdrop (no redundant outer dashed box) */
 .empty-state {
   position: absolute;
   inset: 0;
@@ -95,11 +95,11 @@ main {
   justify-content: center;
   text-align: center;
   gap: 14px;
-  padding: 28px;
-  border: 1.5px dashed rgba(125, 211, 252, 0.32);
-  border-radius: 18px;
-  background: rgba(10, 17, 36, 0.55);
-  backdrop-filter: blur(8px);
+  padding: 24px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
 }
 
 .empty-icon {
@@ -165,12 +165,19 @@ main {
   box-shadow: 0 12px 30px rgba(2, 132, 199, 0.22);
 }
 .welcome-card-primary {
-  border-color: rgba(56, 189, 248, 0.52);
-  background: linear-gradient(155deg, rgba(14, 116, 144, 0.34), rgba(15, 23, 44, 0.86));
+  border-color: rgba(125, 211, 252, 0.44);
+  background: rgba(18, 33, 62, 0.86);
 }
 .welcome-card-icon {
-  font-size: 24px;
-  line-height: 1;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(125, 211, 252, 0.22);
+  color: var(--accent);
+  margin-bottom: 2px;
 }
 .welcome-card-title {
   font-size: 14px;
@@ -239,7 +246,7 @@ main {
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(var(--card-blur, 12px));
   flex-shrink: 0;
 }
 
@@ -256,6 +263,9 @@ main {
   display: none;
 }
 .free-play-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   font-size: 12.5px;
   color: #e2e8f0;
   line-height: 1.4;
@@ -282,6 +292,16 @@ main {
   font-size: 11.5px;
   color: var(--text-muted);
 }
+.controls-dock.free-play-mode {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.controls-dock.free-play-mode .free-play-bar {
+  flex: 1 1 auto;
+}
 .controls-dock.free-play-mode .timeline-row,
 .controls-dock.free-play-mode #playbackTransportGroup,
 .controls-dock.free-play-mode #speedGroup,
@@ -292,26 +312,6 @@ main {
   justify-content: flex-end;
 }
 
-/* Footer */
-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 11px;
-  color: var(--text-muted);
-  padding: 0 4px;
-  flex-shrink: 0;
-  flex-wrap: wrap;
-}
-footer a {
-  color: var(--accent);
-  text-decoration: none;
-}
-footer a:hover {
-  text-decoration: underline;
-}
-
 /* Drag Overlay */
 .drop-overlay {
   position: fixed;
@@ -319,11 +319,8 @@ footer a:hover {
   z-index: var(--z-drop);
   display: none;
   place-items: center;
-  background: rgba(5, 10, 25, 0.84);
+  background: rgba(5, 10, 25, 0.78);
   backdrop-filter: blur(8px);
-  border: 3px dashed var(--accent);
-  margin: 12px;
-  border-radius: 20px;
   pointer-events: none;
 }
 .drop-overlay.show {

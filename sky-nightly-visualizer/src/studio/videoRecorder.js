@@ -1,16 +1,17 @@
 /**
  * Studio Video Recorder Pro:
- * Composites Theme/Chroma Key + Starfield + Title + Audio Spectrum + Sky Board(s) + Lyrics + Watermark + Progress
+ * Composites Theme/Chroma Key + Starfield + Title + Audio Spectrum + Sky Board(s) + Lyrics + Progress
  * at 720p / 1080p / 1440p (2K) 60fps and records Canvas + WebAudio to .webm.
  */
 
-import { SKY_THEMES, VIDEO_RESOLUTIONS, formatTime } from '../config/skyConstants.js';
+import { SKY_THEMES, VIDEO_RESOLUTIONS, formatTime, getKeyboardLayout } from '../config/skyConstants.js';
 import { DEFAULT_ACCENT_RGB } from '../config/palette.js';
 import { sanitizeExportBaseName, triggerBlobDownload } from '../parser/skysheetExporter.js';
 import { renderSkyBoardToContext } from '../renderer/skyBoardRenderer.js';
 import { drawSpectrumBar } from '../renderer/effectsRenderer.js';
 import { store } from '../state/store.js';
 import { showToast } from '../ui/toast.js';
+import { setButtonIconText } from '../ui/icons.js';
 
 function getDimensionsForSettings(ratio, resolutionId) {
   const res = VIDEO_RESOLUTIONS[resolutionId] || VIDEO_RESOLUTIONS['1080p'];
@@ -63,6 +64,9 @@ export class VideoRecorder {
     if (this.el.phoneRecordWebmBtn) {
       this.el.phoneRecordWebmBtn.addEventListener('click', () => this.toggleRecording());
     }
+    if (this.el.freePlayRecBtn) {
+      this.el.freePlayRecBtn.addEventListener('click', () => this.toggleRecording());
+    }
     if (this.el.recStopBtn) {
       this.el.recStopBtn.addEventListener('click', () => this.stop());
     }
@@ -93,20 +97,29 @@ export class VideoRecorder {
       return;
     }
 
-    const dims = getDimensionsForSettings(s.phoneRatio, s.videoResolution);
+    const effectiveRatio = s.phoneStudio ? s.phoneRatio : '16-9';
+    const dims = getDimensionsForSettings(effectiveRatio, s.videoResolution);
     this.canvas.width = dims.width;
     this.canvas.height = dims.height;
+    this.activeRatio = effectiveRatio;
 
-    this.youtubeHud.forceHideCursorAndHud();
-    document.body.classList.remove('phone-safe-zone-on');
+    if (s.phoneStudio) {
+      this.youtubeHud.forceHideCursorAndHud();
+      document.body.classList.remove('phone-safe-zone-on');
+    }
 
-    const proceeded = await this.countdown.run(s.countdownSec, 'Chuẩn bị quay video...');
+    const countdownPrompt = s.song.isFreePlay ? 'Chuẩn bị quay Đánh tự do...' : 'Chuẩn bị quay video...';
+    const proceeded = await this.countdown.run(s.countdownSec, countdownPrompt);
     if (!proceeded) {
-      this.phoneStudio.syncDisplayToggles();
-      this.youtubeHud.revealHud(true);
+      if (s.phoneStudio) {
+        this.phoneStudio.syncDisplayToggles();
+        this.youtubeHud.revealHud(true);
+      }
       return;
     }
 
+    // Ensure AudioContext exists before tapping recording stream (essential for Free Play before 1st note!)
+    this.engine.initContext();
     const audioStream = this.engine.getRecordingAudioStream();
     this.videoStream = this.canvas.captureStream(60);
 
@@ -136,7 +149,7 @@ export class VideoRecorder {
       this.chunks = [];
       const curState = store.getState();
       const base = sanitizeExportBaseName(curState.sourceFileName, curState.song?.name);
-      const outName = `${base}_${curState.phoneRatio}_${curState.videoResolution}.webm`;
+      const outName = `${base}_${this.activeRatio || curState.phoneRatio}_${curState.videoResolution}.webm`;
       triggerBlobDownload(blob, outName);
       const mb = (blob.size / (1024 * 1024)).toFixed(1);
       showToast(`Đã lưu video: ${outName} (${mb} MB)`, { duration: 4000, type: 'success' });
@@ -152,11 +165,15 @@ export class VideoRecorder {
     store.setState({ isRecording: true, recordingElapsedSec: 0 }, null);
     this.syncRecordingUI();
 
-    this.engine.pause();
-    this.engine.seek(0);
-    this.engine.play();
-    store.emit('playback:state', { isPlaying: true });
-    showToast(`Đang quay video ${s.videoResolution} (.webm)...`, 2400);
+    if (s.song.isFreePlay) {
+      showToast(`Đang quay Đánh tự do (${s.videoResolution}) — Bấm Dừng khi biểu diễn xong`, 3200);
+    } else {
+      this.engine.pause();
+      this.engine.seek(0);
+      this.engine.play();
+      store.emit('playback:state', { isPlaying: true });
+      showToast(`Đang quay video ${s.videoResolution} (.webm)...`, 2400);
+    }
   }
 
   stop() {
@@ -164,8 +181,10 @@ export class VideoRecorder {
     if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
       this.mediaRecorder.stop();
     }
-    this.engine.pause();
-    store.emit('playback:state', { isPlaying: false });
+    if (this.engine.isPlaying) {
+      this.engine.pause();
+      store.emit('playback:state', { isPlaying: false });
+    }
   }
 
   cleanupStream() {
@@ -183,10 +202,20 @@ export class VideoRecorder {
       this.el.recBadge.classList.toggle('hidden', !isRecording);
     }
     if (this.el.phoneRecordWebmBtn) {
-      this.el.phoneRecordWebmBtn.textContent = isRecording
-        ? '⏹ Dừng & Lưu Video'
-        : '⏺ Quay Video (.webm)';
+      setButtonIconText(
+        this.el.phoneRecordWebmBtn,
+        isRecording ? 'stop' : 'record',
+        isRecording ? 'Dừng & Lưu video' : 'Quay video (.webm)'
+      );
       this.el.phoneRecordWebmBtn.classList.toggle('recording-active', isRecording);
+    }
+    if (this.el.freePlayRecBtn) {
+      setButtonIconText(
+        this.el.freePlayRecBtn,
+        isRecording ? 'stop' : 'record',
+        isRecording ? 'Dừng & Lưu video' : 'Quay video'
+      );
+      this.el.freePlayRecBtn.classList.toggle('recording-active', isRecording);
     }
   }
 
@@ -207,17 +236,22 @@ export class VideoRecorder {
     const ctx = this.ctx;
     const theme = SKY_THEMES[s.themeId] || SKY_THEMES.night;
 
-    // 1. Theme Background (solid green/black when Chroma/OLED)
+    // 1. Theme / Custom Background + Wallpaper + Ambient Dynamic Effects
+    const bgTop = s.themeId === 'custom' ? (s.bgCustomTop || theme.bgTop) : theme.bgTop;
+    const bgDeep = s.themeId === 'custom' ? (s.bgCustomBottom || theme.bgDeep) : theme.bgDeep;
+    const bgMid = s.themeId === 'custom' ? bgTop : theme.bgMid;
+
     if (!theme.showStars) {
       ctx.fillStyle = theme.bgDeep;
       ctx.fillRect(0, 0, w, h);
     } else {
       const bgGrad = ctx.createRadialGradient(w * 0.5, 0, 10, w * 0.5, h * 0.25, Math.max(w, h) * 0.9);
-      bgGrad.addColorStop(0, theme.bgTop);
-      bgGrad.addColorStop(0.48, theme.bgMid);
-      bgGrad.addColorStop(1, theme.bgDeep);
+      bgGrad.addColorStop(0, bgTop);
+      bgGrad.addColorStop(0.48, bgMid);
+      bgGrad.addColorStop(1, bgDeep);
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, w, h);
+      this.starfield.drawWallpaperToContext?.(ctx, w, h);
       this.starfield.drawToContext(ctx, w, h, perfNow * 0.001);
     }
 
@@ -225,6 +259,7 @@ export class VideoRecorder {
     let topY = Math.round(h * 0.025);
     const lyricReserve = s.currentLyricText ? Math.round(h * 0.045) : 0;
     const bottomReserve = (s.phoneShowProgress ? Math.round(h * 0.055) : Math.round(h * 0.025)) + lyricReserve;
+    const keyLabels = getKeyboardLayout(s.keyboardLayout).labels;
 
     // 2. Top Title Banner + Audio Spectrum
     if (s.phoneShowTitle) {
@@ -242,7 +277,10 @@ export class VideoRecorder {
 
       ctx.font = `500 ${subSize}px "JetBrains Mono", monospace`;
       ctx.fillStyle = 'rgba(203, 213, 225, 0.85)';
-      ctx.fillText(`BPM: ${s.song.bpm} · Pitch: ${s.song.pitch}`, w / 2, topY + titleSize + 8);
+      const subLine = s.song.isFreePlay
+        ? `Đánh tự do · Tông ${s.song.pitch} · ${s.song.layers[0]?.name || ''}`
+        : `BPM: ${s.song.bpm} · Pitch: ${s.song.pitch}`;
+      ctx.fillText(subLine, w / 2, topY + titleSize + 8);
       ctx.restore();
       topY += titleSize + subSize + 22;
 
@@ -275,6 +313,7 @@ export class VideoRecorder {
         liveHolds: frameData.interaction.mergedLiveHolds,
         globalSustain: s.globalSustainEnabled,
         showKeyLabels: s.showKeyLabels,
+        keyLabels,
         particlesEnabled: s.particlesEnabled,
         nowPerf: perfNow
       });
@@ -286,7 +325,7 @@ export class VideoRecorder {
           visibleIndices.push(i);
         }
       }
-      const cols = Math.max(1, this.phoneStudio.getEffectiveColumnCount());
+      const cols = visibleIndices.length === 1 ? 1 : Math.max(1, this.phoneStudio.getEffectiveColumnCount());
       const rows = Math.max(1, Math.ceil(visibleIndices.length / cols));
       const gap = Math.round(Math.min(w, h) * 0.018);
       const cardW = (stageW - gap * (cols - 1)) / cols;
@@ -304,7 +343,9 @@ export class VideoRecorder {
 
         const audible = this.engine.isLayerAudible(lIdx);
         const maps = frameData.interaction.getLayerMaps(lIdx);
-        const active = (Boolean(frameData.layerIsActive[lIdx]) || maps.liveHolds.size > 0) && audible;
+        const isSingleOrFree = Boolean(s.song.isFreePlay || visibleIndices.length === 1);
+        const hasLiveTouch = maps.liveHolds.size > 0 || maps.manualFlashes.size > 0;
+        const active = (Boolean(frameData.layerIsActive[lIdx]) || hasLiveTouch || isSingleOrFree) && audible;
 
         ctx.save();
         if (!audible) ctx.globalAlpha = 0.28;
@@ -318,7 +359,8 @@ export class VideoRecorder {
         ctx.fillStyle = '#f8fafc';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
-        ctx.fillText(layer.alias, cx + labelPad, cy + labelPad * 0.8, cardW - labelPad * 2);
+        const cardTitle = s.song.isFreePlay ? `${layer.name} [${layer.pitch}]` : layer.alias;
+        ctx.fillText(cardTitle, cx + labelPad, cy + labelPad * 0.8, cardW - labelPad * 2);
 
         const headH = labelPad + labelSize + 10;
         ctx.translate(cx + 10, cy + headH);
@@ -334,6 +376,7 @@ export class VideoRecorder {
           liveHolds: maps.liveHolds,
           globalSustain: s.globalSustainEnabled,
           showKeyLabels: s.showKeyLabels,
+          keyLabels,
           boardShape: layer.boardShape,
           adaptBoardShape: s.adaptBoardShape,
           maxKeyUsed: layer.maxKeyUsed,
@@ -359,44 +402,37 @@ export class VideoRecorder {
       ctx.restore();
     }
 
-    // 5. Watermark
-    const wm = (s.watermarkText || '').trim();
-    if (wm) {
-      const wmSize = Math.max(16, Math.round(w * 0.02));
-      ctx.save();
-      ctx.font = `600 ${wmSize}px "JetBrains Mono", monospace`;
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'bottom';
-      ctx.fillStyle = 'rgba(248, 250, 252, 0.56)';
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
-      ctx.shadowBlur = 6;
-      ctx.fillText(wm, w - padX, h - Math.round(h * 0.048));
-      ctx.restore();
-    }
-
-    // 6. Optional Mini Progress Bar
+    // 5. Optional Mini Progress Bar (or Live Recording Elapsed Badge for Free Play)
     if (s.phoneShowProgress) {
       const barY = h - Math.round(h * 0.032);
-      const barW = stageW - 140;
-      const pct = s.song.durationMs > 0 ? Math.max(0, Math.min(1, nowMs / s.song.durationMs)) : 0;
-
       ctx.save();
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
-      this.fillRoundRect(ctx, padX, barY, barW, 8, 4);
-      if (pct > 0) {
-        const grad = ctx.createLinearGradient(padX, 0, padX + barW, 0);
-        grad.addColorStop(0, '#38bdf8');
-        grad.addColorStop(0.5, '#c084fc');
-        grad.addColorStop(1, '#fde047');
-        ctx.fillStyle = grad;
-        this.fillRoundRect(ctx, padX, barY, Math.max(8, barW * pct), 8, 4);
-      }
+      if (s.song.isFreePlay) {
+        ctx.font = `600 ${Math.max(16, Math.round(w * 0.019))}px "JetBrains Mono", monospace`;
+        ctx.fillStyle = '#cbd5e1';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`● LIVE · ${formatTime(elapsedSec * 1000)}`, w / 2, barY + 4);
+      } else {
+        const barW = stageW - 140;
+        const pct = s.song.durationMs > 0 ? Math.max(0, Math.min(1, nowMs / s.song.durationMs)) : 0;
 
-      ctx.font = `600 ${Math.max(16, Math.round(w * 0.019))}px "JetBrains Mono", monospace`;
-      ctx.fillStyle = '#cbd5e1';
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`${formatTime(nowMs)} / ${formatTime(s.song.durationMs)}`, w - padX, barY + 4);
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+        this.fillRoundRect(ctx, padX, barY, barW, 8, 4);
+        if (pct > 0) {
+          const grad = ctx.createLinearGradient(padX, 0, padX + barW, 0);
+          grad.addColorStop(0, '#38bdf8');
+          grad.addColorStop(0.5, '#c084fc');
+          grad.addColorStop(1, '#fde047');
+          ctx.fillStyle = grad;
+          this.fillRoundRect(ctx, padX, barY, Math.max(8, barW * pct), 8, 4);
+        }
+
+        ctx.font = `600 ${Math.max(16, Math.round(w * 0.019))}px "JetBrains Mono", monospace`;
+        ctx.fillStyle = '#cbd5e1';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${formatTime(nowMs)} / ${formatTime(s.song.durationMs)}`, w - padX, barY + 4);
+      }
       ctx.restore();
     }
   }

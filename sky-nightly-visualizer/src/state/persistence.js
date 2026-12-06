@@ -13,6 +13,11 @@ const IDB_LIB_VERSION = 1;
 const IDB_LIB_STORE = 'songs';
 const MAX_LIBRARY_SONGS = 25;
 
+const IDB_UI_NAME = 'sky-nightly-ui-assets';
+const IDB_UI_VERSION = 1;
+const IDB_UI_STORE = 'kv';
+const WALLPAPER_KEY = 'wallpaper';
+
 const DEFAULT_SETTINGS = {
   viewMode: 'multi',
   showApproach: true,
@@ -25,9 +30,22 @@ const DEFAULT_SETTINGS = {
   masterVolume: 1.0,
   playbackRate: 1.0,
   themeId: 'night',
+  bgEffect: 'stars',
+  bgEffectDensity: 100,
+  bgEffectSpeed: 100,
+  bgAudioReactive: true,
+  bgCustomTop: '#132044',
+  bgCustomBottom: '#050814',
+  bgDim: 35,
+  bgBlur: 0,
+  uiAccentColor: '#7dd3fc',
+  uiCardOpacity: 78,
+  uiCardBlur: 12,
+  uiCardRadius: 14,
   particlesEnabled: true,
   spectrumEnabled: true,
   adaptBoardShape: true,
+  keyboardLayout: 'yuiop',
   qwertyEnabled: false,
   showKeyLabels: false,
   practiceWaitMode: false,
@@ -41,7 +59,6 @@ const DEFAULT_SETTINGS = {
   phoneShowBorder: true,
   phoneSafeZone: false,
   videoResolution: '1080p',
-  watermarkText: '',
   countdownSec: 3
 };
 
@@ -287,6 +304,91 @@ export async function clearSongLibrary() {
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(IDB_LIB_STORE, 'readwrite');
       tx.objectStore(IDB_LIB_STORE).clear();
+      tx.oncomplete = () => {
+        db.close();
+        resolve(true);
+      };
+      tx.onerror = () => {
+        db.close();
+        reject(tx.error);
+      };
+    });
+  } catch (_) {
+    return false;
+  }
+}
+
+// ============================================================================
+// Custom Wallpaper Asset Persistence (IndexedDB — handles large images & GIFs)
+// ============================================================================
+
+function openUiAssetsDb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB không khả dụng'));
+      return;
+    }
+    const req = indexedDB.open(IDB_UI_NAME, IDB_UI_VERSION);
+    req.onupgradeneeded = (e) => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains(IDB_UI_STORE)) {
+        db.createObjectStore(IDB_UI_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error('Không thể mở UI Assets IndexedDB'));
+  });
+}
+
+export async function saveCustomWallpaper(data) {
+  if (typeof indexedDB === 'undefined') return false;
+  try {
+    const db = await openUiAssetsDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_UI_STORE, 'readwrite');
+      tx.objectStore(IDB_UI_STORE).put(data, WALLPAPER_KEY);
+      tx.oncomplete = () => {
+        db.close();
+        resolve(true);
+      };
+      tx.onerror = () => {
+        db.close();
+        reject(tx.error);
+      };
+    });
+  } catch (_) {
+    return false;
+  }
+}
+
+export async function loadCustomWallpaper() {
+  if (typeof indexedDB === 'undefined') return null;
+  try {
+    const db = await openUiAssetsDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_UI_STORE, 'readonly');
+      const req = tx.objectStore(IDB_UI_STORE).get(WALLPAPER_KEY);
+      req.onsuccess = () => {
+        db.close();
+        resolve(req.result || null);
+      };
+      req.onerror = () => {
+        db.close();
+        reject(req.error);
+      };
+    });
+  } catch (_) {
+    return null;
+  }
+}
+
+export async function clearCustomWallpaper() {
+  if (typeof indexedDB === 'undefined') return false;
+  try {
+    const db = await openUiAssetsDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_UI_STORE, 'readwrite');
+      tx.objectStore(IDB_UI_STORE).delete(WALLPAPER_KEY);
       tx.oncomplete = () => {
         db.close();
         resolve(true);

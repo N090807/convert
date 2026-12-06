@@ -4,6 +4,7 @@
 
 import { formatTime } from '../config/skyConstants.js';
 import { store } from '../state/store.js';
+import { svgIcon, setButtonIconText } from '../ui/icons.js';
 
 export class YoutubeHudController {
   constructor(el, engine, actions) {
@@ -36,7 +37,11 @@ export class YoutubeHudController {
 
   flashCenterIcon(symbol) {
     if (!this.isImmersiveMode() || !this.el.ytCenterFlash) return;
-    this.el.ytCenterFlash.textContent = symbol;
+    if (symbol === 'play' || symbol === 'pause' || symbol === 'restart') {
+      this.el.ytCenterFlash.innerHTML = svgIcon(symbol, 28);
+    } else {
+      this.el.ytCenterFlash.textContent = symbol;
+    }
     this.el.ytCenterFlash.classList.add('show');
     clearTimeout(this.flashTimer);
     this.flashTimer = setTimeout(() => {
@@ -95,14 +100,28 @@ export class YoutubeHudController {
     document.body.classList.toggle('yt-fullscreen', isFs);
     if (this.el.fullscreenBtn) {
       this.el.fullscreenBtn.classList.toggle('active', isFs);
-      this.el.fullscreenBtn.textContent = isFs ? '⛶ Thoát toàn màn hình (F)' : '⛶ Toàn màn hình (F)';
+      setButtonIconText(
+        this.el.fullscreenBtn,
+        isFs ? 'exitFullscreen' : 'fullscreen',
+        isFs ? 'Thoát toàn màn hình (F)' : 'Toàn màn hình (F)'
+      );
     }
     if (this.el.phoneFsBtn) {
-      this.el.phoneFsBtn.textContent = isFs ? '⛶ Thoát Fullscreen (F)' : '⛶ Bật Fullscreen (F)';
+      setButtonIconText(
+        this.el.phoneFsBtn,
+        isFs ? 'exitFullscreen' : 'fullscreen',
+        isFs ? 'Thoát toàn màn hình' : 'Toàn màn hình'
+      );
       this.el.phoneFsBtn.classList.toggle('active', isFs);
     }
     if (this.el.ytExitFsBtn) {
-      this.el.ytExitFsBtn.textContent = isFs ? '⛶ Thoát FS' : '✕ Thoát Clean';
+      setButtonIconText(
+        this.el.ytExitFsBtn,
+        isFs ? 'exitFullscreen' : 'close',
+        isFs ? 'Thoát FS' : 'Thoát Clean',
+        null,
+        14
+      );
     }
     if (isFs) this.revealHud(!this.engine.isPlaying);
     else if (!this.isImmersiveMode()) this.clearIdleState();
@@ -201,7 +220,7 @@ export class YoutubeHudController {
     if (this.el.ytPlayPauseBtn) {
       this.el.ytPlayPauseBtn.addEventListener('click', () => {
         this.actions.togglePlayPause();
-        this.flashCenterIcon(this.engine.isPlaying ? '▶' : '⏸');
+        this.flashCenterIcon(this.engine.isPlaying ? 'play' : 'pause');
         this.revealHud(!this.engine.isPlaying);
       });
     }
@@ -213,7 +232,7 @@ export class YoutubeHudController {
           this.engine.play();
           store.emit('playback:state', { isPlaying: true });
         }
-        this.flashCenterIcon('⟲');
+        this.flashCenterIcon('restart');
         this.revealHud(false);
       });
     }
@@ -221,7 +240,7 @@ export class YoutubeHudController {
       this.el.ytBack5Btn.addEventListener('click', () => {
         if (!store.getState().song) return;
         this.engine.seek(this.engine.getCurrentTimeMs() - 5000);
-        this.flashCenterIcon('«5s');
+        this.flashCenterIcon('-5s');
         this.revealHud(false);
       });
     }
@@ -229,7 +248,7 @@ export class YoutubeHudController {
       this.el.ytFwd5Btn.addEventListener('click', () => {
         if (!store.getState().song) return;
         this.engine.seek(this.engine.getCurrentTimeMs() + 5000);
-        this.flashCenterIcon('5s»');
+        this.flashCenterIcon('+5s');
         this.revealHud(false);
       });
     }

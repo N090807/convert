@@ -66,6 +66,8 @@ export const store = createStore({
   stereoAutoStage: true,
   transposeSemitones: 0,
   globalSustainEnabled: true,
+  hasReferenceWav: false,
+  compareWavActive: false,
 
   // A-B Loop + progressive speed
   loopEnabled: false,
@@ -80,6 +82,19 @@ export const store = createStore({
   practiceLayer: -1,
   showApproach: true,
   themeId: 'night',
+  bgEffect: 'stars',
+  bgEffectDensity: 100,
+  bgEffectSpeed: 100,
+  bgAudioReactive: true,
+  bgCustomTop: '#132044',
+  bgCustomBottom: '#050814',
+  bgDim: 35,
+  bgBlur: 0,
+  uiAccentColor: '#7dd3fc',
+  uiCardOpacity: 78,
+  uiCardBlur: 12,
+  uiCardRadius: 14,
+  hasCustomWallpaper: false,
   particlesEnabled: true,
   spectrumEnabled: true,
   adaptBoardShape: true,
@@ -87,6 +102,7 @@ export const store = createStore({
   isFullscreen: false,
 
   // Physical QWERTY 3x5 & Practice / Web MIDI
+  keyboardLayout: 'yuiop',
   qwertyEnabled: false,
   qwertyTargetLayer: -1,
   showKeyLabels: false,
@@ -105,7 +121,6 @@ export const store = createStore({
   phoneShowBorder: true,
   phoneSafeZone: false,
   videoResolution: '1080p',
-  watermarkText: '',
   lyrics: [],
   currentLyricText: '',
 

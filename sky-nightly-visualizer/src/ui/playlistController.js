@@ -11,6 +11,7 @@ import {
   saveSettings
 } from '../state/persistence.js';
 import { showToast } from './toast.js';
+import { svgIcon, setButtonIconText } from './icons.js';
 
 export class PlaylistController {
   constructor(el, actions) {
@@ -143,7 +144,7 @@ export class PlaylistController {
   render() {
     const { playlist, currentSongId, playlistAutoNext } = store.getState();
     if (this.el.playlistMenuBtn) {
-      this.el.playlistMenuBtn.textContent = `🎵 Danh sách (${playlist.length}) ▾`;
+      setButtonIconText(this.el.playlistMenuBtn, 'list', `Danh sách (${playlist.length})`, 'chevronDown', 14);
     }
     if (this.el.playlistAutoNextChk) {
       this.el.playlistAutoNextChk.checked = playlistAutoNext;
@@ -173,7 +174,7 @@ export class PlaylistController {
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'mini-btn playlist-del-btn';
-      delBtn.textContent = '✕';
+      delBtn.innerHTML = svgIcon('close', 12);
       delBtn.title = 'Xóa khỏi danh sách';
       delBtn.addEventListener('click', (e) => {
         e.stopPropagation();

@@ -127,14 +127,31 @@ export function renderPracticeStrip(canvas, {
       ctx.restore();
     }
 
-    // Sustain indicator badge on top-right
+    // Sustain indicator (crisp vector wave + duration badge on top-right)
     if (frame.isHeld) {
       ctx.save();
-      ctx.fillStyle = isPast ? 'rgba(148, 163, 184, 0.45)' : rgba(rgb, 0.95);
-      ctx.font = 'bold 11px system-ui, -apple-system, sans-serif';
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'top';
-      ctx.fillText('〰', x + cellW - 6, y + 3);
+      const col = isPast ? 'rgba(148, 163, 184, 0.45)' : rgba(rgb, 0.95);
+      ctx.fillStyle = col;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.3;
+      ctx.lineCap = 'round';
+      const hasDur = frame.maxDurationMs >= 150;
+      const durText = hasDur ? `${(frame.maxDurationMs / 1000).toFixed(1)}s` : '';
+      let waveRight = x + cellW - 6;
+      if (hasDur) {
+        ctx.font = '600 10px "JetBrains Mono", system-ui, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'top';
+        ctx.fillText(durText, x + cellW - 6, y + 4);
+        waveRight -= ctx.measureText(durText).width + 4;
+      }
+      const wx = waveRight - 11;
+      const wy = y + 8.5;
+      ctx.beginPath();
+      ctx.moveTo(wx, wy);
+      ctx.quadraticCurveTo(wx + 2.75, wy - 3, wx + 5.5, wy);
+      ctx.quadraticCurveTo(wx + 8.25, wy + 3, wx + 11, wy);
+      ctx.stroke();
       ctx.restore();
     }
 

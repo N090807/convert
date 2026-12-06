@@ -12,6 +12,7 @@ import { buildTimelineDensityBitmap } from '../renderer/timelineRenderer.js';
 import { store } from '../state/store.js';
 import { saveSettings } from '../state/persistence.js';
 import { showToast } from './toast.js';
+import { setButtonIconText } from './icons.js';
 
 export class TransportDock {
   constructor(el, engine, actions) {
@@ -30,13 +31,16 @@ export class TransportDock {
     store.on('playback:state', () => this.syncPlayButton());
     store.on('loop:changed', () => this.syncAbLoopUI());
     store.on('settings:changed', () => this.syncMasterAndSpeedUI());
+    store.on('compareWav:changed', () => this.syncCompareWavUI());
 
     this.syncMasterAndSpeedUI();
     this.syncAbLoopUI();
+    this.syncCompareWavUI();
   }
 
   onSongLoaded(song) {
     const isFreePlay = Boolean(song && song.isFreePlay);
+    this.el.controlsDock?.classList.toggle('hidden', !song);
     this.el.controlsDock?.classList.toggle('free-play-mode', isFreePlay);
     this.el.freePlayBar?.classList.toggle('hidden', !isFreePlay);
 
@@ -46,6 +50,23 @@ export class TransportDock {
     this.clearAbLoop();
     this.syncPlayButton();
     this.syncMasterAndSpeedUI();
+    this.syncCompareWavUI();
+  }
+
+  syncCompareWavUI() {
+    const btn = this.el.compareWavBtn;
+    if (!btn) return;
+    const { hasReferenceWav, compareWavActive, song } = store.getState();
+    const visible = Boolean(hasReferenceWav && song && !song.isFreePlay);
+    btn.classList.toggle('hidden', !visible);
+    btn.classList.toggle('active', Boolean(compareWavActive && visible));
+    setButtonIconText(
+      btn,
+      'compare',
+      compareWavActive ? 'WAV gốc: Bật' : 'So sánh WAV',
+      null,
+      14
+    );
   }
 
   rebuildBitmap() {
@@ -55,9 +76,12 @@ export class TransportDock {
   }
 
   syncPlayButton() {
-    const label = this.engine.isPlaying ? '⏸ Tạm dừng' : '▶ Phát';
-    this.el.playPauseBtn.textContent = label;
-    if (this.el.ytPlayPauseBtn) this.el.ytPlayPauseBtn.textContent = label;
+    const icon = this.engine.isPlaying ? 'pause' : 'play';
+    const label = this.engine.isPlaying ? 'Tạm dừng' : 'Phát';
+    setButtonIconText(this.el.playPauseBtn, icon, label, null, 15);
+    if (this.el.ytPlayPauseBtn) {
+      setButtonIconText(this.el.ytPlayPauseBtn, icon, label, null, 14);
+    }
   }
 
   syncTimeDisplay(nowMs) {
@@ -175,6 +199,9 @@ export class TransportDock {
     this.el.freePlayDemoBtn?.addEventListener('click', () => {
       this.actions.loadDemoSong();
     });
+    this.el.freePlayStudioBtn?.addEventListener('click', () => {
+      this.actions.togglePhoneStudio?.();
+    });
 
     const updateMasterVol = (pct) => {
       const clamped = Math.max(0, Math.min(200, Math.round(pct)));
@@ -187,6 +214,7 @@ export class TransportDock {
     this.el.masterVol.addEventListener('input', (e) => updateMasterVol(Number(e.target.value)));
     this.el.masterVol.addEventListener('dblclick', () => updateMasterVol(100));
     this.el.resetMixBtn.addEventListener('click', () => this.actions.resetAllLayerMix());
+    this.el.compareWavBtn?.addEventListener('click', () => this.actions.toggleCompareWav?.());
   }
 
   setLoopA() {

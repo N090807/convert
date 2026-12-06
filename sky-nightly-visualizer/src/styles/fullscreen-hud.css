@@ -81,6 +81,16 @@ body.yt-hud-visible .yt-hud {
   pointer-events: auto;
 }
 
+body.free-play-active .yt-timeline-bar,
+body.free-play-active #ytPlayPauseBtn,
+body.free-play-active #ytRestartBtn,
+body.free-play-active #ytBack5Btn,
+body.free-play-active #ytFwd5Btn,
+body.free-play-active #ytTimeText,
+body.single-layer-song #ytViewBtn {
+  display: none !important;
+}
+
 .yt-timeline-bar {
   position: relative;
   height: 14px;

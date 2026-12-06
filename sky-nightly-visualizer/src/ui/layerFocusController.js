@@ -5,6 +5,7 @@
  */
 
 import { store } from '../state/store.js';
+import { setButtonIconText } from './icons.js';
 
 export class LayerFocusController {
   constructor(el, engine, actions) {
@@ -62,7 +63,13 @@ export class LayerFocusController {
 
     if (this.el.focusSoloBtn) {
       this.el.focusSoloBtn.classList.toggle('active', Boolean(layer.solo));
-      this.el.focusSoloBtn.textContent = layer.solo ? '🎧 Đang nghe riêng' : '🎧 Nghe riêng';
+      setButtonIconText(
+        this.el.focusSoloBtn,
+        'headphones',
+        layer.solo ? 'Đang nghe riêng' : 'Nghe riêng',
+        null,
+        14
+      );
     }
 
     const multiLayers = song.layers.length > 1;

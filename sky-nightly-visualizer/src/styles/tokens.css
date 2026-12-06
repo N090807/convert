@@ -18,6 +18,9 @@
   /* Spacing & Radii */
   --radius: 14px;
   --radius-sm: 9px;
+  --card-blur: 12px;
+  --wallpaper-blur: 0px;
+  --wallpaper-dim: 0.35;
   --space-xs: 4px;
   --space-sm: 8px;
   --space-md: 12px;

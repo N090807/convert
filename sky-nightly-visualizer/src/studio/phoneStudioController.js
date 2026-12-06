@@ -3,7 +3,7 @@
  * - Aspect ratios: 9:16, 4:5, 16:9, Fill
  * - Non-destructive auto column layout calculation
  * - Quick layer solo buttons & Safe-Zone guide overlay
- * - Creator Pro: Theme / Chroma Key selector, Video Resolution (720p/1080p/2K), Watermark, Spectrum & .lrc Lyrics
+ * - Creator Pro: Theme / Chroma Key selector, Video Resolution (720p/1080p/2K), Spectrum & .lrc Lyrics
  */
 
 import { SKY_THEMES } from '../config/skyConstants.js';
@@ -11,6 +11,7 @@ import { canvasManager } from '../renderer/canvasManager.js';
 import { store } from '../state/store.js';
 import { saveSettings } from '../state/persistence.js';
 import { showToast } from '../ui/toast.js';
+import { setButtonIconText } from '../ui/icons.js';
 
 export class PhoneStudioController {
   constructor(el, engine, youtubeHud, countdown, actions) {
@@ -67,7 +68,12 @@ export class PhoneStudioController {
       return;
     }
     this.el.phoneSongTitle.textContent = song.name;
-    this.el.phoneSongSub.textContent = `BPM: ${song.bpm} · Pitch: ${song.pitch} · ${song.layers.length} layers`;
+    this.el.phoneSongSub.textContent = song.isFreePlay
+      ? `Đánh tự do · Tông ${song.pitch} · ${song.layers[0]?.name || ''}`
+      : `BPM: ${song.bpm} · Pitch: ${song.pitch} · ${song.layers.length} layers`;
+    if (this.el.phoneMiniProgress) {
+      this.el.phoneMiniProgress.classList.toggle('hidden', Boolean(song.isFreePlay));
+    }
   }
 
   syncLyricText(text) {
@@ -137,17 +143,18 @@ export class PhoneStudioController {
     document.body.classList.toggle('phone-no-border', !s.phoneShowBorder);
     document.body.classList.toggle('phone-safe-zone-on', Boolean(s.phoneSafeZone && s.phoneStudio));
     document.body.classList.toggle('phone-spectrum-on', Boolean(s.spectrumEnabled && s.phoneStudio));
-
-    if (this.el.phoneWatermark) {
-      this.el.phoneWatermark.textContent = (s.watermarkText || '').trim();
-    }
   }
 
   syncViewBtnLabel() {
     if (!this.el.phoneViewBtn) return;
-    this.el.phoneViewBtn.textContent = store.getState().viewMode === 'multi'
-      ? 'Đang xem: Lưới đa tầng (Đổi sang 1 Bàn phím)'
-      : 'Đang xem: 1 Bàn phím gộp (Đổi sang Lưới)';
+    const isMulti = store.getState().viewMode === 'multi';
+    setButtonIconText(
+      this.el.phoneViewBtn,
+      isMulti ? 'grid' : 'merged',
+      isMulti ? 'Lưới đa tầng (Đổi sang 1 bàn phím)' : '1 bàn phím gộp (Đổi sang lưới)',
+      null,
+      14
+    );
   }
 
   syncCountdownUI() {
@@ -162,9 +169,6 @@ export class PhoneStudioController {
     const s = store.getState();
     if (this.el.phoneThemeSelect) {
       this.el.phoneThemeSelect.value = s.themeId;
-    }
-    if (this.el.phoneWatermarkInput && document.activeElement !== this.el.phoneWatermarkInput) {
-      this.el.phoneWatermarkInput.value = s.watermarkText || '';
     }
     if (this.el.phoneResGroup) {
       this.el.phoneResGroup.querySelectorAll('button[data-res]').forEach((btn) => {
@@ -250,10 +254,19 @@ export class PhoneStudioController {
     this.youtubeHud.forceHideCursorAndHud();
     document.body.classList.remove('phone-safe-zone-on');
 
-    const proceeded = await this.countdown.run(s.countdownSec, 'Chuẩn bị phát sạch...');
+    const proceeded = await this.countdown.run(
+      s.countdownSec,
+      s.song.isFreePlay ? 'Chuẩn bị biểu diễn Đánh tự do...' : 'Chuẩn bị phát sạch...'
+    );
     if (!proceeded) {
       this.syncDisplayToggles();
       this.youtubeHud.revealHud(true);
+      return;
+    }
+
+    if (s.song.isFreePlay) {
+      this.engine.initContext();
+      showToast('Bắt đầu biểu diễn trực tiếp · Nhấn Esc hoặc P để hiện thanh điều khiển', 2600);
       return;
     }
 
@@ -321,17 +334,6 @@ export class PhoneStudioController {
       this.el.phoneThemeSelect.addEventListener('change', (e) => {
         this.actions.setTheme(e.target.value);
         e.target.blur();
-      });
-    }
-
-    if (this.el.phoneWatermarkInput) {
-      this.el.phoneWatermarkInput.addEventListener('input', (e) => {
-        const watermarkText = e.target.value;
-        store.setState({ watermarkText }, null);
-        saveSettings({ watermarkText });
-        if (this.el.phoneWatermark) {
-          this.el.phoneWatermark.textContent = watermarkText.trim();
-        }
       });
     }
 

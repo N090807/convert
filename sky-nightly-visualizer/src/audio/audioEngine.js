@@ -7,7 +7,7 @@
  * - Practice Wait-for-Note gate
  */
 
-import { REVERB_PRESETS } from '../config/skyConstants.js';
+import { DEFAULT_LIVE_HOLD_MS, REVERB_PRESETS } from '../config/skyConstants.js';
 import { getLoopableSample } from './sampleLooper.js';
 import { buildSustainedSynthNodes, schedulePluckedSynth } from './synthVoice.js';
 import { SampleLoader } from './sampleLoader.js';
@@ -46,6 +46,13 @@ export class SkyAudioEngine {
     this.layerGains = [];
     this.layerPanners = [];
 
+    // Built-in MIDI -> Reference WAV A/B Comparison
+    this.referencePcm = null;
+    this.referenceBuffer = null;
+    this.compareWavEnabled = false;
+    this.refGain = null;
+    this.refSource = null;
+
     this.sampleLoader = new SampleLoader();
     this.activeSources = new Set();
     this.corePreloaded = false;
@@ -69,6 +76,7 @@ export class SkyAudioEngine {
     this.autoPlayMutedLayer = -1;
     this.waitingKeys = new Set();
     this.waitingTimeMs = null;
+    this.pendingAccompanimentNotes = [];
     this.lastPracticeClearedMs = -1;
 
     // Scheduler state
@@ -130,10 +138,16 @@ export class SkyAudioEngine {
     this.masterGain.gain.setValueAtTime(this.masterVolume, this.ctx.currentTime);
 
     this.dryBus = this.ctx.createGain();
-    this.dryBus.gain.setValueAtTime(0.92, this.ctx.currentTime);
+    this.dryBus.gain.setValueAtTime(this.compareWavEnabled ? 0.0 : 0.92, this.ctx.currentTime);
 
     this.reverbSend = this.ctx.createGain();
-    this.reverbSend.gain.setValueAtTime(this.getEffectiveReverbSendGain(), this.ctx.currentTime);
+    this.reverbSend.gain.setValueAtTime(
+      this.compareWavEnabled ? 0.0 : this.getEffectiveReverbSendGain(),
+      this.ctx.currentTime
+    );
+
+    this.refGain = this.ctx.createGain();
+    this.refGain.gain.setValueAtTime(this.compareWavEnabled ? 1.0 : 0.0, this.ctx.currentTime);
 
     const preset = REVERB_PRESETS[this.reverbPreset] || REVERB_PRESETS.forest;
     this.convolver = this.ctx.createConvolver();
@@ -147,6 +161,7 @@ export class SkyAudioEngine {
     this.reverbSend.connect(this.convolver);
     this.convolver.connect(this.compressor);
     this.compressor.connect(this.masterGain);
+    this.refGain.connect(this.masterGain);
     this.masterGain.connect(this.ctx.destination);
     this.masterGain.connect(this.analyser);
 
@@ -253,7 +268,7 @@ export class SkyAudioEngine {
 
   setReverb(enabled) {
     this.reverbEnabled = Boolean(enabled);
-    if (this.ctx && this.reverbSend) {
+    if (this.ctx && this.reverbSend && !this.compareWavEnabled) {
       this.reverbSend.gain.setTargetAtTime(this.getEffectiveReverbSendGain(), this.ctx.currentTime, 0.03);
     }
   }
@@ -271,9 +286,97 @@ export class SkyAudioEngine {
     if (this.ctx && this.convolver && prevPreset !== preset.id) {
       this.convolver.buffer = createImpulseResponse(preset.duration, preset.decay, this.ctx, preset.damp);
     }
-    if (this.ctx && this.reverbSend) {
+    if (this.ctx && this.reverbSend && !this.compareWavEnabled) {
       this.reverbSend.gain.setTargetAtTime(this.getEffectiveReverbSendGain(), this.ctx.currentTime, 0.03);
     }
+  }
+
+  hasReferenceWav() {
+    return Boolean(this.referencePcm && this.referencePcm.mono && this.referencePcm.mono.length > 0);
+  }
+
+  setReferenceWavPcm(pcmObj) {
+    this.stopReferenceSource();
+    this.referencePcm = (pcmObj && pcmObj.mono && pcmObj.mono.length > 0)
+      ? { mono: pcmObj.mono, sampleRate: pcmObj.sampleRate || 24000 }
+      : null;
+    this.referenceBuffer = null;
+    this.compareWavEnabled = false;
+    this.applyCompareBusGains();
+  }
+
+  stopReferenceSource() {
+    if (this.refSource) {
+      try {
+        this.refSource.onended = null;
+        this.refSource.stop();
+        this.refSource.disconnect();
+      } catch (_) {}
+      this.refSource = null;
+    }
+  }
+
+  ensureReferenceBuffer() {
+    if (!this.ctx || !this.hasReferenceWav()) return null;
+    if (!this.referenceBuffer) {
+      const { mono, sampleRate } = this.referencePcm;
+      const buf = this.ctx.createBuffer(1, mono.length, sampleRate);
+      buf.copyToChannel(mono, 0);
+      this.referenceBuffer = buf;
+    }
+    return this.referenceBuffer;
+  }
+
+  startReferenceSourceAt(songTimeMs) {
+    this.stopReferenceSource();
+    if (!this.compareWavEnabled || !this.isPlaying || !this.ctx || !this.refGain) return;
+    const buf = this.ensureReferenceBuffer();
+    if (!buf) return;
+    const offsetSec = Math.max(0, songTimeMs / 1000);
+    if (offsetSec >= buf.duration - 0.02) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.setValueAtTime(this.playbackRate, this.ctx.currentTime);
+    src.connect(this.refGain);
+    src.onended = () => {
+      if (this.refSource === src) this.refSource = null;
+    };
+    src.start(this.ctx.currentTime + 0.004, offsetSec);
+    this.refSource = src;
+  }
+
+  applyCompareBusGains() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const wavOn = Boolean(this.compareWavEnabled);
+    if (this.dryBus) {
+      this.dryBus.gain.setTargetAtTime(wavOn ? 0.0 : 0.92, now, 0.018);
+    }
+    if (this.reverbSend) {
+      this.reverbSend.gain.setTargetAtTime(wavOn ? 0.0 : this.getEffectiveReverbSendGain(), now, 0.018);
+    }
+    if (this.refGain) {
+      this.refGain.gain.setTargetAtTime(wavOn ? 1.0 : 0.0, now, 0.018);
+    }
+  }
+
+  setCompareWavEnabled(enabled) {
+    const next = Boolean(enabled) && this.hasReferenceWav();
+    if (next) this.initContext();
+    this.compareWavEnabled = next;
+    this.applyCompareBusGains();
+    if (this.isPlaying) {
+      const curMs = this.getCurrentTimeMs();
+      if (next) {
+        this.startReferenceSourceAt(curMs);
+      } else {
+        this.stopReferenceSource();
+        this.triggerMidSustainNotes(curMs);
+      }
+    } else if (!next) {
+      this.stopReferenceSource();
+    }
+    return this.compareWavEnabled;
   }
 
   setStereoAutoStage(enabled) {
@@ -315,6 +418,7 @@ export class SkyAudioEngine {
   }
 
   clearPracticeWait() {
+    this.pendingAccompanimentNotes = [];
     if (this.waitingKeys.size > 0 || this.waitingTimeMs !== null) {
       this.waitingKeys.clear();
       this.waitingTimeMs = null;
@@ -329,9 +433,17 @@ export class SkyAudioEngine {
     this.waitingKeys.delete(keyIdx);
     if (this.waitingKeys.size === 0 && this.waitingTimeMs !== null) {
       const resumeMs = this.waitingTimeMs;
+      const pending = this.pendingAccompanimentNotes;
+      this.pendingAccompanimentNotes = [];
       this.lastPracticeClearedMs = resumeMs + 22;
       this.waitingTimeMs = null;
       if (this.ctx) {
+        const nowAudio = this.ctx.currentTime + 0.004;
+        for (let i = 0; i < pending.length; i++) {
+          const n2 = pending[i];
+          const hSec = n2.durationMs > 0 ? (n2.durationMs / (1000 * this.playbackRate)) : 0;
+          this.scheduleNote(n2.layer, n2.key, nowAudio, false, hSec, false);
+        }
         this.seekOffsetMs = resumeMs;
         this.playStartAudioTime = this.ctx.currentTime;
       }
@@ -340,6 +452,39 @@ export class SkyAudioEngine {
     } else if (this.onPracticeWaitChange) {
       this.onPracticeWaitChange([...this.waitingKeys]);
     }
+  }
+
+  /**
+   * Look up expected real-time sustain duration (ms) for a live-played key on layerIndex
+   * near the current playhead, falling back to DEFAULT_LIVE_HOLD_MS.
+   */
+  resolveExpectedHoldDurationMs(layerIndex, keyIndex) {
+    if (!this.song || !Array.isArray(this.song.notes) || this.song.notes.length === 0) {
+      return DEFAULT_LIVE_HOLD_MS;
+    }
+    const nowMs = this.getCurrentTimeMs();
+    const minT = Math.max(0, nowMs - 220);
+    const maxT = nowMs + 220;
+    let idx = this.findNoteIndex(minT);
+    const notes = this.song.notes;
+    let bestDur = 0;
+    let bestAbsDt = Infinity;
+
+    while (idx < notes.length && notes[idx].time <= maxT) {
+      const n = notes[idx++];
+      if (n.layer !== layerIndex || n.key !== keyIndex) continue;
+      if (!n.durationMs || n.durationMs < 150) continue;
+      const absDt = Math.abs(n.time - nowMs);
+      if (absDt < bestAbsDt) {
+        bestAbsDt = absDt;
+        bestDur = n.durationMs;
+      }
+    }
+
+    if (bestDur >= 150) {
+      return Math.max(150, Math.round(bestDur / Math.max(0.25, this.playbackRate)));
+    }
+    return DEFAULT_LIVE_HOLD_MS;
   }
 
   loadSong(song) {
@@ -383,8 +528,9 @@ export class SkyAudioEngine {
     const notes = this.song.notes;
     let idx = this.findNoteIndex(Math.max(0, seekTimeMs - lookbackMs));
     const nowAudio = this.ctx.currentTime + 0.008;
+    const cutoffMs = seekTimeMs - (this.practiceWaitMode ? 22 : 0);
 
-    while (idx < notes.length && notes[idx].time < seekTimeMs) {
+    while (idx < notes.length && notes[idx].time < cutoffMs) {
       const n = notes[idx++];
       if (!n.durationMs || n.durationMs < 150) continue;
       if (!this.isLayerSustained(n.layer) || !this.isLayerAudible(n.layer)) continue;
@@ -410,6 +556,9 @@ export class SkyAudioEngine {
     this.playStartAudioTime = this.ctx.currentTime;
     this.nextNoteIdx = this.findNoteIndex(this.seekOffsetMs);
     this.triggerMidSustainNotes(this.seekOffsetMs);
+    if (this.compareWavEnabled) {
+      this.startReferenceSourceAt(this.seekOffsetMs);
+    }
     this.schedulerTick();
     this.schedulerTimer = setInterval(() => this.schedulerTick(), 22);
     if (this.onPlayStateChange) this.onPlayStateChange(true);
@@ -423,6 +572,7 @@ export class SkyAudioEngine {
       clearInterval(this.schedulerTimer);
       this.schedulerTimer = null;
     }
+    this.stopReferenceSource();
     this.stopAllActiveSources();
     if (this.onPlayStateChange) this.onPlayStateChange(false);
   }
@@ -440,11 +590,15 @@ export class SkyAudioEngine {
     this.clearPracticeWait();
     const wasPlaying = this.isPlaying;
     if (wasPlaying) {
+      this.stopReferenceSource();
       this.stopAllActiveSources();
       this.seekOffsetMs = clamped;
       this.playStartAudioTime = this.ctx.currentTime;
       this.nextNoteIdx = this.findNoteIndex(clamped);
       this.triggerMidSustainNotes(clamped);
+      if (this.compareWavEnabled) {
+        this.startReferenceSourceAt(clamped);
+      }
       this.schedulerTick();
     } else {
       this.seekOffsetMs = clamped;
@@ -456,12 +610,16 @@ export class SkyAudioEngine {
     if (rate === this.playbackRate) return;
     if (this.isPlaying && this.ctx) {
       const cur = this.getCurrentTimeMs();
+      this.stopReferenceSource();
       this.stopAllActiveSources();
       this.playbackRate = rate;
       this.seekOffsetMs = cur;
       this.playStartAudioTime = this.ctx.currentTime;
       this.nextNoteIdx = this.findNoteIndex(cur);
       this.triggerMidSustainNotes(cur);
+      if (this.compareWavEnabled) {
+        this.startReferenceSourceAt(cur);
+      }
       this.schedulerTick();
     } else {
       this.playbackRate = rate;
@@ -521,47 +679,69 @@ export class SkyAudioEngine {
     const notes = this.song.notes;
     const practiceLayer = this.practiceWaitMode ? this.resolvePracticeLayerIndex() : -1;
     const horizonMs = nowSongMs + (this.practiceWaitMode ? 18 : this.lookaheadMs * this.playbackRate);
+    const hasLoopBound = Boolean(
+      this.loopEnabled &&
+      this.loopA !== null &&
+      this.loopB !== null &&
+      this.loopB - this.loopA >= 200
+    );
 
-    while (this.nextNoteIdx < notes.length && notes[this.nextNoteIdx].time <= horizonMs) {
-      const note = notes[this.nextNoteIdx];
-      if (
-        this.loopEnabled &&
-        this.loopA !== null &&
-        this.loopB !== null &&
-        this.loopB - this.loopA >= 200 &&
-        note.time > this.loopB
-      ) {
-        break;
+    // Practice Wait-for-Note: hold simultaneous accompaniment chords until the user plays their required note(s)
+    if (this.practiceWaitMode && practiceLayer >= 0 && this.isLayerAudible(practiceLayer)) {
+      let scanIdx = this.nextNoteIdx;
+      let upcomingPracticeNote = null;
+      while (scanIdx < notes.length && notes[scanIdx].time <= horizonMs + 22) {
+        const cand = notes[scanIdx++];
+        if (hasLoopBound && cand.time > this.loopB) break;
+        if (cand.layer === practiceLayer && cand.time > this.lastPracticeClearedMs) {
+          upcomingPracticeNote = cand;
+          break;
+        }
       }
 
-      if (
-        this.practiceWaitMode &&
-        note.layer === practiceLayer &&
-        this.isLayerAudible(note.layer) &&
-        note.time > this.lastPracticeClearedMs
-      ) {
-        const waitAt = note.time;
+      if (upcomingPracticeNote && upcomingPracticeNote.time - 22 <= horizonMs) {
+        const waitAt = upcomingPracticeNote.time;
+        const chordStart = waitAt - 22;
+        const chordEnd = waitAt + 22;
+
+        // Play any lead-in accompaniment strictly before the simultaneous chord window
+        while (this.nextNoteIdx < notes.length && notes[this.nextNoteIdx].time < chordStart) {
+          const leadNote = notes[this.nextNoteIdx];
+          if (hasLoopBound && leadNote.time > this.loopB) break;
+          this.nextNoteIdx++;
+          const dSec = (leadNote.time - this.seekOffsetMs) / (1000 * this.playbackRate);
+          const aTime = Math.max(this.ctx.currentTime + 0.002, this.playStartAudioTime + dSec);
+          const hSec = leadNote.durationMs > 0 ? (leadNote.durationMs / (1000 * this.playbackRate)) : 0;
+          this.scheduleNote(leadNote.layer, leadNote.key, aTime, false, hSec, false);
+        }
+
+        // Collect practice target keys AND defer simultaneous accompaniment notes to fire together upon key press
         this.waitingTimeMs = waitAt;
         this.waitingKeys.clear();
-        while (this.nextNoteIdx < notes.length && notes[this.nextNoteIdx].time <= waitAt + 22) {
+        this.pendingAccompanimentNotes = [];
+
+        while (this.nextNoteIdx < notes.length && notes[this.nextNoteIdx].time <= chordEnd) {
           const n2 = notes[this.nextNoteIdx];
+          if (hasLoopBound && n2.time > this.loopB) break;
+          this.nextNoteIdx++;
           if (n2.layer === practiceLayer) {
             this.waitingKeys.add(n2.key);
-            this.nextNoteIdx++;
-          } else if (n2.time <= waitAt) {
-            const dSec = (n2.time - this.seekOffsetMs) / (1000 * this.playbackRate);
-            const aTime = Math.max(this.ctx.currentTime + 0.002, this.playStartAudioTime + dSec);
-            const hSec = n2.durationMs > 0 ? (n2.durationMs / (1000 * this.playbackRate)) : 0;
-            this.scheduleNote(n2.layer, n2.key, aTime, false, hSec, false);
-            this.nextNoteIdx++;
           } else {
-            break;
+            this.pendingAccompanimentNotes.push(n2);
           }
         }
+
         this.seekOffsetMs = waitAt;
         this.playStartAudioTime = this.ctx.currentTime;
         if (this.onPracticeWaitChange) this.onPracticeWaitChange([...this.waitingKeys]);
         return;
+      }
+    }
+
+    while (this.nextNoteIdx < notes.length && notes[this.nextNoteIdx].time <= horizonMs) {
+      const note = notes[this.nextNoteIdx];
+      if (hasLoopBound && note.time > this.loopB) {
+        break;
       }
 
       this.nextNoteIdx++;

@@ -4,7 +4,7 @@
  * - Physical QWERTY 3x5 live play (Q..T / A..G / Z..B) with sustain hold & blur cleanup
  */
 
-import { QWERTY_CODE_TO_KEY } from '../config/skyConstants.js';
+import { getKeyboardLayout } from '../config/skyConstants.js';
 import { hitTestSkyKey } from '../renderer/skyBoardRenderer.js';
 import { store } from '../state/store.js';
 
@@ -54,12 +54,23 @@ export class BoardInteractionManager {
   /**
    * Bind pointer press-and-hold & glissando drag to any 3x5 board canvas.
    */
-  bindCanvas(canvas, getLayerIndex, liveMap, flashMap) {
+  bindCanvas(canvas, getLayerIndex, liveMap, flashMap, opts = {}) {
     const stopPointer = (pointerId) => {
       const active = this.activePointers.get(pointerId);
       if (!active) return;
       if (active.handle) this.engine.releaseLiveNote(active.handle);
+      const prevLive = active.liveMap.get(active.keyIdx);
       active.liveMap.delete(active.keyIdx);
+      if (prevLive) {
+        // Smooth release decay glow instead of snapping dark in 1 frame
+        active.flashMap.set(active.keyIdx, {
+          startPerf: performance.now() - 160,
+          color: prevLive.color,
+          rgb: prevLive.rgb,
+          icon: prevLive.icon,
+          isRelease: true
+        });
+      }
       this.activePointers.delete(pointerId);
     };
 
@@ -68,13 +79,15 @@ export class BoardInteractionManager {
       if (!song) return;
       const layer = song.layers[layerIdx];
       if (!layer) return;
+      const targetDurationMs = this.engine.resolveExpectedHoldDurationMs(layerIdx, keyIdx);
       const handle = this.engine.startLiveNote(layerIdx, keyIdx);
       if (handle) {
         liveMap.set(keyIdx, {
           startPerf: performance.now(),
           color: layer.color,
           rgb: layer.rgb,
-          icon: layer.icon
+          icon: layer.icon,
+          targetDurationMs
         });
       } else {
         flashMap.set(keyIdx, {
@@ -89,6 +102,7 @@ export class BoardInteractionManager {
 
     canvas.addEventListener('pointerdown', (e) => {
       if (!store.getState().song) return;
+      if (opts.shouldDelegateToCard?.()) return;
       const k = hitTestSkyKey(canvas, e.clientX, e.clientY);
       if (k < 0) return;
       const layerIdx = getLayerIndex();
@@ -133,8 +147,10 @@ export class BoardInteractionManager {
     const state = store.getState();
     if (!state.qwertyEnabled || !state.song) return false;
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
+    if (e.shiftKey && e.code === 'Slash') return false;
 
-    const keyIdx = QWERTY_CODE_TO_KEY.get(e.code);
+    const layout = getKeyboardLayout(state.keyboardLayout);
+    const keyIdx = layout.codeToKey.get(e.code);
     if (keyIdx === undefined) return false;
 
     e.preventDefault();
@@ -153,12 +169,14 @@ export class BoardInteractionManager {
           ? { liveHolds: this.mergedLiveHolds, manualFlashes: this.mergedManualFlashes }
           : this.getLayerMaps(layerIdx));
 
+    const targetDurationMs = this.engine.resolveExpectedHoldDurationMs(layerIdx, keyIdx);
     const handle = this.engine.startLiveNote(layerIdx, keyIdx);
     const meta = {
       startPerf: performance.now(),
       color: layer.color,
       rgb: layer.rgb,
-      icon: layer.icon
+      icon: layer.icon,
+      targetDurationMs
     };
 
     if (handle) {
@@ -170,18 +188,30 @@ export class BoardInteractionManager {
     this.qwertyHolds.set(keyIdx, {
       layerIdx,
       handle,
-      liveMap: maps.liveHolds
+      liveMap: maps.liveHolds,
+      flashMap: maps.manualFlashes
     });
     return true;
   }
 
   handleQwertyKeyUp(e) {
-    const keyIdx = QWERTY_CODE_TO_KEY.get(e.code);
+    const layout = getKeyboardLayout(store.getState().keyboardLayout);
+    const keyIdx = layout.codeToKey.get(e.code);
     if (keyIdx === undefined) return false;
     const held = this.qwertyHolds.get(keyIdx);
     if (!held) return false;
     if (held.handle) this.engine.releaseLiveNote(held.handle);
+    const prevLive = held.liveMap.get(keyIdx);
     held.liveMap.delete(keyIdx);
+    if (prevLive && held.flashMap) {
+      held.flashMap.set(keyIdx, {
+        startPerf: performance.now() - 160,
+        color: prevLive.color,
+        rgb: prevLive.rgb,
+        icon: prevLive.icon,
+        isRelease: true
+      });
+    }
     this.qwertyHolds.delete(keyIdx);
     return true;
   }

@@ -130,6 +130,17 @@ function signNum(v) {
   return v > 0 ? 1 : (v < 0 ? -1 : 0);
 }
 
+// Generic track/instrument names that must NEVER override a real MIDI filename as song title
+const GENERIC_TRACK_NAME_RE = /^(?:(?:acoustic|bright|electric|grand|upright|honky[- ]?tonk|nylon|steel|clean|overdriven|distortion|synth|bowed|warm|halo|sweep)\s+)?(?:piano|keyboard|keys?|harp|guitar|violin|cello|flute|horn|drum|drums|percussion|bass|strings?|synth|pad|lead|voice|vocal|choir|organ|bell|bells|kalimba|ukulele|pipa|guzheng|ocarina|panflute|saxophone|sax|trumpet|clarinet|oboe|music\s*box|right\s*hand|left\s*hand|rh|lh|melody|chords?|accompaniment|tempo|conductor|master|untitled|midi(?:\s*song)?|track\s*\d+|ch(?:annel)?\s*\d+|part\s*\d+|inst(?:rument)?\s*\d+)(?:\s*\d+)?$/i;
+
+function isGenericMidiTrackTitle(txt) {
+  const s = String(txt || '').trim();
+  if (!s || s.length <= 1) return true;
+  if (GENERIC_TRACK_NAME_RE.test(s)) return true;
+  if (resolveBuiltinInstrument(s)) return true;
+  return false;
+}
+
 /**
  * Low-level binary SMF parser with CC64 Sustain Pedal simulation and multi-point tempo map.
  */
@@ -177,12 +188,15 @@ export function parseMidiBinary(arrayBuffer, fileName = 'MIDI Song', opts = {}) 
     let tick = 0;
     let runningStatus = 0;
     let trackTitle = '';
+    let track0CandidateName = '';
+    let trackNoteCount = 0;
     const channelPrograms = new Int16Array(16).fill(0);
     const pedalDown = new Uint8Array(16);
     const activeNotes = new Map();
     const pedalHeld = Array.from({ length: 16 }, () => []);
 
     const emitNote = (ch, midi, startTick, endTick, velocity, program, pedalExtended) => {
+      trackNoteCount++;
       const bucketId = `${t}:${ch}`;
       let bucket = rawBuckets.get(bucketId);
       if (!bucket) {
@@ -263,7 +277,9 @@ export function parseMidiBinary(arrayBuffer, fileName = 'MIDI Song', opts = {}) 
           const txt = decoder.decode(bytes).replace(/\0/g, '').trim();
           if (txt) {
             if (!trackTitle) trackTitle = txt;
-            if (t === 0 && txt.length > 1) songName = txt;
+            if (t === 0 && !track0CandidateName && txt.length > 1) {
+              track0CandidateName = txt;
+            }
           }
         }
         reader.pos = dataEnd;
@@ -336,6 +352,12 @@ export function parseMidiBinary(arrayBuffer, fileName = 'MIDI Song', opts = {}) 
       }
     }
     for (let ch = 0; ch < 16; ch++) releaseAllPedal(ch, tick);
+
+    // Only adopt Track 0 FF 03 meta text as song title if Track 0 is a pure conductor track (0 notes)
+    // and its text is not a generic instrument/track label (e.g. "Piano", "Track 1").
+    if (t === 0 && trackNoteCount === 0 && track0CandidateName && !isGenericMidiTrackTitle(track0CandidateName)) {
+      songName = track0CandidateName;
+    }
   }
 
   // Build deduplicated tempo timeline

@@ -1,0 +1,82 @@
+// ============================================================================
+// UI ICONS — Unified minimalist SVG icon set (20×20 viewBox, stroke 1.65)
+// Harmonious Sky: Children of the Light aesthetic — zero emojis across UI
+// ============================================================================
+
+export const ICONS = {
+  midi: `<path d="M4 5v10M10 5v10M16 5v10"/><circle cx="4" cy="8.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="10" cy="12.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="16" cy="7.5" r="1.75" fill="currentColor" stroke="none"/>`,
+  piano: `<rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M6.25 4.5v6.5M10 4.5v6.5M13.75 4.5v6.5"/><path d="M6.25 11v4.5M10 11v4.5M13.75 11v4.5" opacity="0.45"/>`,
+  target: `<circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="3.5"/><circle cx="10" cy="10" r="1" fill="currentColor" stroke="none"/>`,
+  folder: `<path d="M2.75 6.25A1.75 1.75 0 0 1 4.5 4.5h3.3l1.6 1.75h6.1A1.75 1.75 0 0 1 17.25 8v6.25A1.75 1.75 0 0 1 15.5 16h-11a1.75 1.75 0 0 1-1.75-1.75z"/>`,
+  file: `<path d="M5.5 2.75h6l3 3v11.5a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1V3.75a1 1 0 0 1 1-1z"/><path d="M11.5 2.75v3h3"/>`,
+  music: `<path d="M8.5 14.5V5.2l7-1.45v9.25"/><circle cx="6.5" cy="14.75" r="2"/><circle cx="13.5" cy="13.25" r="2"/>`,
+  lyrics: `<path d="M4 5.5h12M4 10h9M4 14.5h11"/>`,
+  play: `<path d="M6.5 4.75l9.5 5.25-9.5 5.25z" fill="currentColor" stroke-linejoin="round"/>`,
+  pause: `<rect x="5.5" y="4.5" width="3" height="11" rx="0.9" fill="currentColor" stroke="none"/><rect x="11.5" y="4.5" width="3" height="11" rx="0.9" fill="currentColor" stroke="none"/>`,
+  stop: `<rect x="5" y="5" width="10" height="10" rx="1.75" fill="currentColor" stroke="none"/>`,
+  record: `<circle cx="10" cy="10" r="6.75"/><circle cx="10" cy="10" r="3.25" fill="currentColor" stroke="none"/>`,
+  restart: `<path d="M4.75 5.25v9.5"/><path d="M14.75 5.25L7.5 10l7.25 4.75z" fill="currentColor" stroke-linejoin="round"/>`,
+  back: `<path d="M11 6l-5 4 5 4M15.5 6l-5 4 5 4"/>`,
+  forward: `<path d="M4.5 6l5 4-5 4M9 6l5 4-5 4"/>`,
+  loop: `<path d="M14.5 4.25l2.25 2.25-2.25 2.25"/><path d="M4 10.5V8.5a2 2 0 0 1 2-2h10.5"/><path d="M5.5 15.75L3.25 13.5 5.5 11.25"/><path d="M16 9.5v2a2 2 0 0 1-2 2H3.5"/>`,
+  list: `<path d="M7.5 5.5h9M7.5 10h9M7.5 14.5h9"/><circle cx="4" cy="5.5" r="1" fill="currentColor" stroke="none"/><circle cx="4" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="4" cy="14.5" r="1" fill="currentColor" stroke="none"/>`,
+  grid: `<rect x="3" y="3" width="5.75" height="5.75" rx="1.25"/><rect x="11.25" y="3" width="5.75" height="5.75" rx="1.25"/><rect x="3" y="11.25" width="5.75" height="5.75" rx="1.25"/><rect x="11.25" y="11.25" width="5.75" height="5.75" rx="1.25"/>`,
+  merged: `<path d="M10 3.25L17 7l-7 3.75L3 7z"/><path d="M3 10.75L10 14.5l7-3.75"/><path d="M3 14.25L10 18l7-3.75" opacity="0.65"/>`,
+  present: `<rect x="2.75" y="3.75" width="14.5" height="10" rx="1.75"/><path d="M7.5 16.5h5M10 13.75v2.75"/>`,
+  phone: `<rect x="5.5" y="2.5" width="9" height="15" rx="2"/><path d="M9 14.75h2"/>`,
+  clean: `<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M6.5 8h7M6.5 12h4" opacity="0.5"/>`,
+  fullscreen: `<path d="M3.5 7.5v-4h4M16.5 7.5v-4h-4M3.5 12.5v4h4M16.5 12.5v4h-4"/>`,
+  exitFullscreen: `<path d="M7.5 3.5v4h-4M12.5 3.5v4h4M7.5 16.5v-4h-4M12.5 16.5v-4h4"/>`,
+  settings: `<circle cx="10" cy="10" r="2.75"/><path d="M10 2.75v1.8M10 15.45v1.8M2.75 10h1.8M15.45 10h1.8M4.87 4.87l1.28 1.28M13.85 13.85l1.28 1.28M15.13 4.87l-1.28 1.28M6.15 13.85l-1.28 1.28"/>`,
+  palette: `<circle cx="10" cy="10" r="7"/><circle cx="7.2" cy="8.2" r="1" fill="currentColor" stroke="none"/><circle cx="10.2" cy="6.6" r="1" fill="currentColor" stroke="none"/><circle cx="13" cy="8.4" r="1" fill="currentColor" stroke="none"/><circle cx="12.6" cy="12" r="1.3" fill="currentColor" stroke="none"/>`,
+  help: `<circle cx="10" cy="10" r="7.25"/><path d="M8.1 7.9a2.1 2.1 0 0 1 3.9 1c0 1.4-2 1.65-2 2.85"/><circle cx="10" cy="14.2" r="0.85" fill="currentColor" stroke="none"/>`,
+  volumeOn: `<path d="M3.5 8h3l3.75-3.25v10.5L6.5 12h-3z"/><path d="M13 7.5a3.5 3.5 0 0 1 0 5M15.25 5.5a6.25 6.25 0 0 1 0 9"/>`,
+  volumeOff: `<path d="M3.5 8h3l3.75-3.25v10.5L6.5 12h-3z"/><path d="M13 8l4 4M17 8l-4 4"/>`,
+  headphones: `<path d="M3.75 12v-1.5a6.25 6.25 0 0 1 12.5 0V12"/><rect x="3" y="11.5" width="3" height="5" rx="1.25"/><rect x="14" y="11.5" width="3" height="5" rx="1.25"/>`,
+  sliders: `<path d="M3.5 6h13M3.5 10h13M3.5 14h13"/><circle cx="7" cy="6" r="1.5" fill="currentColor" stroke="none"/><circle cx="13" cy="10" r="1.5" fill="currentColor" stroke="none"/><circle cx="8.5" cy="14" r="1.5" fill="currentColor" stroke="none"/>`,
+  expand: `<path d="M12.5 3.5h4v4M16.5 3.5l-5 5M7.5 16.5h-4v-4M3.5 16.5l5-5"/>`,
+  collapse: `<path d="M11.5 8.5h4v-4M11.5 8.5l5-5M8.5 11.5h-4v4M8.5 11.5l-5 5"/>`,
+  sustain: `<path d="M2.5 10c2-4.5 4.25-4.5 6.25 0s4.25 4.5 6.25 0c.75-1.65 1.5-2.5 2.5-2.5"/>`,
+  reset: `<path d="M4.5 7.5A6 6 0 1 1 5.6 14"/><path d="M4.5 3.75v3.75h3.75"/>`,
+  trash: `<path d="M4 6h12M7.5 6V4.5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V6M5.75 6l.75 10a1.25 1.25 0 0 0 1.25 1.25h4.5A1.25 1.25 0 0 0 13.5 16l.75-10"/>`,
+  download: `<path d="M10 3.5v9M6.5 9.25L10 12.75l3.5-3.5"/><path d="M4 15.5h12"/>`,
+  image: `<rect x="3" y="4" width="14" height="12" rx="2"/><circle cx="7.25" cy="8" r="1.25" fill="currentColor" stroke="none"/><path d="M3.75 14l3.75-3.5 2.75 2.5 2.5-2.25 3.5 3.25"/>`,
+  chevronLeft: `<path d="M12.5 5l-5 5 5 5"/>`,
+  chevronRight: `<path d="M7.5 5l5 5-5 5"/>`,
+  chevronDown: `<path d="M5.5 7.5l4.5 4.5 4.5-4.5"/>`,
+  close: `<path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/>`,
+  keyboard: `<rect x="2.5" y="5" width="15" height="10" rx="1.75"/><path d="M5.5 8.25h1M8.5 8.25h1M11.5 8.25h1M14 8.25h.75M6.5 11.75h7"/>`,
+  exportZip: `<rect x="3.5" y="4" width="13" height="12" rx="1.75"/><path d="M10 4v12M8.25 7h3.5M8.25 10h3.5"/>`,
+  audioWave: `<path d="M3.5 10v0M6.75 6.5v7M10 4v12M13.25 7v6M16.5 9v2"/>`,
+  compare: `<path d="M7 4L3 8l4 4"/><path d="M3 8h11"/><path d="M13 16l4-4-4-4"/><path d="M17 12H6"/>`,
+  skyRoot: `<polygon points="10,2.5 17.5,10 10,17.5 2.5,10"/><circle cx="10" cy="10" r="5.3"/>`,
+  skyDiamond: `<polygon points="10,2.75 17.25,10 10,17.25 2.75,10"/>`,
+  skyCircle: `<circle cx="10" cy="10" r="6.75"/>`,
+};
+
+/**
+ * Return an inline SVG icon string with unified styling.
+ */
+export function svgIcon(name, size = 15, extraClass = '') {
+  const body = ICONS[name] || '';
+  const cls = extraClass ? `ui-icon ${extraClass}` : 'ui-icon';
+  return `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+}
+
+/**
+ * Safely update a button's icon + plain text label (no unescaped HTML in label).
+ */
+export function setButtonIconText(btn, iconName, label = '', trailingIcon = null, size = 15) {
+  if (!btn) return;
+  const parts = [];
+  if (iconName) parts.push(svgIcon(iconName, size));
+  if (label) {
+    const escaped = String(label)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    parts.push(`<span class="btn-text">${escaped}</span>`);
+  }
+  if (trailingIcon) parts.push(svgIcon(trailingIcon, Math.max(12, size - 2), 'ui-icon-trailing'));
+  btn.innerHTML = parts.join('');
+}

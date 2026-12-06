@@ -5,7 +5,14 @@
 import { canvasManager } from '../renderer/canvasManager.js';
 import { drawLayerIconBadgeSVG } from '../renderer/skyBoardRenderer.js';
 import { store } from '../state/store.js';
-import { getLayerMaxVol, populateInstrumentSelect, findMatchingSelectValue } from './multiGridView.js';
+import {
+  PITCH_NAMES,
+  getLayerMaxVol,
+  populateInstrumentSelect,
+  populatePitchSelect,
+  findMatchingSelectValue
+} from './multiGridView.js';
+import { svgIcon } from './icons.js';
 
 export class MergedBoardView {
   constructor(viewEl, canvasEl, legendEl, engine, interaction, actions) {
@@ -67,21 +74,21 @@ export class MergedBoardView {
 
       const instSelect = document.createElement('select');
       instSelect.className = 'chip-inst-select';
-      instSelect.title = 'Đổi nhạc cụ cho tầng này (● = sample · 〰 = kéo được)';
+      instSelect.title = 'Đổi nhạc cụ cho tầng này';
       populateInstrumentSelect(instSelect, catalog, layer.name);
 
-      const pitchTag = document.createElement('span');
-      pitchTag.className = 'pitch-tag';
-      pitchTag.style.fontFamily = 'var(--font-mono)';
-      pitchTag.style.fontSize = '10px';
-      pitchTag.textContent = layer.pitch;
+      const pitchSelect = document.createElement('select');
+      pitchSelect.className = 'chip-pitch-select';
+      pitchSelect.title = 'Đổi tông (Pitch) riêng cho đàn này';
+      pitchSelect.setAttribute('aria-label', `Tông đàn #${idx + 1}`);
+      populatePitchSelect(pitchSelect, layer.pitch);
 
       const muteBtn = document.createElement('button');
       muteBtn.type = 'button';
       muteBtn.className = 'mini-btn mute-btn';
       muteBtn.style.width = '22px';
       muteBtn.style.height = '19px';
-      muteBtn.textContent = '🔊';
+      muteBtn.innerHTML = svgIcon('volumeOn', 13);
       muteBtn.title = 'Tắt / Bật tiếng đàn này';
 
       const soloBtn = document.createElement('button');
@@ -99,7 +106,7 @@ export class MergedBoardView {
       mixerBtn.className = `mini-btn mixer-btn${startExpanded ? ' active' : ''}`;
       mixerBtn.style.width = '22px';
       mixerBtn.style.height = '19px';
-      mixerBtn.textContent = '🎚';
+      mixerBtn.innerHTML = svgIcon('sliders', 13);
       mixerBtn.title = 'Chỉnh âm lượng & chế độ ngân';
 
       const volWrap = document.createElement('span');
@@ -108,9 +115,9 @@ export class MergedBoardView {
       const sustainBtn = document.createElement('button');
       sustainBtn.type = 'button';
       sustainBtn.className = 'mini-btn h-btn sustain-btn';
-      sustainBtn.style.width = '20px';
+      sustainBtn.style.width = '22px';
       sustainBtn.style.height = '19px';
-      sustainBtn.textContent = '〰';
+      sustainBtn.innerHTML = svgIcon('sustain', 13);
       sustainBtn.title = 'Bật/tắt ngân dài nốt';
 
       const volSlider = document.createElement('input');
@@ -128,11 +135,15 @@ export class MergedBoardView {
       volVal.title = `Nhấp đúp để đặt lại (${layer.defaultVolume}%)`;
 
       volWrap.append(sustainBtn, volSlider, volVal);
-      chip.append(badge, nameEl, instSelect, pitchTag, muteBtn, soloBtn, mixerBtn, volWrap);
+      chip.append(badge, nameEl, instSelect, pitchSelect, muteBtn, soloBtn, mixerBtn, volWrap);
       this.legendEl.appendChild(chip);
 
       instSelect.addEventListener('change', (e) => {
         this.actions.setLayerInstrument(idx, e.target.value);
+        e.target.blur();
+      });
+      pitchSelect.addEventListener('change', (e) => {
+        this.actions.setLayerPitch?.(idx, e.target.value);
         e.target.blur();
       });
       sustainBtn.addEventListener('click', () => this.actions.toggleLayerSustain(idx));
@@ -150,6 +161,7 @@ export class MergedBoardView {
         chipEl: chip,
         nameEl,
         instSelect,
+        pitchSelect,
         sustainBtn,
         muteBtn,
         soloBtn,
@@ -197,7 +209,7 @@ export class MergedBoardView {
 
     const audible = this.engine.isLayerAudible(idx);
     chipObj.muteBtn.classList.toggle('m-on', layer.muted);
-    chipObj.muteBtn.textContent = layer.muted ? '🔇' : '🔊';
+    chipObj.muteBtn.innerHTML = svgIcon(layer.muted ? 'volumeOff' : 'volumeOn', 13);
     chipObj.muteBtn.title = layer.muted ? 'Đang tắt tiếng — Bấm để mở lại' : 'Tắt tiếng đàn này';
     chipObj.soloBtn.classList.toggle('s-on', layer.solo);
     chipObj.chipEl.classList.toggle('muted-layer', !audible);
@@ -213,9 +225,18 @@ export class MergedBoardView {
     chipObj.volVal.classList.toggle('zero', vol === 0);
 
     const isInstModified = layer.name.toLowerCase() !== layer.defaultName.toLowerCase();
+    const isPitchModified = Boolean(layer.defaultPitch && layer.pitch !== layer.defaultPitch);
+    if (chipObj.pitchSelect) {
+      const isPitched = layer.pitched !== false;
+      chipObj.pitchSelect.disabled = !isPitched;
+      chipObj.pitchSelect.classList.toggle('hidden', !isPitched);
+      if (PITCH_NAMES.includes(layer.pitch)) chipObj.pitchSelect.value = layer.pitch;
+      chipObj.pitchSelect.classList.toggle('changed', isPitchModified);
+    }
     const anyModified =
       vol !== Math.round(layer.defaultVolume) ||
       isInstModified ||
+      isPitchModified ||
       layer.sustainEnabled !== layer.defaultSustainEnabled;
     if (chipObj.mixerBtn) chipObj.mixerBtn.classList.toggle('modified', anyModified);
     const matchedVal = findMatchingSelectValue(chipObj.instSelect, layer.name);

@@ -74,16 +74,20 @@ export class WebMidiInput {
       );
 
       const isMerged = state.viewMode === 'merged';
-      const maps = isMerged
-        ? { liveHolds: this.interaction.mergedLiveHolds, manualFlashes: this.interaction.mergedManualFlashes }
-        : this.interaction.getLayerMaps(layerIdx);
+      const maps = state.practiceActive
+        ? { liveHolds: this.interaction.practiceLiveHolds, manualFlashes: this.interaction.practiceManualFlashes }
+        : (isMerged
+            ? { liveHolds: this.interaction.mergedLiveHolds, manualFlashes: this.interaction.mergedManualFlashes }
+            : this.interaction.getLayerMaps(layerIdx));
 
+      const targetDurationMs = this.engine.resolveExpectedHoldDurationMs(layerIdx, keyIdx);
       const handle = this.engine.startLiveNote(layerIdx, keyIdx);
       const meta = {
         startPerf: performance.now(),
         color: layer.color,
         rgb: layer.rgb,
-        icon: layer.icon
+        icon: layer.icon,
+        targetDurationMs
       };
       if (handle) maps.liveHolds.set(keyIdx, meta);
       else maps.manualFlashes.set(keyIdx, meta);

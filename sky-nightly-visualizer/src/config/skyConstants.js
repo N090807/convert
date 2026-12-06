@@ -25,32 +25,62 @@ export const PITCH_OFFSETS = {
 // C-major 15-key Sky scale semitone offsets from key 0 (C)
 export const KEY_SEMITONES = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24];
 
-// Sky 15-key geometric symbols
+// Authentic Sky: Children of the Light 15-key geometric symbols
+// Columns 0, 2, 4 = circle; columns 1, 3 = diamond; octave roots (0, 7, 14) = root (diamond + inscribed circle)
 export const KEY_SHAPES = [
   'root', 'diamond', 'circle', 'diamond', 'circle',
-  'diamond', 'circle', 'root', 'diamond', 'circle',
-  'diamond', 'circle', 'diamond', 'circle', 'root'
+  'circle', 'diamond', 'root', 'diamond', 'circle',
+  'circle', 'diamond', 'circle', 'diamond', 'root'
 ];
 
 // Tempo changer divisors from Sky Music Nightly
 export const TEMPO_DIVISORS = [1, 2, 4, 8];
 
-// Physical 3x5 QWERTY key mapping (row-major: keys 0..14)
-export const QWERTY_CODES = [
-  'KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT',
-  'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG',
-  'KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB'
-];
+// Physical 3x5 computer keyboard mappings (row-major: keys 0..14)
+export const KEYBOARD_LAYOUTS = {
+  yuiop: {
+    id: 'yuiop',
+    label: 'Y U I O P / H J K L ; / N M , . / (Mặc định)',
+    shortHint: 'Y–P · H–; · N–/',
+    codes: [
+      'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP',
+      'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'Semicolon',
+      'KeyN', 'KeyM', 'Comma', 'Period', 'Slash'
+    ],
+    labels: [
+      'Y', 'U', 'I', 'O', 'P',
+      'H', 'J', 'K', 'L', ';',
+      'N', 'M', ',', '.', '/'
+    ]
+  },
+  qwert: {
+    id: 'qwert',
+    label: 'Q W E R T / A S D F G / Z X C V B',
+    shortHint: 'Q–T · A–G · Z–B',
+    codes: [
+      'KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT',
+      'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG',
+      'KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB'
+    ],
+    labels: [
+      'Q', 'W', 'E', 'R', 'T',
+      'A', 'S', 'D', 'F', 'G',
+      'Z', 'X', 'C', 'V', 'B'
+    ]
+  }
+};
 
-export const QWERTY_LABELS = [
-  'Q', 'W', 'E', 'R', 'T',
-  'A', 'S', 'D', 'F', 'G',
-  'Z', 'X', 'C', 'V', 'B'
-];
+for (const layout of Object.values(KEYBOARD_LAYOUTS)) {
+  layout.codeToKey = new Map(layout.codes.map((code, idx) => [code, idx]));
+}
 
-export const QWERTY_CODE_TO_KEY = new Map(
-  QWERTY_CODES.map((code, idx) => [code, idx])
-);
+export function getKeyboardLayout(layoutId = 'yuiop') {
+  return KEYBOARD_LAYOUTS[layoutId] || KEYBOARD_LAYOUTS.yuiop;
+}
+
+export const QWERTY_CODES = KEYBOARD_LAYOUTS.yuiop.codes;
+export const QWERTY_LABELS = KEYBOARD_LAYOUTS.yuiop.labels;
+export const QWERTY_CODE_TO_KEY = KEYBOARD_LAYOUTS.yuiop.codeToKey;
 
 // Visualizer & Audio timing constants
 export const APPROACH_MS = 650;
@@ -58,6 +88,7 @@ export const HIT_FADE_MS = 420;
 export const ACTIVITY_LOOKBACK_MS = 650;
 export const ACTIVITY_LOOKAHEAD_MS = 900;
 export const MIN_HELD_DURATION_MS = 150;
+export const DEFAULT_LIVE_HOLD_MS = 1200;
 export const LAYER_VOL_MAX = 400;
 export const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5];
 
@@ -110,6 +141,46 @@ export const SKY_THEMES = {
     fireflyRgb: '251, 113, 133',
     starRgb: '254, 205, 211'
   },
+  aurora: {
+    id: 'aurora',
+    label: 'Aurora Borealis (Cực quang)',
+    bgTop: '#0b3b49',
+    bgMid: '#0b1d3a',
+    bgDeep: '#030816',
+    showStars: true,
+    fireflyRgb: '52, 211, 153',
+    starRgb: '165, 243, 252'
+  },
+  sakura: {
+    id: 'sakura',
+    label: 'Sakura Night (Hoa anh đào)',
+    bgTop: '#4a1d42',
+    bgMid: '#24112e',
+    bgDeep: '#0c0615',
+    showStars: true,
+    fireflyRgb: '249, 168, 212',
+    starRgb: '252, 231, 243'
+  },
+  cyber: {
+    id: 'cyber',
+    label: 'Cyber Neon (Đêm Neon)',
+    bgTop: '#24104f',
+    bgMid: '#120a2c',
+    bgDeep: '#050312',
+    showStars: true,
+    fireflyRgb: '56, 189, 248',
+    starRgb: '192, 132, 252'
+  },
+  custom: {
+    id: 'custom',
+    label: 'Tự phối màu nền (Custom)',
+    bgTop: '#132044',
+    bgMid: '#0c1429',
+    bgDeep: '#050814',
+    showStars: true,
+    fireflyRgb: '253, 224, 71',
+    starRgb: '186, 230, 253'
+  },
   'chroma-green': {
     id: 'chroma-green',
     label: 'Chroma Key (Phông xanh)',
@@ -130,6 +201,17 @@ export const SKY_THEMES = {
     fireflyRgb: '253, 224, 71',
     starRgb: '186, 230, 253'
   }
+};
+
+export const BG_EFFECT_MODES = {
+  stars: { id: 'stars', label: 'Sao đêm & Đom đóm' },
+  aurora: { id: 'aurora', label: 'Dải Cực quang uốn lượn' },
+  sakura: { id: 'sakura', label: 'Cánh hoa anh đào bay' },
+  meteor: { id: 'meteor', label: 'Mưa sao băng' },
+  rain: { id: 'rain', label: 'Mưa ánh sáng' },
+  snow: { id: 'snow', label: 'Tuyết sao rơi' },
+  orbs: { id: 'orbs', label: 'Hào quang nhịp nhạc' },
+  none: { id: 'none', label: 'Tắt hiệu ứng động' }
 };
 
 export const VIDEO_RESOLUTIONS = {

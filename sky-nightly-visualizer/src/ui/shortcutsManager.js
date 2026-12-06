@@ -3,6 +3,7 @@
  * Safely skips text inputs/selects and avoids conflicts when 3x5 QWERTY live-play is active.
  */
 
+import { getKeyboardLayout } from '../config/skyConstants.js';
 import { store } from '../state/store.js';
 import { saveSettings } from '../state/persistence.js';
 import { showToast } from './toast.js';
@@ -18,6 +19,7 @@ export class ShortcutsManager {
     this.countdown = deps.countdown;
     this.midiStudio = deps.midiStudio || null;
     this.practice = deps.practice || null;
+    this.appearance = deps.appearance || null;
     this.actions = deps.actions;
 
     this.onKeyDown = this.onKeyDown.bind(this);
@@ -61,6 +63,10 @@ export class ShortcutsManager {
       }
       if (state.isCountingDown) {
         this.countdown.cancel();
+        return;
+      }
+      if (this.appearance?.isOpen()) {
+        this.appearance.close();
         return;
       }
       if (this.header.hasOpenMenu()) {
@@ -127,7 +133,19 @@ export class ShortcutsManager {
       return;
     }
 
-    // If QWERTY 3x5 live play is enabled, let Q..B play musical notes first
+    // Conflict-free toggle for computer-keyboard live play (F2 or Backquote `)
+    if (e.key === 'F2' || e.code === 'Backquote') {
+      e.preventDefault();
+      const next = !state.qwertyEnabled;
+      const hint = getKeyboardLayout(state.keyboardLayout).shortHint;
+      store.setState({ qwertyEnabled: next }, 'qwerty:changed', { enabled: next });
+      store.emit('settings:changed', store.getState());
+      saveSettings({ qwertyEnabled: next });
+      showToast(next ? `Đã bật chơi phím máy tính (${hint})` : 'Đã tắt chơi phím máy tính');
+      return;
+    }
+
+    // If computer-keyboard 3x5 live play is enabled, let the 15 musical keys play first
     if (state.qwertyEnabled && this.interaction.handleQwertyKeyDown(e)) {
       return;
     }
@@ -135,7 +153,7 @@ export class ShortcutsManager {
     if (e.code === 'Space') {
       e.preventDefault();
       this.actions.togglePlayPause();
-      this.youtubeHud.flashCenterIcon(this.engine.isPlaying ? '▶' : '⏸');
+      this.youtubeHud.flashCenterIcon(this.engine.isPlaying ? 'play' : 'pause');
       if (this.youtubeHud.isImmersiveMode()) {
         this.youtubeHud.revealHud(!this.engine.isPlaying);
       }
@@ -145,7 +163,7 @@ export class ShortcutsManager {
     if (e.key === 'ArrowLeft') {
       if (state.song) {
         this.engine.seek(this.engine.getCurrentTimeMs() - 5000);
-        this.youtubeHud.flashCenterIcon('«5s');
+        this.youtubeHud.flashCenterIcon('-5s');
       }
       return;
     }
@@ -153,19 +171,19 @@ export class ShortcutsManager {
     if (e.key === 'ArrowRight') {
       if (state.song) {
         this.engine.seek(this.engine.getCurrentTimeMs() + 5000);
-        this.youtubeHud.flashCenterIcon('5s»');
+        this.youtubeHud.flashCenterIcon('+5s');
       }
       return;
     }
 
-    // Non-QWERTY-conflicting shortcuts (always active)
-    if (e.key === 'k' || e.key === 'K') {
+    // Legacy 'K' toggles keyboard play when keyboard play is currently OFF
+    if (!state.qwertyEnabled && (e.key === 'k' || e.key === 'K')) {
       e.preventDefault();
-      const next = !state.qwertyEnabled;
-      store.setState({ qwertyEnabled: next }, 'qwerty:changed', { enabled: next });
+      const hint = getKeyboardLayout(state.keyboardLayout).shortHint;
+      store.setState({ qwertyEnabled: true }, 'qwerty:changed', { enabled: true });
       store.emit('settings:changed', store.getState());
-      saveSettings({ qwertyEnabled: next });
-      showToast(next ? 'Đã bật chơi phím QWERTY (Q..B)' : 'Đã tắt chơi phím QWERTY');
+      saveSettings({ qwertyEnabled: true });
+      showToast(`Đã bật chơi phím máy tính (${hint}) · Bấm F2 hoặc \` để tắt`);
       return;
     }
 
@@ -177,6 +195,11 @@ export class ShortcutsManager {
       this.transport.setLoopB();
       return;
     }
+
+    // Skip single-letter shortcuts only if they collide with the active keyboard layout
+    const activeLayout = getKeyboardLayout(state.keyboardLayout);
+    if (state.qwertyEnabled && activeLayout.codeToKey.has(e.code)) return;
+
     if (e.key === 'l' || e.key === 'L') {
       this.transport.toggleAbLoop();
       return;
@@ -192,9 +215,6 @@ export class ShortcutsManager {
       return;
     }
 
-    // Shortcuts that overlap with Q..B (disabled while QWERTY mode is active)
-    if (state.qwertyEnabled) return;
-
     if (e.key === 'f' || e.key === 'F') {
       e.preventDefault();
       this.youtubeHud.toggleFullscreen();
@@ -208,7 +228,7 @@ export class ShortcutsManager {
     } else if (e.key === 'r' || e.key === 'R') {
       if (state.song) {
         this.engine.seek(0);
-        this.youtubeHud.flashCenterIcon('⟲');
+        this.youtubeHud.flashCenterIcon('restart');
       }
     }
   }

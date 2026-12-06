@@ -5,11 +5,12 @@
  * - Expanded Settings popover (Audio Studio, Sky Themes, Visual FX, Practice Wait-for-Note, QWERTY, Web MIDI, Loop Step)
  */
 
-import { REVERB_PRESETS, SKY_THEMES } from '../config/skyConstants.js';
+import { KEYBOARD_LAYOUTS, REVERB_PRESETS, SKY_THEMES, getKeyboardLayout } from '../config/skyConstants.js';
 import { BUILTIN_FOLDER_COUNT, resolveBuiltinInstrument } from '../config/instruments.js';
 import { store } from '../state/store.js';
 import { getCachedSampleStats, saveSettings } from '../state/persistence.js';
 import { showToast } from './toast.js';
+import { setButtonIconText } from './icons.js';
 
 export class HeaderController {
   constructor(el, engine, actions) {
@@ -27,7 +28,11 @@ export class HeaderController {
       this.refreshCacheStats();
     });
     store.on('view:changed', ({ viewMode }) => {
-      this.el.viewToggleBtn.textContent = viewMode === 'multi' ? 'Nhiều đàn' : 'Gộp 1 đàn';
+      setButtonIconText(
+        this.el.viewToggleBtn,
+        viewMode === 'multi' ? 'grid' : 'merged',
+        viewMode === 'multi' ? 'Nhiều đàn' : 'Gộp 1 đàn'
+      );
       this.el.viewToggleBtn.classList.add('active');
     });
     store.on('settings:changed', () => this.syncSettingsUI());
@@ -57,6 +62,15 @@ export class HeaderController {
         opt.value = theme.id;
         opt.textContent = theme.label;
         this.el.themeSelect.appendChild(opt);
+      }
+    }
+    if (this.el.keyboardLayoutSelect) {
+      this.el.keyboardLayoutSelect.innerHTML = '';
+      for (const layout of Object.values(KEYBOARD_LAYOUTS)) {
+        const opt = document.createElement('option');
+        opt.value = layout.id;
+        opt.textContent = layout.label;
+        this.el.keyboardLayoutSelect.appendChild(opt);
       }
     }
   }
@@ -225,7 +239,6 @@ export class HeaderController {
 
     this.el.helpModalBtn?.addEventListener('click', () => this.toggleHelpModal());
     this.el.emptyHelpBtn?.addEventListener('click', () => this.openHelpModal());
-    this.el.footerHelpBtn?.addEventListener('click', () => this.openHelpModal());
     this.el.helpModalCloseBtn?.addEventListener('click', () => this.closeHelpModal());
     this.el.helpModalOkBtn?.addEventListener('click', () => this.closeHelpModal());
     this.el.helpModal?.addEventListener('click', (e) => {
@@ -325,14 +338,25 @@ export class HeaderController {
 
     this.el.qwertyToggleChk.addEventListener('change', () => {
       const enabled = this.el.qwertyToggleChk.checked;
+      const hint = getKeyboardLayout(store.getState().keyboardLayout).shortHint;
       store.setState({ qwertyEnabled: enabled }, 'qwerty:changed', { enabled });
       saveSettings({ qwertyEnabled: enabled });
       showToast(
         enabled
-          ? 'Đã bật chơi phím QWERTY (Q..T / A..G / Z..B)'
-          : 'Đã tắt chơi phím QWERTY (khôi phục phím tắt V/A/C/F/R)'
+          ? `Đã bật chơi phím máy tính (${hint}) · Nhấn F2 hoặc \` để tắt`
+          : 'Đã tắt chơi phím máy tính'
       );
     });
+
+    if (this.el.keyboardLayoutSelect) {
+      this.el.keyboardLayoutSelect.addEventListener('change', (e) => {
+        const layout = getKeyboardLayout(e.target.value);
+        store.setState({ keyboardLayout: layout.id }, 'settings:changed');
+        saveSettings({ keyboardLayout: layout.id });
+        showToast(`Đã đổi bàn phím sang: ${layout.shortHint}`);
+        e.target.blur();
+      });
+    }
 
     this.el.showKeyLabelsChk.addEventListener('change', () => {
       const showKeyLabels = this.el.showKeyLabelsChk.checked;
@@ -398,11 +422,17 @@ export class HeaderController {
 
   syncSongMeta(song) {
     if (!song) return;
+    const isFree = Boolean(song.isFreePlay);
+    const isSingleLayer = song.layers.length <= 1;
+    document.body.classList.toggle('free-play-active', isFree);
+    document.body.classList.toggle('single-layer-song', isSingleLayer);
+
     this.el.emptyState.classList.add('hidden');
     this.el.songWelcomeHint?.classList.add('hidden');
     this.el.songBadges?.classList.remove('hidden');
-    this.el.freePlayHeaderBtn?.classList.toggle('active', Boolean(song.isFreePlay));
-    this.el.practiceHeaderBtn?.classList.toggle('hidden', Boolean(song.isFreePlay));
+    this.el.freePlayHeaderBtn?.classList.toggle('active', isFree);
+    this.el.practiceHeaderBtn?.classList.toggle('hidden', isFree);
+    this.el.viewToggleBtn?.classList.toggle('hidden', isSingleLayer);
 
     this.el.songTitle.textContent = song.name;
     if (song.isFreePlay) {
@@ -413,7 +443,7 @@ export class HeaderController {
     } else {
       this.el.metaBpm.classList.remove('hidden');
       this.el.metaNotes.classList.remove('hidden');
-      this.el.metaBpm.textContent = `♩ ${song.bpm} BPM`;
+      this.el.metaBpm.textContent = `${song.bpm} BPM`;
       this.el.metaPitch.textContent = `Tông ${song.pitch}`;
       this.el.metaLayers.textContent = `${song.layers.length} nhạc cụ`;
       this.el.metaNotes.textContent = song.heldNoteCount > 0
@@ -460,6 +490,9 @@ export class HeaderController {
     if (this.el.adaptShapeChk) this.el.adaptShapeChk.checked = s.adaptBoardShape;
     this.el.qwertyToggleChk.checked = s.qwertyEnabled;
     this.el.showKeyLabelsChk.checked = s.showKeyLabels;
+    if (this.el.keyboardLayoutSelect) {
+      this.el.keyboardLayoutSelect.value = s.keyboardLayout || 'yuiop';
+    }
     if (this.el.practiceWaitChk) this.el.practiceWaitChk.checked = s.practiceWaitMode;
     if (this.el.qwertyLayerSelect) {
       const v = String(s.qwertyTargetLayer ?? -1);
@@ -468,7 +501,11 @@ export class HeaderController {
       }
     }
 
-    this.el.viewToggleBtn.textContent = s.viewMode === 'multi' ? 'Nhiều đàn' : 'Gộp 1 đàn';
+    setButtonIconText(
+      this.el.viewToggleBtn,
+      s.viewMode === 'multi' ? 'grid' : 'merged',
+      s.viewMode === 'multi' ? 'Nhiều đàn' : 'Gộp 1 đàn'
+    );
 
     if (this.el.loopStepGroup) {
       this.el.loopStepGroup.querySelectorAll('button[data-step]').forEach((btn) => {
@@ -491,11 +528,11 @@ export class HeaderController {
       const n = this.engine.loadedInstruments.size;
       if (!isFileProto) {
         this.el.audioStatus.textContent = n > 0
-          ? `✔ Đủ ${BUILTIN_FOLDER_COUNT} nhạc cụ (${n} đã tải)`
-          : `✔ Đủ ${BUILTIN_FOLDER_COUNT} nhạc cụ sẵn sàng`;
+          ? `${BUILTIN_FOLDER_COUNT} nhạc cụ (${n} đã nạp)`
+          : `${BUILTIN_FOLDER_COUNT} nhạc cụ sẵn sàng`;
         this.el.audioStatus.className = 'pill ok';
       } else if (n > 0) {
-        this.el.audioStatus.textContent = `✔ ${n} nhạc cụ đã tải`;
+        this.el.audioStatus.textContent = `${n} nhạc cụ đã nạp`;
         this.el.audioStatus.className = 'pill ok';
       } else {
         this.el.audioStatus.textContent = 'Âm thanh tổng hợp';
@@ -511,13 +548,13 @@ export class HeaderController {
     ).length;
 
     if (ready === needed.length && needed.length > 0) {
-      this.el.audioStatus.textContent = `✔ Âm thanh chuẩn (${ready}/${needed.length})`;
+      this.el.audioStatus.textContent = `Âm thanh chuẩn (${ready}/${needed.length})`;
       this.el.audioStatus.className = 'pill ok';
     } else if (pendingBuiltin > 0 && !isFileProto) {
-      this.el.audioStatus.textContent = `⏳ Đang tải âm thanh (${ready}/${needed.length})...`;
+      this.el.audioStatus.textContent = `Đang tải mẫu (${ready}/${needed.length})...`;
       this.el.audioStatus.className = 'pill warn';
     } else if (ready > 0) {
-      this.el.audioStatus.textContent = `Âm thanh: ${ready}/${needed.length} chuẩn`;
+      this.el.audioStatus.textContent = `Âm thanh: ${ready}/${needed.length}`;
       this.el.audioStatus.className = 'pill warn';
     } else {
       this.el.audioStatus.textContent = 'Âm thanh tổng hợp';

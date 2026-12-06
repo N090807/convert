@@ -9,6 +9,21 @@ import { resolveBuiltinInstrument } from '../config/instruments.js';
 import { canvasManager } from '../renderer/canvasManager.js';
 import { drawLayerIconBadgeSVG } from '../renderer/skyBoardRenderer.js';
 import { store } from '../state/store.js';
+import { svgIcon, setButtonIconText } from './icons.js';
+
+export const PITCH_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+export function populatePitchSelect(selectEl, selectedPitch = 'C') {
+  selectEl.innerHTML = '';
+  for (const p of PITCH_NAMES) {
+    const opt = document.createElement('option');
+    opt.value = p;
+    opt.textContent = p;
+    selectEl.appendChild(opt);
+  }
+  const normalized = PITCH_NAMES.includes(selectedPitch) ? selectedPitch : 'C';
+  selectEl.value = normalized;
+}
 
 export function getLayerMaxVol(layer) {
   return Math.max(LAYER_VOL_MAX, Math.ceil((layer.defaultVolume || 100) / 50) * 50);
@@ -37,28 +52,28 @@ export function populateInstrumentSelect(selectEl, catalog, selectedName) {
   const makeOpt = (item, prefix) => {
     const opt = document.createElement('option');
     opt.value = item.id;
-    const susTag = item.isSustainable ? ' 〰' : '';
+    const susTag = item.isSustainable ? ' · ngân' : '';
     opt.textContent = `${prefix}${item.label}${susTag}`;
     return opt;
   };
 
   if (custom.length > 0) {
     const grpCustom = document.createElement('optgroup');
-    grpCustom.label = 'Sample tùy chỉnh đã nạp (● · 〰 kéo được)';
-    custom.forEach((item) => grpCustom.appendChild(makeOpt(item, '● ')));
+    grpCustom.label = 'Mẫu âm tùy chỉnh đã nạp';
+    custom.forEach((item) => grpCustom.appendChild(makeOpt(item, '• ')));
     selectEl.appendChild(grpCustom);
   }
 
   if (builtin.length > 0) {
     const grpBuiltin = document.createElement('optgroup');
-    grpBuiltin.label = 'Nhạc cụ Sky mặc định (44 bộ mẫu · 〰 kéo được)';
-    builtin.forEach((item) => grpBuiltin.appendChild(makeOpt(item, item.isLoaded ? '● ' : '◈ ')));
+    grpBuiltin.label = 'Nhạc cụ Sky mặc định (44 bộ)';
+    builtin.forEach((item) => grpBuiltin.appendChild(makeOpt(item, item.isLoaded ? '• ' : '')));
     selectEl.appendChild(grpBuiltin);
   }
 
   if (synth.length > 0) {
     const grpSynth = document.createElement('optgroup');
-    grpSynth.label = 'Nhạc cụ Synth dự phòng (〰 kéo được)';
+    grpSynth.label = 'Nhạc cụ tổng hợp dự phòng';
     synth.forEach((item) => grpSynth.appendChild(makeOpt(item, '')));
     selectEl.appendChild(grpSynth);
   }
@@ -141,14 +156,16 @@ export class MultiGridView {
 
       const instSelect = document.createElement('select');
       instSelect.className = 'layer-inst-select';
-      instSelect.title = 'Đổi nhạc cụ cho tầng này (● = đã nạp sample · 〰 = kéo được)';
+      instSelect.title = 'Đổi nhạc cụ cho tầng này';
       populateInstrumentSelect(instSelect, catalog, layer.name);
 
-      const pitchTag = document.createElement('span');
-      pitchTag.className = 'pitch-tag';
-      pitchTag.textContent = `[${layer.pitch}]`;
+      const pitchSelect = document.createElement('select');
+      pitchSelect.className = 'layer-pitch-select';
+      pitchSelect.title = 'Đổi tông (Pitch) riêng cho đàn này';
+      pitchSelect.setAttribute('aria-label', `Tông đàn #${idx + 1}`);
+      populatePitchSelect(pitchSelect, layer.pitch);
 
-      subEl.append(idxSpan, instSelect, pitchTag);
+      subEl.append(idxSpan, instSelect, pitchSelect);
       titleWrap.append(aliasEl, subEl);
       idWrap.append(iconBadge, titleWrap);
 
@@ -158,34 +175,34 @@ export class MultiGridView {
       const muteBtn = document.createElement('button');
       muteBtn.type = 'button';
       muteBtn.className = 'mini-btn mute-btn';
-      muteBtn.textContent = '🔊';
-      muteBtn.title = 'Tắt / Bật tiếng cây đàn này';
+      muteBtn.innerHTML = svgIcon('volumeOn', 14);
+      muteBtn.title = 'Tắt / Bật tiếng đàn này';
 
       const soloBtn = document.createElement('button');
       soloBtn.type = 'button';
-      soloBtn.className = 'mini-btn solo-btn';
+      soloBtn.className = `mini-btn solo-btn${song.layers.length <= 1 ? ' hidden' : ''}`;
       soloBtn.style.width = 'auto';
-      soloBtn.style.padding = '0 6px';
+      soloBtn.style.padding = '0 7px';
       soloBtn.textContent = 'Solo';
-      soloBtn.title = 'Chỉ nghe riêng cây đàn này';
+      soloBtn.title = 'Chỉ nghe riêng đàn này';
 
       const mixerBtn = document.createElement('button');
       mixerBtn.type = 'button';
       mixerBtn.className = 'mini-btn mixer-btn';
-      mixerBtn.textContent = '🎚';
-      mixerBtn.title = 'Mở chỉnh âm lượng, chế độ ngân & vị trí loa';
+      mixerBtn.innerHTML = svgIcon('sliders', 14);
+      mixerBtn.title = 'Chỉnh âm lượng, ngân nốt & vị trí loa';
 
       const focusBtn = document.createElement('button');
       focusBtn.type = 'button';
       focusBtn.className = `mini-btn focus-btn${song.layers.length === 1 ? ' hidden' : ''}`;
-      focusBtn.textContent = '⤢';
+      focusBtn.innerHTML = svgIcon('expand', 14);
       focusBtn.title = `Xem riêng đàn này (phím ${idx < 9 ? idx + 1 : 'số'})`;
 
       const practiceBtn = document.createElement('button');
       practiceBtn.type = 'button';
       practiceBtn.className = `mini-btn practice-btn${song.isFreePlay ? ' hidden' : ''}`;
-      practiceBtn.textContent = '🎯';
-      practiceBtn.title = 'Luyện tập riêng đàn này';
+      practiceBtn.innerHTML = svgIcon('target', 14);
+      practiceBtn.title = 'Luyện tập đàn này';
 
       controls.append(muteBtn, soloBtn, mixerBtn, focusBtn, practiceBtn);
       head.append(idWrap, controls);
@@ -232,14 +249,14 @@ export class MultiGridView {
       sustainBtn.type = 'button';
       sustainBtn.className = 'mini-btn h-btn sustain-btn';
       sustainBtn.style.width = 'auto';
-      sustainBtn.style.padding = '0 6px';
-      sustainBtn.textContent = '〰 Ngân';
-      sustainBtn.title = 'Bật/tắt chế độ ngân dài nốt (Sustain)';
+      sustainBtn.style.padding = '0 7px';
+      setButtonIconText(sustainBtn, 'sustain', 'Ngân', null, 13);
+      sustainBtn.title = 'Bật/tắt chế độ ngân dài nốt';
 
       const volResetBtn = document.createElement('button');
       volResetBtn.type = 'button';
       volResetBtn.className = 'mini-btn layer-vol-reset';
-      volResetBtn.textContent = '↺';
+      volResetBtn.innerHTML = svgIcon('reset', 13);
       volResetBtn.title = `Đặt lại đàn này về gốc (${layer.defaultName} · ${layer.defaultVolume}%)`;
 
       const panWrap = document.createElement('div');
@@ -267,6 +284,12 @@ export class MultiGridView {
       canvasWrap.className = 'canvas-wrap';
       const canvas = document.createElement('canvas');
       canvasWrap.appendChild(canvas);
+      if (song.layers.length > 1) {
+        const expandHint = document.createElement('span');
+        expandHint.className = 'layer-expand-hint';
+        expandHint.innerHTML = `${svgIcon('expand', 12)}<span>Xem riêng</span>`;
+        canvasWrap.appendChild(expandHint);
+      }
       canvasManager.register(canvas);
 
       card.append(head, volRow, canvasWrap);
@@ -275,6 +298,10 @@ export class MultiGridView {
       // Bind events
       instSelect.addEventListener('change', (e) => {
         this.actions.setLayerInstrument(idx, e.target.value);
+        e.target.blur();
+      });
+      pitchSelect.addEventListener('change', (e) => {
+        this.actions.setLayerPitch?.(idx, e.target.value);
         e.target.blur();
       });
       sustainBtn.addEventListener('click', () => this.actions.toggleLayerSustain(idx));
@@ -287,8 +314,11 @@ export class MultiGridView {
       focusBtn.addEventListener('click', () => this.actions.setFocusLayer?.(idx));
       practiceBtn.addEventListener('click', () => this.actions.openPractice?.(idx));
       card.addEventListener('click', (e) => {
-        if (e.target.closest('button, select, input, canvas, label')) return;
-        if (song.layers.length > 1) {
+        if (e.target.closest('button, select, input, label')) return;
+        const s = store.getState();
+        if (song.layers.length > 1 && s.focusLayer < 0 && !s.phoneStudio && !s.isRecording) {
+          this.actions.setFocusLayer?.(idx);
+        } else if (e.target.closest('.layer-head') && song.layers.length > 1) {
           this.actions.setFocusLayer?.(idx);
         }
       });
@@ -307,12 +337,24 @@ export class MultiGridView {
       volResetBtn.addEventListener('click', () => this.actions.resetLayerToDefault(idx));
 
       const maps = this.interaction.getLayerMaps(idx);
-      this.interaction.bindCanvas(canvas, () => idx, maps.liveHolds, maps.manualFlashes);
+      this.interaction.bindCanvas(canvas, () => idx, maps.liveHolds, maps.manualFlashes, {
+        shouldDelegateToCard: () => {
+          const s = store.getState();
+          return Boolean(
+            s.song &&
+            s.song.layers.length > 1 &&
+            s.focusLayer < 0 &&
+            !s.phoneStudio &&
+            !s.isRecording
+          );
+        }
+      });
 
       this.cards.push({
         cardEl: card,
         aliasEl,
         instSelect,
+        pitchSelect,
         sustainBtn,
         muteBtn,
         soloBtn,
@@ -345,7 +387,7 @@ export class MultiGridView {
       cardObj.cardEl.classList.toggle('focus-hidden', f >= 0 && !isFocused);
       if (cardObj.focusBtn) {
         cardObj.focusBtn.classList.toggle('active', isFocused);
-        cardObj.focusBtn.textContent = isFocused ? '⤡' : '⤢';
+        cardObj.focusBtn.innerHTML = svgIcon(isFocused ? 'collapse' : 'expand', 14);
         cardObj.focusBtn.title = isFocused
           ? 'Quay lại xem tất cả các đàn (Esc / 0)'
           : `Xem riêng đàn này (phím ${i < 9 ? i + 1 : 'số'})`;
@@ -389,8 +431,8 @@ export class MultiGridView {
 
     const audible = this.engine.isLayerAudible(idx);
     cardObj.muteBtn.classList.toggle('m-on', layer.muted);
-    cardObj.muteBtn.textContent = layer.muted ? '🔇' : '🔊';
-    cardObj.muteBtn.title = layer.muted ? 'Đang tắt tiếng — Bấm để mở lại' : 'Tắt tiếng cây đàn này';
+    cardObj.muteBtn.innerHTML = svgIcon(layer.muted ? 'volumeOff' : 'volumeOn', 14);
+    cardObj.muteBtn.title = layer.muted ? 'Đang tắt tiếng — Bấm để mở lại' : 'Tắt tiếng đàn này';
     cardObj.soloBtn.classList.toggle('s-on', layer.solo);
     cardObj.cardEl.classList.toggle('muted-layer', !audible);
 
@@ -415,6 +457,20 @@ export class MultiGridView {
     cardObj.aliasEl.textContent = layer.alias;
     cardObj.aliasEl.title = layer.alias;
 
+    const isPitchModified = Boolean(layer.defaultPitch && layer.pitch !== layer.defaultPitch);
+    if (cardObj.pitchSelect) {
+      const isPitched = layer.pitched !== false;
+      cardObj.pitchSelect.disabled = !isPitched;
+      cardObj.pitchSelect.classList.toggle('hidden', !isPitched);
+      if (PITCH_NAMES.includes(layer.pitch)) {
+        cardObj.pitchSelect.value = layer.pitch;
+      }
+      cardObj.pitchSelect.classList.toggle('changed', isPitchModified);
+      cardObj.pitchSelect.title = isPitched
+        ? `Tông đàn này: ${layer.pitch} (Gốc: ${layer.defaultPitch || layer.pitch})`
+        : 'Nhạc cụ bộ gõ không đổi cao độ';
+    }
+
     const pan = Math.round(layer.pan ?? 0);
     if (cardObj.panSlider) cardObj.panSlider.value = String(pan);
     if (cardObj.panVal) {
@@ -425,6 +481,7 @@ export class MultiGridView {
       vol !== Math.round(layer.defaultVolume) ||
       pan !== Math.round(layer.defaultPan ?? 0) ||
       isInstModified ||
+      isPitchModified ||
       layer.sustainEnabled !== layer.defaultSustainEnabled;
     cardObj.volResetBtn.classList.toggle('modified', anyModified);
     if (cardObj.mixerBtn) {

@@ -71,6 +71,19 @@ body.phone-studio .chip-inst-select,
 body.phone-studio .legend-chip .mini-btn {
   display: none !important;
 }
+body.phone-studio .layer-pitch-select,
+body.phone-studio .chip-pitch-select {
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  pointer-events: none;
+}
+body.single-layer-song .phone-multilayer-only,
+body.free-play-active .phone-song-only {
+  display: none !important;
+}
 
 .phone-top-banner {
   display: none;
@@ -370,36 +383,4 @@ body.phone-studio.phone-spectrum-on .phone-spectrum-canvas {
 }
 body.phone-studio .phone-lyric-line:not(.hidden) {
   display: block;
-}
-
-.phone-watermark {
-  display: none;
-  position: absolute;
-  right: 14px;
-  bottom: 42px;
-  z-index: 12;
-  font-family: var(--font-mono);
-  font-size: clamp(10.5px, 1.3vh, 14px);
-  font-weight: 600;
-  color: rgba(248, 250, 252, 0.55);
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
-  pointer-events: none;
-}
-body.phone-studio .phone-watermark:not(:empty) {
-  display: block;
-}
-
-.studio-text-input {
-  width: 100%;
-  background: rgba(15, 23, 44, 0.9);
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  border-radius: 7px;
-  padding: 5px 8px;
-  color: #f1f5f9;
-  font-size: 11.5px;
-  font-family: var(--font-mono);
-  outline: none;
-}
-.studio-text-input:focus {
-  border-color: var(--accent);
 }

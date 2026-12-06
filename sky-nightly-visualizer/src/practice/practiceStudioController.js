@@ -5,8 +5,9 @@
  * live accuracy/streak grading, and direct click-to-jump chord navigation.
  */
 
-import { QWERTY_LABELS } from '../config/skyConstants.js';
+import { getKeyboardLayout } from '../config/skyConstants.js';
 import { store } from '../state/store.js';
+import { saveSettings } from '../state/persistence.js';
 import { canvasManager } from '../renderer/canvasManager.js';
 import { renderSkyBoard, resolveBoardGridLayout } from '../renderer/skyBoardRenderer.js';
 import { renderPracticeStrip, hitTestPracticeStrip } from '../renderer/practiceStripRenderer.js';
@@ -17,7 +18,7 @@ import {
 } from './practiceSession.js';
 import { showToast } from '../ui/toast.js';
 
-const DEFAULT_FEEDBACK_TEXT = 'Bấm ▶ Phát rồi đánh theo khung sáng phía trên';
+const DEFAULT_FEEDBACK_TEXT = 'Đánh ngay các phím đang sáng (Y..P / H..; / N../ hoặc chạm mặt đàn)';
 
 export class PracticeStudioController {
   constructor(el, engine, interaction, actions) {
@@ -87,6 +88,16 @@ export class PracticeStudioController {
       this.applyMode();
     });
 
+    this.el.practiceSpeedSelect?.addEventListener('change', (e) => {
+      const speed = parseFloat(e.target.value);
+      if (Number.isFinite(speed)) {
+        this.engine.setPlaybackRate(speed);
+        store.setState({ playbackRate: speed }, 'settings:changed');
+        saveSettings({ playbackRate: speed });
+      }
+      e.target.blur();
+    });
+
     this.el.practiceExitBtn?.addEventListener('click', () => this.close());
     this.el.practicePrevBtn?.addEventListener('click', () => this.step(-1));
     this.el.practiceNextBtn?.addEventListener('click', () => this.step(1));
@@ -106,6 +117,19 @@ export class PracticeStudioController {
         this.jumpToFrame(fi);
       }
     });
+
+    // Smooth mouse-wheel / trackpad chord stepping on the chord strip
+    let lastWheelPerf = 0;
+    this.el.practiceStripCanvas?.addEventListener('wheel', (e) => {
+      if (!this.active || this.frames.length === 0) return;
+      e.preventDefault();
+      const now = performance.now();
+      if (now - lastWheelPerf < 95) return;
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (Math.abs(delta) < 4) return;
+      lastWheelPerf = now;
+      this.step(delta > 0 ? 1 : -1);
+    }, { passive: false });
   }
 
   getLayerFrameCounts(song) {
@@ -189,9 +213,51 @@ export class PracticeStudioController {
     }
 
     this.populateLayerSelect();
-    this.setLayer(target, { silent: true });
-    this.setFeedback(DEFAULT_FEEDBACK_TEXT, '');
-    showToast('🎯 Luyện tập: bấm ▶ Phát rồi đánh theo khung sáng (Q..B hoặc chạm phím)', { duration: 3600 });
+    this.setLayer(target, { silent: true, autoStart: true });
+    this.setFeedback(this.getDefaultFeedbackText(), '');
+    const hint = getKeyboardLayout(store.getState().keyboardLayout).shortHint;
+    showToast(`Luyện tập sẵn sàng: đánh trực tiếp phím (${hint}) hoặc chạm mặt đàn`, { duration: 3200 });
+  }
+
+  getDefaultFeedbackText() {
+    const hint = getKeyboardLayout(store.getState().keyboardLayout).shortHint;
+    return `Đánh ngay các phím đang sáng (${hint} hoặc chạm mặt đàn)`;
+  }
+
+  startImmediatePracticeSession({ resetPosition = false } = {}) {
+    if (!this.active || this.frames.length === 0) return;
+    const song = store.getState().song;
+    if (!song) return;
+
+    this.engine.initContext();
+    const curMs = this.engine.getCurrentTimeMs();
+    const firstFrameMs = this.frames[0].time;
+
+    if (this.mode === 'wait') {
+      const hasAudibleIntro = song.notes.some(
+        (n) => n.time < firstFrameMs - 22 && n.layer !== this.layerIdx && this.engine.isLayerAudible(n.layer)
+      );
+      if (resetPosition || curMs <= 5 || curMs >= song.durationMs - 80) {
+        if (!hasAudibleIntro) {
+          this.engine.seek(Math.max(0, firstFrameMs - 4));
+        } else {
+          this.engine.seek(0);
+        }
+      }
+    } else if (resetPosition || curMs >= song.durationMs - 80) {
+      this.engine.seek(0);
+    }
+
+    if (!this.engine.isPlaying) {
+      this.engine.play();
+      store.emit('playback:state', { isPlaying: true });
+    } else {
+      this.engine.schedulerTick();
+    }
+
+    const nowMs = this.engine.getCurrentTimeMs();
+    this.session.resync(nowMs);
+    this.lastNowMs = nowMs;
   }
 
   populateLayerSelect() {
@@ -226,7 +292,7 @@ export class PracticeStudioController {
     }
   }
 
-  setLayer(idx, { silent = false } = {}) {
+  setLayer(idx, { silent = false, autoStart = true } = {}) {
     const song = store.getState().song;
     if (!song || !Number.isInteger(idx) || idx < 0 || idx >= song.layers.length) return;
 
@@ -255,6 +321,9 @@ export class PracticeStudioController {
       this.el.practiceLayerSelect.value = String(idx);
     }
     this.syncLayerLabels();
+    if (autoStart) {
+      this.startImmediatePracticeSession({ resetPosition: true });
+    }
     this.updateInfo(true);
   }
 
@@ -267,7 +336,11 @@ export class PracticeStudioController {
       });
     }
     this.applyMode();
-    this.session.resync(this.engine.getCurrentTimeMs());
+    if (!this.engine.isPlaying) {
+      this.startImmediatePracticeSession({ resetPosition: false });
+    } else {
+      this.session.resync(this.engine.getCurrentTimeMs());
+    }
     this.updateInfo(true);
   }
 
@@ -281,9 +354,9 @@ export class PracticeStudioController {
         this.el.practiceSelfPlayChk.disabled = true;
       }
       if (this.el.practiceSelfPlayWrap) {
-        this.el.practiceSelfPlayWrap.classList.add('disabled');
-        this.el.practiceSelfPlayWrap.title = 'Ở chế độ Chờ bấm đúng, bạn luôn tự đánh phần này';
+        this.el.practiceSelfPlayWrap.classList.add('disabled', 'hidden');
       }
+      this.el.practiceSpeedWrap?.classList.add('hidden');
     } else {
       this.engine.setPracticeWaitMode(false, this.layerIdx);
       this.engine.setAutoPlayMutedLayer(this.selfPlay ? this.layerIdx : -1);
@@ -293,8 +366,14 @@ export class PracticeStudioController {
         this.el.practiceSelfPlayChk.checked = this.selfPlay;
       }
       if (this.el.practiceSelfPlayWrap) {
-        this.el.practiceSelfPlayWrap.classList.remove('disabled');
+        this.el.practiceSelfPlayWrap.classList.remove('disabled', 'hidden');
         this.el.practiceSelfPlayWrap.title = 'Tắt phần tự phát của đàn này để bạn tự đánh';
+      }
+      if (this.el.practiceSpeedWrap) {
+        this.el.practiceSpeedWrap.classList.remove('hidden');
+      }
+      if (this.el.practiceSpeedSelect) {
+        this.el.practiceSpeedSelect.value = String(store.getState().playbackRate);
       }
     }
     store.emit('settings:changed', store.getState());
@@ -353,8 +432,13 @@ export class PracticeStudioController {
   jumpToFrame(fi) {
     if (!this.active || this.frames.length === 0) return;
     const clamped = Math.max(0, Math.min(this.frames.length - 1, fi));
-    const targetTime = Math.max(0, this.frames[clamped].time - 60);
+    const offset = this.mode === 'wait' ? 4 : 60;
+    const targetTime = Math.max(0, this.frames[clamped].time - offset);
     this.engine.seek(targetTime);
+    if (!this.engine.isPlaying) {
+      this.engine.play();
+      store.emit('playback:state', { isPlaying: true });
+    }
     const nowMs = this.engine.getCurrentTimeMs();
     this.session.resync(nowMs);
     this.lastNowMs = nowMs;
@@ -380,34 +464,45 @@ export class PracticeStudioController {
       this.feedbackTimer = setTimeout(() => {
         if (!this.active) return;
         el.classList.remove('ok', 'bad');
-        el.textContent = DEFAULT_FEEDBACK_TEXT;
+        el.textContent = this.getDefaultFeedbackText();
       }, 1400);
     }
   }
 
   handleLiveNote(layerIdx, key, waitingSnapshot) {
     if (!this.active || layerIdx !== this.layerIdx) return;
+
+    // Auto-resume if user paused earlier and immediately starts playing keys
+    if (!this.engine.isPlaying) {
+      this.engine.play();
+      store.emit('playback:state', { isPlaying: true });
+    }
+    const effectiveWaiting = (waitingSnapshot && waitingSnapshot.length > 0)
+      ? waitingSnapshot
+      : (this.engine.waitingKeys.size > 0 ? [...this.engine.waitingKeys] : []);
+
     const nowMs = this.engine.getCurrentTimeMs();
     const res = this.session.registerPress(nowMs, key, {
       mode: this.mode,
-      waitingKeys: waitingSnapshot
+      waitingKeys: effectiveWaiting
     });
 
     if (res.result === 'correct') {
-      let msg = '✔ Chính xác!';
+      let msg = 'Chính xác';
       if (this.mode === 'rhythm' && res.offsetMs !== null) {
-        if (Math.abs(res.offsetMs) < 35) msg = '✔ Chính xác! (Đúng nhịp)';
-        else if (res.offsetMs < 0) msg = `✔ Chính xác! (Sớm ${Math.abs(res.offsetMs)}ms)`;
-        else msg = `✔ Chính xác! (Trễ ${res.offsetMs}ms)`;
+        if (Math.abs(res.offsetMs) < 35) msg = 'Chính xác · Đúng nhịp';
+        else if (res.offsetMs < 0) msg = `Chính xác · Sớm ${Math.abs(res.offsetMs)}ms`;
+        else msg = `Chính xác · Trễ ${res.offsetMs}ms`;
       }
       this.setFeedback(msg, 'ok');
       this.updateInfo(true);
     } else if (res.result === 'wrong') {
+      const keyLabels = getKeyboardLayout(store.getState().keyboardLayout).labels;
       if (res.expectedKeys.length > 0) {
-        const labels = res.expectedKeys.map((k) => QWERTY_LABELS[k] || `#${k + 1}`).join(' ');
-        this.setFeedback(`✗ Sai phím — cần bấm: ${labels}`, 'bad');
+        const labels = res.expectedKeys.map((k) => keyLabels[k] || `#${k + 1}`).join(' ');
+        this.setFeedback(`Sai phím — cần bấm: ${labels}`, 'bad');
       } else {
-        this.setFeedback('✗ Chưa tới nốt', 'bad');
+        this.setFeedback('Chưa tới nốt', 'bad');
       }
       this.updateInfo(true);
     }
@@ -470,10 +565,12 @@ export class PracticeStudioController {
         liveHolds: this.interaction.practiceLiveHolds,
         globalSustain: this.engine.globalSustainEnabled,
         showKeyLabels: true,
+        keyLabels: getKeyboardLayout(s.keyboardLayout).labels,
         boardShape: layer.boardShape,
         adaptBoardShape: s.adaptBoardShape,
         maxKeyUsed: layer.maxKeyUsed,
         waitingKeys: hintKeys,
+        practiceMode: true,
         particlesEnabled: s.particlesEnabled,
         nowPerf: perfNow
       });
@@ -499,7 +596,7 @@ export class PracticeStudioController {
 
     if (this.el.practiceProgressLabel) {
       this.el.practiceProgressLabel.textContent = isComplete
-        ? `${n} / ${n} hợp âm · 🎉 Hoàn thành!`
+        ? `${n} / ${n} hợp âm · Hoàn thành`
         : `${doneCount} / ${n} hợp âm`;
     }
     if (this.el.practiceProgressFill) {
@@ -525,7 +622,7 @@ export class PracticeStudioController {
       this.completedShown = true;
       const layer = store.getState().song?.layers?.[this.layerIdx];
       const accText = acc === null ? '--%' : `${acc}%`;
-      showToast(`🎉 Hoàn thành phần ${layer?.alias || ''}! Chính xác ${accText}`, {
+      showToast(`Hoàn thành phần ${layer?.alias || ''} · Chính xác ${accText}`, {
         type: 'success',
         duration: 4000
       });

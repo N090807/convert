@@ -19,25 +19,30 @@ import {
   ACTIVITY_LOOKBACK_MS,
   ACTIVITY_LOOKAHEAD_MS,
   LAYER_VOL_MAX,
+  PITCH_OFFSETS,
   REVERB_PRESETS,
   SKY_THEMES,
   createDemoSkysheet,
-  createFreePlaySkysheet
+  createFreePlaySkysheet,
+  getKeyboardLayout
 } from './config/skyConstants.js';
 import { isInstrumentSustainable, resolveBuiltinInstrument } from './config/instruments.js';
 import { DEFAULT_ACCENT_RGB } from './config/palette.js';
 import { store } from './state/store.js';
 import { loadSettings, saveSettings } from './state/persistence.js';
 import { parseSkysheet } from './parser/skysheetParser.js';
-import { parseMidiToSkysheet, parseLrc, findActiveLyric } from './parser/midiParser.js';
+import { parseMidiBinary, parseMidiToSkysheet, parseLrc, findActiveLyric } from './parser/midiParser.js';
 import {
+  cleanFileBaseTitle,
   exportModifiedSkysheet,
   exportPureV5Skysheet,
   exportSplitLayersZip,
+  isGenericSongTitle,
   sanitizeExportBaseName,
   triggerBlobDownload
 } from './parser/skysheetExporter.js';
 import { SkyAudioEngine } from './audio/audioEngine.js';
+import { synthesizeMidiToMonoPcm } from './audio/midiWavAudit.js';
 import { renderSongToWavBlob } from './audio/wavExporter.js';
 import { WebMidiInput } from './audio/webMidiInput.js';
 import { canvasManager } from './renderer/canvasManager.js';
@@ -56,6 +61,7 @@ import { TransportDock } from './ui/transportDock.js';
 import { ShortcutsManager } from './ui/shortcutsManager.js';
 import { MidiStudioModal } from './ui/midiStudioModal.js';
 import { LayerFocusController } from './ui/layerFocusController.js';
+import { AppearanceController } from './ui/appearanceModal.js';
 import { PracticeStudioController } from './practice/practiceStudioController.js';
 
 import { CountdownOverlay } from './studio/countdownOverlay.js';
@@ -66,6 +72,7 @@ import { VideoRecorder } from './studio/videoRecorder.js';
 function gatherElements() {
   const byId = (id) => document.getElementById(id);
   return {
+    skyWallpaper: byId('sky-wallpaper'),
     skyBg: byId('sky-bg'),
     dropOverlay: byId('dropOverlay'),
     toast: byId('toast'),
@@ -113,10 +120,9 @@ function gatherElements() {
     midiSourceMeta: byId('midiSourceMeta'),
     midiStudioFileInput: byId('midiStudioFileInput'),
     midiAudioCard: byId('midiAudioCard'),
-    midiAudioName: byId('midiAudioName'),
     midiAudioMeta: byId('midiAudioMeta'),
-    midiStudioAudioInput: byId('midiStudioAudioInput'),
-    midiAudioClearBtn: byId('midiAudioClearBtn'),
+    midiAutoWavChk: byId('midiAutoWavChk'),
+    midiPreviewWavBtn: byId('midiPreviewWavBtn'),
     midiModeCards: byId('midiModeCards'),
     midiPitchField: byId('midiPitchField'),
     midiPitchSelect: byId('midiPitchSelect'),
@@ -155,6 +161,33 @@ function gatherElements() {
     settingsTabs: byId('settingsTabs'),
     settingsTabBasic: byId('settingsTabBasic'),
     settingsTabAdvanced: byId('settingsTabAdvanced'),
+    appearanceHeaderBtn: byId('appearanceHeaderBtn'),
+    appearanceDrawer: byId('appearanceDrawer'),
+    appearanceCloseBtn: byId('appearanceCloseBtn'),
+    appThemeSelect: byId('appThemeSelect'),
+    bgCustomTopInput: byId('bgCustomTopInput'),
+    bgCustomBottomInput: byId('bgCustomBottomInput'),
+    bgWallpaperInput: byId('bgWallpaperInput'),
+    bgWallpaperClearBtn: byId('bgWallpaperClearBtn'),
+    bgDimSlider: byId('bgDimSlider'),
+    bgDimVal: byId('bgDimVal'),
+    bgBlurSlider: byId('bgBlurSlider'),
+    bgBlurVal: byId('bgBlurVal'),
+    bgEffectSelect: byId('bgEffectSelect'),
+    bgDensitySlider: byId('bgDensitySlider'),
+    bgDensityVal: byId('bgDensityVal'),
+    bgSpeedSlider: byId('bgSpeedSlider'),
+    bgSpeedVal: byId('bgSpeedVal'),
+    bgReactiveChk: byId('bgReactiveChk'),
+    uiAccentInput: byId('uiAccentInput'),
+    uiAccentSwatches: byId('uiAccentSwatches'),
+    uiOpacitySlider: byId('uiOpacitySlider'),
+    uiOpacityVal: byId('uiOpacityVal'),
+    uiBlurSlider: byId('uiBlurSlider'),
+    uiBlurVal: byId('uiBlurVal'),
+    uiRadiusSlider: byId('uiRadiusSlider'),
+    uiRadiusVal: byId('uiRadiusVal'),
+    uiResetAppearanceBtn: byId('uiResetAppearanceBtn'),
     helpModalBtn: byId('helpModalBtn'),
     helpModal: byId('helpModal'),
     helpModalCloseBtn: byId('helpModalCloseBtn'),
@@ -172,6 +205,7 @@ function gatherElements() {
     particlesChk: byId('particlesChk'),
     spectrumChk: byId('spectrumChk'),
     adaptShapeChk: byId('adaptShapeChk'),
+    keyboardLayoutSelect: byId('keyboardLayoutSelect'),
     qwertyToggleChk: byId('qwertyToggleChk'),
     showKeyLabelsChk: byId('showKeyLabelsChk'),
     practiceWaitChk: byId('practiceWaitChk'),
@@ -189,7 +223,6 @@ function gatherElements() {
     emptyDemoBtn: byId('emptyDemoBtn'),
     emptyFreePlayBtn: byId('emptyFreePlayBtn'),
     emptyHelpBtn: byId('emptyHelpBtn'),
-    footerHelpBtn: byId('footerHelpBtn'),
     focusBar: byId('focusBar'),
     focusPrevBtn: byId('focusPrevBtn'),
     focusLabel: byId('focusLabel'),
@@ -204,6 +237,8 @@ function gatherElements() {
     practiceStudio: byId('practiceStudio'),
     practiceLayerSelect: byId('practiceLayerSelect'),
     practiceModeGroup: byId('practiceModeGroup'),
+    practiceSpeedWrap: byId('practiceSpeedWrap'),
+    practiceSpeedSelect: byId('practiceSpeedSelect'),
     practiceSelfPlayWrap: byId('practiceSelfPlayWrap'),
     practiceSelfPlayChk: byId('practiceSelfPlayChk'),
     practiceExitBtn: byId('practiceExitBtn'),
@@ -228,6 +263,8 @@ function gatherElements() {
     freePlayPitchDownBtn: byId('freePlayPitchDownBtn'),
     freePlayPitchLabel: byId('freePlayPitchLabel'),
     freePlayPitchUpBtn: byId('freePlayPitchUpBtn'),
+    freePlayRecBtn: byId('freePlayRecBtn'),
+    freePlayStudioBtn: byId('freePlayStudioBtn'),
     freePlayDemoBtn: byId('freePlayDemoBtn'),
     playbackTransportGroup: byId('playbackTransportGroup'),
     timelineWrap: byId('timelineWrap'),
@@ -240,6 +277,7 @@ function gatherElements() {
     back5Btn: byId('back5Btn'),
     fwd5Btn: byId('fwd5Btn'),
     loopDrawerBtn: byId('loopDrawerBtn'),
+    compareWavBtn: byId('compareWavBtn'),
     abLoopDrawer: byId('abLoopDrawer'),
     loopABtn: byId('loopABtn'),
     loopBBtn: byId('loopBBtn'),
@@ -257,7 +295,6 @@ function gatherElements() {
     phoneSongSub: byId('phoneSongSub'),
     phoneSpectrumCanvas: byId('phoneSpectrumCanvas'),
     phoneLyricLine: byId('phoneLyricLine'),
-    phoneWatermark: byId('phoneWatermark'),
     phoneMiniProgress: byId('phoneMiniProgress'),
     phoneProgressFill: byId('phoneProgressFill'),
     phoneProgressTime: byId('phoneProgressTime'),
@@ -273,7 +310,6 @@ function gatherElements() {
     phoneHideMuted: byId('phoneHideMuted'),
     phoneShowBorder: byId('phoneShowBorder'),
     phoneSafeZoneChk: byId('phoneSafeZoneChk'),
-    phoneWatermarkInput: byId('phoneWatermarkInput'),
     phoneResGroup: byId('phoneResGroup'),
     phoneCountdownGroup: byId('phoneCountdownGroup'),
     phoneRecStartBtn: byId('phoneRecStartBtn'),
@@ -322,9 +358,22 @@ function bootstrap() {
     masterVolume: saved.masterVolume,
     playbackRate: saved.playbackRate,
     themeId: saved.themeId,
+    bgEffect: saved.bgEffect,
+    bgEffectDensity: saved.bgEffectDensity,
+    bgEffectSpeed: saved.bgEffectSpeed,
+    bgAudioReactive: saved.bgAudioReactive,
+    bgCustomTop: saved.bgCustomTop,
+    bgCustomBottom: saved.bgCustomBottom,
+    bgDim: saved.bgDim,
+    bgBlur: saved.bgBlur,
+    uiAccentColor: saved.uiAccentColor,
+    uiCardOpacity: saved.uiCardOpacity,
+    uiCardBlur: saved.uiCardBlur,
+    uiCardRadius: saved.uiCardRadius,
     particlesEnabled: saved.particlesEnabled,
     spectrumEnabled: saved.spectrumEnabled,
     adaptBoardShape: saved.adaptBoardShape,
+    keyboardLayout: saved.keyboardLayout,
     qwertyEnabled: saved.qwertyEnabled,
     showKeyLabels: saved.showKeyLabels,
     practiceWaitMode: saved.practiceWaitMode,
@@ -338,7 +387,6 @@ function bootstrap() {
     phoneShowBorder: saved.phoneShowBorder,
     phoneSafeZone: saved.phoneSafeZone,
     videoResolution: saved.videoResolution,
-    watermarkText: saved.watermarkText,
     countdownSec: saved.countdownSec
   }, null);
 
@@ -376,10 +424,12 @@ function bootstrap() {
   let playlist = null;
   let midiStudio = null;
   let practice = null;
+  let appearance = null;
 
   const actions = {
     closeHeaderMenus() {
       header?.closeAllMenus();
+      appearance?.close();
     },
 
     closePlaylistPopover() {
@@ -394,7 +444,14 @@ function bootstrap() {
       try {
         const parsed = parseSkysheet(jsonObj);
         const sourceFileName = sourceLabel && sourceLabel !== 'default' ? sourceLabel : parsed.name;
+        if (sourceLabel && sourceLabel !== 'default' && sourceLabel !== 'freeplay' && isGenericSongTitle(parsed.name)) {
+          const rescued = cleanFileBaseTitle(sourceLabel);
+          if (rescued && !isGenericSongTitle(rescued)) {
+            parsed.name = rescued;
+          }
+        }
         engine.loadSong(parsed);
+        engine.setReferenceWavPcm(opts.referenceWav || null);
 
         // Preserve user's chosen reverb preset unless song disables reverb explicitly
         if (!parsed.reverb && store.getState().reverbPreset !== 'off') {
@@ -411,8 +468,14 @@ function bootstrap() {
           song: parsed,
           focusLayer: -1,
           waitingKeys: [],
-          currentLyricText: ''
+          currentLyricText: '',
+          hasReferenceWav: engine.hasReferenceWav(),
+          compareWavActive: false
         }, 'song:loaded', parsed);
+        store.emit('compareWav:changed', {
+          hasReferenceWav: engine.hasReferenceWav(),
+          compareWavActive: false
+        });
 
         if (!opts.skipLibrarySave && playlist && sourceLabel !== 'default') {
           await playlist.addOrUpdateSong({
@@ -457,9 +520,14 @@ function bootstrap() {
       if (lowerName.endsWith('.mid') || lowerName.endsWith('.midi')) {
         const arr = await file.arrayBuffer();
         const opts = midiStudio ? midiStudio.getDefaultOptions() : {};
-        const jsonObj = parseMidiToSkysheet(arr, file.name, opts);
+        const parsedMidi = parseMidiBinary(arr, file.name, { usePedal: opts.usePedal !== false });
+        const jsonObj = parseMidiToSkysheet(arr, file.name, { ...opts, _preParsed: parsedMidi });
         if (loadImmediately) {
-          await actions.loadSkysheetData(jsonObj, file.name);
+          let referenceWav = null;
+          try {
+            referenceWav = synthesizeMidiToMonoPcm(parsedMidi);
+          } catch (_) {}
+          await actions.loadSkysheetData(jsonObj, file.name, { referenceWav });
         } else if (playlist) {
           const parsed = parseSkysheet(jsonObj);
           await playlist.addOrUpdateSong({ name: parsed.name, fileName: file.name, rawJson: jsonObj });
@@ -483,13 +551,12 @@ function bootstrap() {
 
       // Interactive MIDI Studio trigger: single .mid file (optionally dropped together with a reference .wav/.mp3)
       const midiFiles = files.filter((f) => /\.(mid|midi)$/i.test(f.name));
-      const audioFiles = files.filter((f) => /\.(wav|mp3|ogg|m4a|flac)$/i.test(f.name));
       const jsonFiles = files.filter((f) => /\.(json|txt|skysheet)$/i.test(f.name));
       if (midiFiles.length === 1 && jsonFiles.length === 0 && midiStudio) {
         for (const f of files) {
           if (f.name.toLowerCase().endsWith('.lrc')) await actions.handleLrcFile(f);
         }
-        await midiStudio.loadMidiFile(midiFiles[0], audioFiles[0] || null);
+        await midiStudio.loadMidiFile(midiFiles[0]);
         return;
       }
 
@@ -503,9 +570,6 @@ function bootstrap() {
           continue;
         }
         if (/\.(wav|mp3|ogg|m4a|flac)$/i.test(lower)) {
-          if (midiStudio && midiStudio.isOpen()) {
-            await midiStudio.attachReferenceAudio(file);
-          }
           continue;
         }
         try {
@@ -565,7 +629,8 @@ function bootstrap() {
       store.emit('view:changed', { viewMode: 'multi' });
       store.emit('qwerty:changed', { enabled: true });
       store.emit('settings:changed', store.getState());
-      showToast('🎹 Đánh đàn tự do: Bấm lên ô phím hoặc gõ Q..B trên máy tính để chơi ngay!', { duration: 3600 });
+      const hint = getKeyboardLayout(store.getState().keyboardLayout).shortHint;
+      showToast(`Đánh đàn tự do: bấm mặt đàn hoặc gõ ${hint}`, { duration: 3200 });
     },
 
     async loadSampleFiles(fileList) {
@@ -735,6 +800,20 @@ function bootstrap() {
       store.emit('layer:updated', { index: idx });
     },
 
+    toggleCompareWav() {
+      if (!engine.hasReferenceWav()) {
+        showToast('Bài nhạc này không có dữ liệu MIDI gốc để so sánh WAV', { type: 'warn' });
+        return;
+      }
+      const next = !store.getState().compareWavActive;
+      const active = engine.setCompareWavEnabled(next);
+      store.setState({ compareWavActive: active }, 'compareWav:changed', {
+        hasReferenceWav: engine.hasReferenceWav(),
+        compareWavActive: active
+      });
+      showToast(active ? 'Đang nghe đối chiếu WAV gốc từ MIDI' : 'Đã quay lại âm thanh Sky');
+    },
+
     async setLayerInstrument(idx, newInstrumentName) {
       const song = store.getState().song;
       if (!song || !song.layers[idx] || !newInstrumentName) return;
@@ -744,6 +823,7 @@ function bootstrap() {
       layer.sustainEnabled = isInstrumentSustainable(newInstrumentName);
       const builtin = resolveBuiltinInstrument(newInstrumentName);
       layer.boardShape = builtin ? builtin.shape : '3x5';
+      layer.pitched = builtin ? Boolean(builtin.pitched) : true;
 
       if (layer.alias && prevName && layer.alias.toLowerCase().startsWith(prevName.toLowerCase())) {
         layer.alias = newInstrumentName + layer.alias.slice(prevName.length);
@@ -761,17 +841,38 @@ function bootstrap() {
       }
     },
 
+    setLayerPitch(idx, newPitch) {
+      const song = store.getState().song;
+      if (!song || !song.layers[idx] || PITCH_OFFSETS[newPitch] === undefined) return;
+      const layer = song.layers[idx];
+      const prevPitch = layer.pitch;
+      layer.pitch = newPitch;
+      layer.semitone = PITCH_OFFSETS[newPitch];
+      if (layer.alias && prevPitch) {
+        const escaped = prevPitch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        layer.alias = layer.alias.replace(new RegExp(`\\[${escaped}\\]$`), `[${newPitch}]`);
+      }
+      if (song.isFreePlay && idx === 0) {
+        song.pitch = newPitch;
+        if (el.metaPitch) el.metaPitch.textContent = `Tông ${newPitch}`;
+      }
+      store.emit('layer:updated', { index: idx });
+    },
+
     resetLayerToDefault(idx) {
       const song = store.getState().song;
       if (!song || !song.layers[idx]) return;
       const layer = song.layers[idx];
       layer.name = layer.defaultName;
       layer.alias = layer.defaultAlias;
+      layer.pitch = layer.defaultPitch || song.pitch || 'C';
+      layer.semitone = layer.defaultSemitone ?? (PITCH_OFFSETS[layer.pitch] ?? 0);
       layer.volume = layer.defaultVolume;
       layer.pan = layer.defaultPan;
       layer.sustainEnabled = layer.defaultSustainEnabled;
       const builtin = resolveBuiltinInstrument(layer.defaultName);
       layer.boardShape = builtin ? builtin.shape : '3x5';
+      layer.pitched = builtin ? Boolean(builtin.pitched) : true;
       engine.updateLayerGains();
       store.emit('layer:updated', { index: idx });
       store.emit('timeline:rebuild');
@@ -783,16 +884,19 @@ function bootstrap() {
       song.layers.forEach((layer) => {
         layer.name = layer.defaultName;
         layer.alias = layer.defaultAlias;
+        layer.pitch = layer.defaultPitch || song.pitch || 'C';
+        layer.semitone = layer.defaultSemitone ?? (PITCH_OFFSETS[layer.pitch] ?? 0);
         layer.volume = layer.defaultVolume;
         layer.pan = layer.defaultPan;
         layer.sustainEnabled = layer.defaultSustainEnabled;
         const builtin = resolveBuiltinInstrument(layer.defaultName);
         layer.boardShape = builtin ? builtin.shape : '3x5';
+        layer.pitched = builtin ? Boolean(builtin.pitched) : true;
       });
       engine.updateLayerGains();
       store.emit('layers:reset');
       store.emit('timeline:rebuild');
-      showToast('Đã đặt lại nhạc cụ, chế độ kéo, pan & độ lớn toàn bộ các tầng về mặc định');
+      showToast('Đã đặt lại nhạc cụ, tông, kéo nốt, pan & âm lượng về mặc định');
     },
 
     exportJson() {
@@ -836,25 +940,25 @@ function bootstrap() {
         return;
       }
       if (btnEl) btnEl.disabled = true;
-      const prevText = btnEl ? btnEl.textContent : '';
-      if (btnEl) btnEl.textContent = '⏳ Đang render WAV...';
-      showToast('Đang render toàn bộ audio track (.wav) với hiệu ứng kéo nốt...', 4000);
+      const prevHtml = btnEl ? btnEl.innerHTML : '';
+      if (btnEl) btnEl.textContent = 'Đang kết xuất WAV...';
+      showToast('Đang kết xuất audio (.wav)...', 3200);
 
       try {
         await ensureCachedSamplesRestored();
         await new Promise((r) => setTimeout(r, 40));
         const wavBlob = await renderSongToWavBlob(engine);
-        const outName = `${sanitizeExportBaseName(s.sourceFileName, s.song.name)}_mix.wav`;
+        const outName = `${sanitizeExportBaseName(s.song.name, s.sourceFileName)}_mix.wav`;
         triggerBlobDownload(wavBlob, outName);
         const mb = (wavBlob.size / (1024 * 1024)).toFixed(1);
-        showToast(`Đã xuất audio track: ${outName} (${mb} MB)`, { duration: 3600, type: 'success' });
+        showToast(`Đã xuất audio: ${outName} (${mb} MB)`, { duration: 3600, type: 'success' });
       } catch (err) {
         console.error(err);
-        showToast(`Lỗi render WAV: ${err.message}`, { duration: 4000, type: 'error' });
+        showToast(`Lỗi kết xuất WAV: ${err.message}`, { duration: 4000, type: 'error' });
       } finally {
         if (btnEl) {
           btnEl.disabled = false;
-          btnEl.textContent = prevText;
+          btnEl.innerHTML = prevHtml;
         }
       }
     },
@@ -922,6 +1026,7 @@ function bootstrap() {
   new MergedBoardView(el.mergedView, el.mergedCanvas, el.mergedLegend, engine, interaction, actions);
   practice = new PracticeStudioController(el, engine, interaction, actions);
   new LayerFocusController(el, engine, actions);
+  appearance = new AppearanceController(el, starfield, actions);
   header = new HeaderController(el, engine, actions);
   playlist = new PlaylistController(el, actions);
   midiStudio = new MidiStudioModal(el, actions);
@@ -940,6 +1045,7 @@ function bootstrap() {
     countdown,
     midiStudio,
     practice,
+    appearance,
     actions
   });
 
@@ -1014,9 +1120,16 @@ function bootstrap() {
   const spectrumFreqBuf = new Uint8Array(64);
 
   function mainLoop(perfNow) {
+    const s = store.getState();
+    if (s.bgAudioReactive && engine.getFrequencyData(spectrumFreqBuf)) {
+      let sum = 0;
+      for (let i = 0; i < 24; i++) sum += spectrumFreqBuf[i];
+      starfield.setAudioLevel(sum / (24 * 210));
+    } else {
+      starfield.setAudioLevel(0);
+    }
     starfield.render(perfNow);
 
-    const s = store.getState();
     if (s.song) {
       const nowMs = engine.getCurrentTimeMs();
       transport.syncTimeDisplay(nowMs);
@@ -1093,6 +1206,7 @@ function bootstrap() {
       }
 
       const practiceLayerIdx = s.practiceWaitMode ? engine.resolvePracticeLayerIndex() : -1;
+      const activeKeyLabels = getKeyboardLayout(s.keyboardLayout).labels;
 
       if (s.practiceActive && practice?.active && !s.isRecording) {
         practice.render(
@@ -1128,10 +1242,12 @@ function bootstrap() {
             liveHolds: maps.liveHolds,
             globalSustain: engine.globalSustainEnabled,
             showKeyLabels: s.showKeyLabels,
+            keyLabels: activeKeyLabels,
             boardShape: layerObj.boardShape,
             adaptBoardShape: s.adaptBoardShape,
             maxKeyUsed: layerObj.maxKeyUsed,
             waitingKeys: l === practiceLayerIdx ? s.waitingKeys : null,
+            practiceMode: l === practiceLayerIdx,
             particlesEnabled: s.particlesEnabled,
             nowPerf: perfNow
           });
@@ -1154,6 +1270,7 @@ function bootstrap() {
           liveHolds: interaction.mergedLiveHolds,
           globalSustain: engine.globalSustainEnabled,
           showKeyLabels: s.showKeyLabels,
+          keyLabels: activeKeyLabels,
           waitingKeys: s.waitingKeys,
           particlesEnabled: s.particlesEnabled,
           nowPerf: perfNow

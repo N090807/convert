@@ -1,14 +1,13 @@
 /* MIDI Transfer Studio Modal & Header Trigger */
 
 .midi-studio-trigger-btn {
-  border-color: rgba(56, 189, 248, 0.58) !important;
-  background: linear-gradient(135deg, rgba(14, 116, 144, 0.45), rgba(2, 132, 199, 0.34)) !important;
+  border-color: rgba(125, 211, 252, 0.42) !important;
+  background: rgba(56, 189, 248, 0.14) !important;
   color: #e0f2fe !important;
-  box-shadow: 0 0 14px rgba(56, 189, 248, 0.18);
 }
 .midi-studio-trigger-btn:hover {
-  border-color: rgba(125, 211, 252, 0.88) !important;
-  background: linear-gradient(135deg, rgba(14, 116, 144, 0.65), rgba(2, 132, 199, 0.52)) !important;
+  border-color: rgba(125, 211, 252, 0.72) !important;
+  background: rgba(56, 189, 248, 0.24) !important;
 }
 
 .midi-modal-backdrop {
@@ -38,6 +37,7 @@
   box-shadow: 0 24px 68px rgba(0, 0, 0, 0.75), 0 0 32px rgba(56, 189, 248, 0.12);
   overflow: hidden;
   color: var(--text-main);
+  animation: uiPopIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .midi-modal-header {
@@ -127,14 +127,16 @@
   background: rgba(30, 41, 59, 0.55);
 }
 .midi-advanced-summary > span:first-child::before {
-  content: '▸ ';
+  content: '›';
   display: inline-block;
-  margin-right: 4px;
+  margin-right: 2px;
+  font-size: 14px;
+  line-height: 1;
   color: var(--accent);
   transition: transform 0.15s;
 }
 .midi-advanced-details[open] .midi-advanced-summary > span:first-child::before {
-  content: '▾ ';
+  transform: rotate(90deg);
 }
 .midi-advanced-body {
   display: flex;
@@ -192,8 +194,35 @@
 .midi-drop-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-shrink: 0;
+}
+.midi-wav-compare-card {
+  border-style: solid;
+  border-color: var(--border-subtle);
+  background: rgba(15, 23, 44, 0.56);
+}
+.midi-wav-compare-card.has-file {
+  border-color: rgba(52, 211, 153, 0.48);
+  background: rgba(6, 78, 59, 0.16);
+}
+.midi-wav-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-main);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.midi-wav-switch input[type="checkbox"] {
+  accent-color: #38bdf8;
+  cursor: pointer;
 }
 
 /* 3 Mode Cards */

@@ -1,11 +1,169 @@
 /**
- * In-Browser Reference Audio DSP Auditor (Goertzel Narrowband + RMS Envelope).
- * Decodes .wav / .mp3 / .ogg / .flac via Web Audio API and filters AI ghost notes
- * & trims muddy MIDI sustain pedal tails against the real audio waveform.
+ * In-Browser MIDI -> Reference WAV Synthesizer & DSP Auditor (Goertzel Narrowband + RMS Envelope).
+ * Synthesizes 12-tone chromatic MIDI directly to mono Float32 PCM in-browser for zero-upload
+ * comparison (A/B listening + ghost-note/pedal-tail DSP audit), and still supports optional external files.
  */
 
 function midiToHz(midi) {
   return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+const TABLE_SIZE = 4096;
+const TABLE_MASK = TABLE_SIZE - 1;
+
+function buildHarmonicTable(amps) {
+  const tbl = new Float32Array(TABLE_SIZE);
+  let peak = 0;
+  for (let i = 0; i < TABLE_SIZE; i++) {
+    const phase = (i / TABLE_SIZE) * Math.PI * 2;
+    let sum = 0;
+    for (let h = 0; h < amps.length; h++) {
+      sum += amps[h] * Math.sin(phase * (h + 1));
+    }
+    tbl[i] = sum;
+    if (Math.abs(sum) > peak) peak = Math.abs(sum);
+  }
+  const inv = peak > 0 ? 1 / peak : 1;
+  for (let i = 0; i < TABLE_SIZE; i++) tbl[i] *= inv;
+  return tbl;
+}
+
+const PIANO_TABLE = buildHarmonicTable([1.0, 0.42, 0.22, 0.11, 0.055, 0.025]);
+const SUSTAIN_TABLE = buildHarmonicTable([1.0, 0.36, 0.24, 0.14, 0.07]);
+
+function isSustainedGmProgram(prog) {
+  return (prog >= 40 && prog <= 55) || (prog >= 64 && prog <= 79) || (prog >= 88 && prog <= 95);
+}
+
+/**
+ * Fast, deterministic pure-JS polyphonic MIDI -> Mono Float32 PCM synthesizer.
+ * Renders full 12-semitone chromatic MIDI directly in memory (~15-35ms per song, Node & Browser safe).
+ */
+export function synthesizeMidiToMonoPcm(parsedMidi, opts = {}) {
+  const sampleRate = Math.max(8000, Math.min(48000, Number(opts.sampleRate) || 24000));
+  const maxDurationSec = Math.max(10, Number(opts.maxDurationSec) || 600);
+  const notes = Array.isArray(parsedMidi?.notes) ? parsedMidi.notes : [];
+
+  let maxEndSec = 1.0;
+  for (let i = 0; i < notes.length; i++) {
+    const endSec = (Number(notes[i].endMs) || 0) / 1000;
+    if (endSec > maxEndSec) maxEndSec = endSec;
+  }
+  const totalDurSec = Math.min(maxDurationSec, maxEndSec + 0.55);
+  const totalSamples = Math.max(1, Math.ceil(totalDurSec * sampleRate));
+  const mono = new Float32Array(totalSamples);
+  const invSr = 1 / sampleRate;
+
+  let noiseSeed = 123456789;
+
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i];
+    const startSec = Math.max(0, (Number(n.startMs) || 0) / 1000);
+    if (startSec >= totalDurSec) continue;
+
+    const velNorm = Math.max(0.12, Math.min(1, (Number(n.velocity ?? 80)) / 127));
+    const startIdx = Math.floor(startSec * sampleRate);
+
+    if (n.channel === 9) {
+      // Compact synthesized drum transient (kick/snare/hat)
+      const isKick = n.midi <= 36;
+      const durSamples = Math.min(totalSamples - startIdx, Math.floor((isKick ? 0.14 : 0.075) * sampleRate));
+      const amp = 0.22 * velNorm;
+      let phase = 0;
+      for (let s = 0; s < durSamples; s++) {
+        const t = s * invSr;
+        let sample = 0;
+        if (isKick) {
+          const f = 135 * Math.exp(-t * 28) + 46;
+          phase += f * invSr * TABLE_SIZE;
+          sample = PIANO_TABLE[phase & TABLE_MASK] * Math.exp(-t * 20);
+        } else {
+          noiseSeed = (noiseSeed * 1664525 + 1013904223) >>> 0;
+          const white = ((noiseSeed >>> 16) / 32768) - 1;
+          sample = white * Math.exp(-t * 42);
+        }
+        mono[startIdx + s] += sample * amp;
+      }
+      continue;
+    }
+
+    const freq = midiToHz(Number(n.midi) || 60);
+    if (freq < 24 || freq >= sampleRate * 0.45) continue;
+
+    const sustained = isSustainedGmProgram(Number(n.program) || 0);
+    const table = sustained ? SUSTAIN_TABLE : PIANO_TABLE;
+    const rawDurSec = Math.max(0.05, ((Number(n.endMs) || (Number(n.startMs) + 180)) - (Number(n.startMs) || 0)) / 1000);
+    const holdSec = Math.min(5.2, rawDurSec);
+    const attackSec = sustained ? 0.032 : 0.008;
+    const releaseSec = sustained ? 0.22 : 0.18;
+    const totalNoteSec = holdSec + releaseSec;
+    const endIdx = Math.min(totalSamples, startIdx + Math.ceil(totalNoteSec * sampleRate));
+    if (endIdx <= startIdx) continue;
+
+    const amp = (sustained ? 0.14 : 0.18) * velNorm;
+    const phaseInc = freq * invSr * TABLE_SIZE;
+    const attackSamples = Math.max(1, Math.floor(attackSec * sampleRate));
+    const holdSamples = Math.max(attackSamples, Math.floor(holdSec * sampleRate));
+    const releaseSamples = Math.max(1, endIdx - startIdx - holdSamples);
+    const decayRate = sustained ? 0.22 : (1.1 + Math.max(0, (n.midi - 48) * 0.035));
+
+    let phase = 0;
+    const len = endIdx - startIdx;
+    for (let s = 0; s < len; s++) {
+      let env;
+      if (s < attackSamples) {
+        env = s / attackSamples;
+      } else if (s < holdSamples) {
+        const dt = (s - attackSamples) * invSr;
+        env = sustained ? (0.85 + 0.15 * Math.exp(-dt * 2.5)) : Math.exp(-dt * decayRate);
+      } else {
+        const dtHold = (holdSamples - attackSamples) * invSr;
+        const baseLevel = sustained ? 0.85 : Math.exp(-dtHold * decayRate);
+        const relProg = (s - holdSamples) / releaseSamples;
+        env = baseLevel * (1 - relProg) * (1 - relProg);
+      }
+      mono[startIdx + s] += table[phase & TABLE_MASK] * env * amp;
+      phase += phaseInc;
+    }
+  }
+
+  // Soft limiter + peak normalization (-1.1 dBFS)
+  let peak = 0;
+  for (let i = 0; i < totalSamples; i++) {
+    const v = Math.abs(mono[i]);
+    if (v > peak) peak = v;
+  }
+  if (peak > 1e-5) {
+    const targetPeak = 0.88;
+    if (peak > 1.2) {
+      const preScale = 1.35 / peak;
+      for (let i = 0; i < totalSamples; i++) {
+        mono[i] = Math.tanh(mono[i] * preScale) * targetPeak;
+      }
+    } else {
+      const gain = targetPeak / peak;
+      for (let i = 0; i < totalSamples; i++) {
+        mono[i] *= gain;
+      }
+    }
+  }
+
+  return { mono, sampleRate, durationSec: totalSamples / sampleRate };
+}
+
+/**
+ * Automatically synthesize the parsed MIDI to reference WAV PCM and run Goertzel/RMS DSP audit.
+ */
+export function autoSynthesizeAndAuditMidi(parsedMidi, opts = {}) {
+  const { mono, sampleRate, durationSec } = synthesizeMidiToMonoPcm(parsedMidi, opts);
+  const { auditedNotes, stats } = auditNotesWithMonoPcm(parsedMidi.notes, mono, sampleRate, opts);
+  return {
+    mono,
+    sampleRate,
+    durationSec,
+    auditedNotes,
+    stats
+  };
 }
 
 export function computeRmsDb(mono, sr, startSec, durSec) {

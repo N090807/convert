@@ -9,6 +9,72 @@ import { KEY_SEMITONES, PITCH_OFFSETS, TEMPO_DIVISORS } from '../config/skyConst
 import { INSTRUMENT_BASE_MIDI, resolveBuiltinInstrument } from '../config/instruments.js';
 import { midiToSkyKey } from './skysheetParser.js';
 
+const GENERIC_SONG_TITLE_RE = /^(?:(?:acoustic|bright|electric|grand|upright|honky[- ]?tonk|nylon|steel|clean|synth)\s+)?(?:piano|keyboard|keys?|harp|guitar|violin|cello|flute|horn|drum|drums|percussion|bass|strings?|synth|pad|lead|voice|vocal|choir|organ|bell|bells|kalimba|ukulele|pipa|guzheng|ocarina|panflute|saxophone|sax|trumpet|clarinet|oboe|music\s*box|right\s*hand|left\s*hand|melody|chords?|accompaniment|tempo|conductor|master|untitled(?:\s+skysheet)?|skysheet|midi(?:\s*song)?|track\s*\d+|ch(?:annel)?\s*\d+|part\s*\d+|inst(?:rument)?\s*\d+)(?:\s*\d+)?$/i;
+
+export function isGenericSongTitle(name) {
+  const s = String(name || '').trim();
+  if (!s) return true;
+  if (GENERIC_SONG_TITLE_RE.test(s)) return true;
+  if (resolveBuiltinInstrument(s)) return true;
+  return false;
+}
+
+export function cleanFileBaseTitle(sourceFileName) {
+  const raw = String(sourceFileName || '')
+    .replace(/\.(json|txt|skysheet|mid|midi)$/i, '')
+    .replace(/(?:_hybrid|_layers_0ms|_1Pitch|_FreePitch|_Solo15)+$/i, '')
+    .trim();
+  return raw;
+}
+
+function stripTrailingInstrumentSuffix(title) {
+  const str = String(title || '').trim();
+  const sepIdx = str.lastIndexOf(' - ');
+  if (sepIdx <= 0) return str;
+  const suffix = str.slice(sepIdx + 3).trim();
+  if (!suffix) return str;
+  const parts = suffix.split(',').map((p) => p.trim()).filter(Boolean);
+  if (parts.length === 0) return str;
+  const allInstruments = parts.every((p) => /^\+\d+$/.test(p) || Boolean(resolveBuiltinInstrument(p)) || GENERIC_SONG_TITLE_RE.test(p));
+  return allInstruments ? str.slice(0, sepIdx).trim() : str;
+}
+
+/**
+ * Format exported song name as "{SongTitle} - {Instrument(s)}".
+ * Rescues generic internal names like "Piano" or "Untitled" using the source file name when available.
+ */
+export function composeSongTitleWithInstruments(baseName, instrumentNames = [], fallbackFileName = '') {
+  const cleanFallback = cleanFileBaseTitle(fallbackFileName);
+  const rawBase = String(baseName || '').trim();
+
+  let title = rawBase;
+  if (!title || isGenericSongTitle(title)) {
+    if (cleanFallback && !isGenericSongTitle(cleanFallback)) {
+      title = cleanFallback;
+    } else if (!title) {
+      title = cleanFallback || 'Skysheet';
+    }
+  }
+  title = stripTrailingInstrumentSuffix(title) || title;
+
+  const uniqueInsts = [];
+  const seen = new Set();
+  for (const rawInst of instrumentNames) {
+    const clean = String(rawInst || '').trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    uniqueInsts.push(clean);
+  }
+
+  if (uniqueInsts.length === 0) return title;
+  const instSummary = uniqueInsts.length <= 3
+    ? uniqueInsts.join(', ')
+    : `${uniqueInsts.slice(0, 3).join(', ')}, +${uniqueInsts.length - 3}`;
+  return `${title} - ${instSummary}`;
+}
+
 export function sanitizeExportBaseName(sourceFileName, songName) {
   const rawName = (sourceFileName || songName || 'skysheet')
     .replace(/\.(json|txt|skysheet|mid|midi)$/i, '')
@@ -45,13 +111,13 @@ function applyExportInstrumentName(targetObj, layerName) {
   }
 }
 
-export function buildModifiedSkysheetJson(rawJson, song, reverbEnabled) {
+export function buildModifiedSkysheetJson(rawJson, song, reverbEnabled, sourceFileName = '') {
   const cloned = rawJson
     ? JSON.parse(JSON.stringify(rawJson))
     : [{
-        name: song.name,
-        bpm: song.bpm,
-        pitch: song.pitch,
+        name: song?.name || 'Skysheet',
+        bpm: song?.bpm || 220,
+        pitch: song?.pitch || 'C',
         reverb: Boolean(reverbEnabled),
         instruments: [],
         songNotes: []
@@ -64,12 +130,14 @@ export function buildModifiedSkysheetJson(rawJson, song, reverbEnabled) {
     targetSong.instruments = [];
   }
 
+  const instNames = [];
   if (song && Array.isArray(song.layers)) {
     song.layers.forEach((layer, idx) => {
+      if (layer.name) instNames.push(layer.name);
       const existing = targetSong.instruments[idx] || {
         name: layer.name,
         volume: layer.volume,
-        pitch: layer.pitch === song.pitch ? '' : layer.pitch,
+        pitch: layer.pitch,
         visible: layer.visible,
         icon: layer.icon,
         alias: layer.alias,
@@ -77,6 +145,7 @@ export function buildModifiedSkysheetJson(rawJson, song, reverbEnabled) {
         reverbOverride: false
       };
       applyExportInstrumentName(existing, layer.name);
+      existing.pitch = layer.pitch || song.pitch || 'C';
       existing.volume = Math.round(layer.volume);
       existing.pan = Math.round(layer.pan ?? 0);
       existing.alias = layer.alias;
@@ -87,19 +156,51 @@ export function buildModifiedSkysheetJson(rawJson, song, reverbEnabled) {
       if (Array.isArray(targetSong.tracks) && targetSong.tracks[idx] && targetSong.tracks[idx].instrument) {
         const trInst = targetSong.tracks[idx].instrument;
         applyExportInstrumentName(trInst, layer.name);
+        trInst.pitch = layer.pitch || song.pitch || 'C';
         trInst.volume = Math.round(layer.volume);
         trInst.alias = layer.alias;
         trInst.muted = Boolean(layer.muted);
         trInst.solo = Boolean(layer.solo);
+
+        if (
+          layer.pitched !== false &&
+          Number.isFinite(layer.defaultSemitone) &&
+          Number.isFinite(layer.semitone) &&
+          layer.semitone !== layer.defaultSemitone &&
+          Array.isArray(targetSong.tracks[idx].notes)
+        ) {
+          const semiDelta = layer.semitone - layer.defaultSemitone;
+          targetSong.tracks[idx].notes = targetSong.tracks[idx].notes.map((entry) => {
+            if (!Array.isArray(entry) || entry.length < 2) return entry;
+            const shiftedMidi = Math.max(0, Math.min(127, Math.round(Number(entry[1]) + semiDelta)));
+            return [entry[0], shiftedMidi, ...entry.slice(2)];
+          });
+        }
       }
     });
+    if (song.layers.length === 1 && song.layers[0]?.pitch) {
+      targetSong.pitch = song.layers[0].pitch;
+    }
+  } else {
+    const srcInsts = targetSong.instruments.length > 0
+      ? targetSong.instruments
+      : (Array.isArray(targetSong.tracks) ? targetSong.tracks.map((tr) => tr?.instrument).filter(Boolean) : []);
+    for (const item of srcInsts) {
+      if (item && item.name) instNames.push(item.name);
+    }
   }
+
+  targetSong.name = composeSongTitleWithInstruments(
+    song?.name || targetSong.name,
+    instNames,
+    sourceFileName
+  );
 
   return cloned;
 }
 
-export function buildPureV5SkysheetJson(rawJson, song, reverbEnabled) {
-  const modified = buildModifiedSkysheetJson(rawJson, song, reverbEnabled);
+export function buildPureV5SkysheetJson(rawJson, song, reverbEnabled, sourceFileName = '') {
+  const modified = buildModifiedSkysheetJson(rawJson, song, reverbEnabled, sourceFileName);
   const target = Array.isArray(modified) ? modified[0] : modified;
   const rootPitch = target.pitch || (song ? song.pitch : 'C');
   const rootSemi = PITCH_OFFSETS[rootPitch] ?? 0;
@@ -180,8 +281,10 @@ function buildSingleLayerHybrid(baseSong, trackObj, layerIdx) {
     columns.push([colTempos[c], keys.map((k) => [k, '1'])]);
   }
 
+  const cleanBaseTitle = stripTrailingInstrumentSuffix(baseSong.name || 'Skysheet') || 'Skysheet';
+  const layerLabel = inst.name || inst.alias || `Layer ${layerIdx + 1}`;
   return [{
-    name: `${baseSong.name || 'Skysheet'} - L${String(layerIdx + 1).padStart(2, '0')} ${inst.alias || inst.name}`,
+    name: `${cleanBaseTitle} - ${layerLabel}`,
     type: 'composed',
     bpm,
     pitch: rootPitch,
@@ -203,8 +306,8 @@ function buildSingleLayerHybrid(baseSong, trackObj, layerIdx) {
   }];
 }
 
-export function buildSplitLayersEntries(rawJson, song, reverbEnabled) {
-  const modified = buildModifiedSkysheetJson(rawJson, song, reverbEnabled);
+export function buildSplitLayersEntries(rawJson, song, reverbEnabled, sourceFileName = '') {
+  const modified = buildModifiedSkysheetJson(rawJson, song, reverbEnabled, sourceFileName);
   const baseSong = Array.isArray(modified) ? modified[0] : modified;
   const tracks = Array.isArray(baseSong.tracks) ? baseSong.tracks : [];
   const entries = [];
@@ -328,30 +431,33 @@ export function buildZipBlob(entries) {
 }
 
 export function exportModifiedSkysheet(rawJson, song, reverbEnabled, sourceFileName) {
-  const modified = buildModifiedSkysheetJson(rawJson, song, reverbEnabled);
+  const modified = buildModifiedSkysheetJson(rawJson, song, reverbEnabled, sourceFileName);
+  const target = Array.isArray(modified) ? modified[0] : modified;
   const jsonStr = JSON.stringify(modified, null, 2);
   const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
-  const outName = `${sanitizeExportBaseName(sourceFileName, song?.name)}_hybrid.json`;
+  const outName = `${sanitizeExportBaseName(target?.name, sourceFileName)}.json`;
   triggerBlobDownload(blob, outName);
   return outName;
 }
 
 export function exportPureV5Skysheet(rawJson, song, reverbEnabled, sourceFileName) {
-  const v5 = buildPureV5SkysheetJson(rawJson, song, reverbEnabled);
+  const v5 = buildPureV5SkysheetJson(rawJson, song, reverbEnabled, sourceFileName);
+  const target = Array.isArray(v5) ? v5[0] : v5;
   const jsonStr = JSON.stringify(v5, null, 2);
   const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
-  const outName = `${sanitizeExportBaseName(sourceFileName, song?.name)}.skysheet`;
+  const outName = `${sanitizeExportBaseName(target?.name, sourceFileName)}.skysheet`;
   triggerBlobDownload(blob, outName);
   return outName;
 }
 
 export function exportSplitLayersZip(rawJson, song, reverbEnabled, sourceFileName) {
-  const entries = buildSplitLayersEntries(rawJson, song, reverbEnabled);
+  const entries = buildSplitLayersEntries(rawJson, song, reverbEnabled, sourceFileName);
   if (entries.length === 0) {
     throw new Error('Bài nhạc hiện tại chưa có dữ liệu tracks[] v5 để tách tầng.');
   }
   const blob = buildZipBlob(entries);
-  const outName = `${sanitizeExportBaseName(sourceFileName, song?.name)}_layers_0ms.zip`;
+  const cleanTitle = stripTrailingInstrumentSuffix(song?.name || cleanFileBaseTitle(sourceFileName) || 'skysheet');
+  const outName = `${sanitizeExportBaseName(cleanTitle, sourceFileName)}_layers_0ms.zip`;
   triggerBlobDownload(blob, outName);
   return { outName, count: entries.length };
 }

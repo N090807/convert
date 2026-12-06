@@ -3,7 +3,8 @@
 body.practice-active #multiGrid,
 body.practice-active #mergedView,
 body.practice-active #emptyState,
-body.practice-active #focusBar {
+body.practice-active #focusBar,
+body.practice-active .controls-dock {
   display: none !important;
 }
 
@@ -27,6 +28,7 @@ body.practice-active #focusBar {
   border-radius: var(--radius);
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(var(--card-blur, 12px));
 }
 .practice-title {
   display: flex;
@@ -176,10 +178,21 @@ body.practice-active #focusBar {
 
 .practice-board-wrap {
   min-height: 0;
-  border-radius: 18px;
+  border-radius: calc(var(--radius) + 4px);
   background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  backdrop-filter: blur(var(--card-blur, 12px));
   padding: 12px;
+}
+.practice-speed-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.practice-speed-wrap.hidden {
+  display: none !important;
 }
 
 @media (max-width: 820px) {
