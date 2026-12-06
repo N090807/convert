@@ -77,13 +77,14 @@ function fitTextWithEllipsis(ctx, rawText, maxWidth) {
 }
 
 export class VideoRecorder {
-  constructor(el, engine, starfield, phoneStudio, countdown, youtubeHud) {
+  constructor(el, engine, starfield, phoneStudio, countdown, youtubeHud, actions = null) {
     this.el = el;
     this.engine = engine;
     this.starfield = starfield;
     this.phoneStudio = phoneStudio;
     this.countdown = countdown;
     this.youtubeHud = youtubeHud;
+    this.actions = actions;
 
     this.canvas = document.createElement('canvas');
     this.ctx = this.canvas.getContext('2d', { alpha: false });
@@ -122,10 +123,15 @@ export class VideoRecorder {
   }
 
   async start() {
-    const s = store.getState();
+    let s = store.getState();
     if (!s.song) {
       showToast('Hãy mở tệp Skysheet .json/.mid trước khi quay video', { type: 'warn' });
       return;
+    }
+    if (!s.phoneStudio && !s.song.isFreePlay && typeof this.actions?.ensureStyleSelectedForAction === 'function') {
+      const picked = await this.actions.ensureStyleSelectedForAction('Quay video (.webm)');
+      if (!picked) return;
+      s = store.getState();
     }
     if (typeof MediaRecorder === 'undefined' || typeof this.canvas.captureStream !== 'function') {
       showToast('Trình duyệt không hỗ trợ ghi hình MediaRecorder', { type: 'error' });

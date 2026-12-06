@@ -396,7 +396,15 @@ export class PhoneStudioController {
   }
 
   bindEvents() {
-    if (this.el.phoneStudioBtn) this.el.phoneStudioBtn.addEventListener('click', () => this.toggle());
+    if (this.el.phoneStudioBtn) {
+      this.el.phoneStudioBtn.addEventListener('click', () => {
+        if (this.actions?.togglePhoneStudio) {
+          this.actions.togglePhoneStudio();
+        } else {
+          this.toggle();
+        }
+      });
+    }
     if (this.el.phoneCloseBtn) this.el.phoneCloseBtn.addEventListener('click', () => this.setActive(false));
     if (this.el.phoneCollapseBtn) {
       this.el.phoneCollapseBtn.addEventListener('click', () => this.setPanelCollapsed(true));

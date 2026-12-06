@@ -19,6 +19,7 @@ export class ShortcutsManager {
     this.youtubeHud = deps.youtubeHud;
     this.countdown = deps.countdown;
     this.midiStudio = deps.midiStudio || null;
+    this.styleChoiceModal = deps.styleChoiceModal || null;
     this.practice = deps.practice || null;
     this.composer = deps.composer || null;
     this.appearance = deps.appearance || null;
@@ -71,6 +72,10 @@ export class ShortcutsManager {
         this.header.closeHelpModal();
         return;
       }
+      if (this.styleChoiceModal?.isOpen()) {
+        this.styleChoiceModal.cancel();
+        return;
+      }
       if (this.midiStudio?.isOpen()) {
         this.midiStudio.close();
         return;
@@ -121,8 +126,8 @@ export class ShortcutsManager {
       return;
     }
 
-    // Ignore background playback/navigation shortcuts while Help or MIDI Studio modal is open
-    if (this.header.isHelpOpen?.() || this.midiStudio?.isOpen()) {
+    // Ignore background playback/navigation shortcuts while Help, Style Choice, or MIDI Studio modal is open
+    if (this.header.isHelpOpen?.() || this.styleChoiceModal?.isOpen() || this.midiStudio?.isOpen()) {
       return;
     }
 
@@ -248,7 +253,11 @@ export class ShortcutsManager {
     }
     if (e.key === 'p' || e.key === 'P') {
       e.preventDefault();
-      this.phoneStudio.toggle();
+      if (this.actions.togglePhoneStudio) {
+        this.actions.togglePhoneStudio();
+      } else {
+        this.phoneStudio.toggle();
+      }
       return;
     }
 

@@ -40,9 +40,11 @@ export class HeaderController {
     store.on('settings:changed', () => this.syncSettingsUI());
     store.on('midi:status', () => this.syncMidiStatus());
     store.on('layer:updated', () => this.updateAudioStatusBadge());
+    store.on('midiStyle:changed', () => this.syncMidiStyleBadge());
 
     this.syncSettingsUI();
     this.syncMidiStatus();
+    this.syncMidiStyleBadge();
     this.updateAudioStatusBadge();
     this.refreshCacheStats();
   }
@@ -282,6 +284,7 @@ export class HeaderController {
     this.el.exportFlacBtn?.addEventListener('click', () => this.actions.exportAudio?.('flac', this.el.exportFlacBtn));
 
     this.el.viewToggleBtn.addEventListener('click', () => this.actions.toggleViewMode());
+    this.el.songStyleSwitchBtn?.addEventListener('click', () => this.actions.switchActiveMidiStyle?.());
 
     if (this.el.audioStatus) {
       const triggerRetry = () => {
@@ -514,7 +517,25 @@ export class HeaderController {
     store.setState({ qwertyTargetLayer: -1 }, null);
 
     this.syncSettingsUI();
+    this.syncMidiStyleBadge();
     this.updateAudioStatusBadge();
+  }
+
+  syncMidiStyleBadge() {
+    if (!this.el.songStyleSwitchBtn) return;
+    const s = store.getState();
+    const hasDual = Boolean(
+      s.song &&
+      !s.song.isFreePlay &&
+      s.midiVariants?.enhanced &&
+      s.midiVariants?.classic
+    );
+    this.el.songStyleSwitchBtn.classList.toggle('hidden', !hasDual);
+    if (hasDual && this.el.songStyleSwitchLabel) {
+      this.el.songStyleSwitchLabel.textContent = s.activeMidiStyle === 'classic'
+        ? 'Phong cách: Nguyên bản'
+        : 'Phong cách: Tinh chỉnh';
+    }
   }
 
   syncSettingsUI() {

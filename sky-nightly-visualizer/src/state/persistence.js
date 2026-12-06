@@ -44,10 +44,10 @@ const DEFAULT_SETTINGS = {
   bgDim: 0,
   bgBlur: 0,
   uiAccentColor: '#7dd3fc',
-  uiCardOpacity: 25,
+  uiCardOpacity: 55,
   uiCardBlur: 0,
   uiCardRadius: 26,
-  appearancePresetVersion: 2,
+  appearancePresetVersion: 3,
   particlesEnabled: true,
   spectrumEnabled: true,
   adaptBoardShape: true,
@@ -81,13 +81,17 @@ export function loadSettings() {
     if (!raw) return { ...DEFAULT_SETTINGS };
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_SETTINGS };
-    // One-time migration from v1 default appearance sliders to v2 curated transparent/rounded defaults
-    if ((Number(parsed.appearancePresetVersion) || 0) < 2) {
-      if (parsed.bgDim === 35) parsed.bgDim = 0;
-      if (parsed.uiCardOpacity === 48) parsed.uiCardOpacity = 25;
-      if (parsed.uiCardBlur === 12) parsed.uiCardBlur = 0;
-      if (parsed.uiCardRadius === 14) parsed.uiCardRadius = 26;
-      parsed.appearancePresetVersion = 2;
+    // One-time migrations for curated default appearance sliders
+    const presetVer = Number(parsed.appearancePresetVersion) || 0;
+    if (presetVer < 3) {
+      if (presetVer < 2) {
+        if (parsed.bgDim === 35) parsed.bgDim = 0;
+        if (parsed.uiCardOpacity === 48) parsed.uiCardOpacity = 55;
+        if (parsed.uiCardBlur === 12) parsed.uiCardBlur = 0;
+        if (parsed.uiCardRadius === 14) parsed.uiCardRadius = 26;
+      }
+      if (parsed.uiCardOpacity === 25) parsed.uiCardOpacity = 55;
+      parsed.appearancePresetVersion = 3;
       try {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...DEFAULT_SETTINGS, ...parsed }));
       } catch (_) { }
@@ -273,6 +277,8 @@ export async function saveSongToLibrary(entry) {
         fileName: entry.fileName || '',
         rawJson: entry.rawJson,
         lyrics: Array.isArray(entry.lyrics) ? entry.lyrics : [],
+        midiVariants: entry.midiVariants && typeof entry.midiVariants === 'object' ? entry.midiVariants : null,
+        activeMidiStyle: entry.activeMidiStyle === 'classic' ? 'classic' : 'enhanced',
         updatedAt: entry.updatedAt || Date.now()
       });
 

@@ -20,6 +20,22 @@ import {
   resolveBuiltinInstrument
 } from '../config/instruments.js';
 import { midiToSkyKey } from './skysheetParser.js';
+import { convertMidiClassicWithReport } from './midiStyleClassic.js';
+
+export const MIDI_CONVERSION_STYLES = {
+  enhanced: {
+    id: 'enhanced',
+    label: 'Tinh chỉnh (Mới)',
+    shortLabel: 'Tinh chỉnh',
+    desc: 'Hòa âm nâng cao, tự tách tay & chống chói nốt'
+  },
+  classic: {
+    id: 'classic',
+    label: 'Nguyên bản (Cũ)',
+    shortLabel: 'Nguyên bản',
+    desc: 'Giữ nguyên cấu trúc track & logic chuyển đổi gốc'
+  }
+};
 
 const PITCH_NAMES_BY_SEMITONE = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 const SKY_MAJOR_INTERVALS = new Set([0, 2, 4, 5, 7, 9, 11]);
@@ -1815,6 +1831,9 @@ export function inspectMidiSummary(arrayBuffer, fileName = 'MIDI Song', opts = {
  * Full professional MIDI -> Hybrid v3+v5 Skysheet conversion with quantitative audit report.
  */
 export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song', options = {}) {
+  if (options.style === 'classic') {
+    return convertMidiClassicWithReport(arrayBuffer, fileName, options);
+  }
   const mode = ['1pitch', 'free', 'solo'].includes(options.mode) ? options.mode : '1pitch';
   const usePedal = options.usePedal !== false;
   const autoBalance = options.autoBalanceVolume !== false;
@@ -2364,6 +2383,7 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
   }
 
   const report = {
+    style: 'enhanced',
     mode,
     unlimitedLayers: isUnlimitedLayers,
     rootPitch,
@@ -2389,6 +2409,18 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
   };
 
   return { skysheetJson, report };
+}
+
+/**
+ * Convert a MIDI binary once into BOTH styles ('enhanced' & 'classic') sharing a single SMF binary parse.
+ */
+export function convertMidiDualStyles(arrayBuffer, fileName = 'MIDI Song', options = {}) {
+  const usePedal = options.usePedal !== false;
+  const parsed = options._preParsed || parseMidiBinary(arrayBuffer, fileName, { usePedal });
+  const sharedOpts = { ...options, _preParsed: parsed };
+  const enhanced = convertMidiBufferWithReport(arrayBuffer, fileName, { ...sharedOpts, style: 'enhanced' });
+  const classic = convertMidiClassicWithReport(arrayBuffer, fileName, { ...sharedOpts, style: 'classic' });
+  return { enhanced, classic };
 }
 
 /**

@@ -7,7 +7,7 @@
 
 import {
   inspectMidiSummary,
-  convertMidiBufferWithReport,
+  convertMidiDualStyles,
   parseMidiBinary
 } from '../parser/midiParser.js';
 import {
@@ -66,7 +66,8 @@ function runConvertFromSession(options) {
         ? toTrackIdSet(options.enabledTrackIds, summary)
         : new Set(summary.sourceTracks.map((t) => t.id)));
 
-  return convertMidiBufferWithReport(studioSession.buffer, studioSession.fileName, {
+  const activeStyle = options.style === 'classic' ? 'classic' : 'enhanced';
+  const variants = convertMidiDualStyles(studioSession.buffer, studioSession.fileName, {
     mode: options.mode || '1pitch',
     rootPitch: options.rootPitch || 'AUTO',
     soloInstrument: options.soloInstrument || 'GrandPiano',
@@ -83,6 +84,11 @@ function runConvertFromSession(options) {
     auditStats: studioSession.auditStats,
     _preParsed: summary._parsed
   });
+  return {
+    skysheetJson: variants[activeStyle].skysheetJson,
+    report: variants[activeStyle].report,
+    variants
+  };
 }
 
 async function handleOperation(op, payload, reportProgress) {
@@ -135,6 +141,7 @@ async function handleOperation(op, payload, reportProgress) {
         auditStats: studioSession.auditStats,
         skysheetJson: result.skysheetJson,
         report: result.report,
+        variants: result.variants,
         wavMonoCopy,
         wavSampleRate
       },
@@ -192,6 +199,7 @@ async function handleOperation(op, payload, reportProgress) {
         auditStats: studioSession.auditStats,
         skysheetJson: result.skysheetJson,
         report: result.report,
+        variants: result.variants,
         wavMonoCopy,
         wavSampleRate
       },
@@ -247,6 +255,7 @@ async function handleOperation(op, payload, reportProgress) {
         auditStats: studioSession.auditStats,
         skysheetJson: result.skysheetJson,
         report: result.report,
+        variants: result.variants,
         wavMonoCopy,
         wavSampleRate
       },
@@ -295,11 +304,13 @@ async function handleOperation(op, payload, reportProgress) {
     const { buffer, fileName, options = {}, wantReferenceWav = true } = payload;
     reportProgress(12, 'Đang đọc tệp MIDI');
     const parsedMidi = parseMidiBinary(buffer, fileName, { usePedal: options.usePedal !== false });
-    reportProgress(wantReferenceWav ? 32 : 52, 'Đang chuyển đổi sang Skysheet');
-    const { skysheetJson, report } = convertMidiBufferWithReport(buffer, fileName, {
+    reportProgress(wantReferenceWav ? 32 : 52, 'Đang chuyển đổi 2 phong cách Skysheet');
+    const activeStyle = options.style === 'classic' ? 'classic' : 'enhanced';
+    const dual = convertMidiDualStyles(buffer, fileName, {
       ...options,
       _preParsed: parsedMidi
     });
+    const chosen = dual[activeStyle];
 
     let referenceWav = null;
     if (wantReferenceWav) {
@@ -312,7 +323,20 @@ async function handleOperation(op, payload, reportProgress) {
 
     reportProgress(100, 'Hoàn tất chuyển đổi MIDI');
     return {
-      data: { jsonObj: skysheetJson, report, referenceWav },
+      data: {
+        jsonObj: chosen.skysheetJson,
+        report: chosen.report,
+        midiVariants: {
+          enhanced: dual.enhanced.skysheetJson,
+          classic: dual.classic.skysheetJson
+        },
+        reports: {
+          enhanced: dual.enhanced.report,
+          classic: dual.classic.report
+        },
+        activeMidiStyle: activeStyle,
+        referenceWav
+      },
       transfer
     };
   }

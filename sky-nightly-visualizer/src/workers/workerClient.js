@@ -7,7 +7,7 @@ import { yieldToMain } from '../utils/asyncYield.js';
 import {
   parseMidiBinary,
   inspectMidiSummary,
-  convertMidiBufferWithReport
+  convertMidiDualStyles
 } from '../parser/midiParser.js';
 import {
   buildSplitLayersEntries,
@@ -199,11 +199,13 @@ async function runFallbackOperation(op, payload, onProgress) {
     report(12, 'Đang đọc tệp MIDI');
     const parsedMidi = parseMidiBinary(buffer, fileName, { usePedal: options.usePedal !== false });
     await yieldToMain();
-    report(wantReferenceWav ? 32 : 52, 'Đang chuyển đổi sang Skysheet');
-    const { skysheetJson, report: convReport } = convertMidiBufferWithReport(buffer, fileName, {
+    report(wantReferenceWav ? 32 : 52, 'Đang chuyển đổi 2 phong cách Skysheet');
+    const activeStyle = options.style === 'classic' ? 'classic' : 'enhanced';
+    const dual = convertMidiDualStyles(buffer, fileName, {
       ...options,
       _preParsed: parsedMidi
     });
+    const chosen = dual[activeStyle];
     let referenceWav = null;
     if (wantReferenceWav) {
       await yieldToMain();
@@ -213,7 +215,20 @@ async function runFallbackOperation(op, payload, onProgress) {
       referenceWav = { mono: synth.mono, sampleRate: synth.sampleRate };
     }
     report(100, 'Hoàn tất chuyển đổi MIDI');
-    return { jsonObj: skysheetJson, report: convReport, referenceWav };
+    return {
+      jsonObj: chosen.skysheetJson,
+      report: chosen.report,
+      midiVariants: {
+        enhanced: dual.enhanced.skysheetJson,
+        classic: dual.classic.skysheetJson
+      },
+      reports: {
+        enhanced: dual.enhanced.report,
+        classic: dual.classic.report
+      },
+      activeMidiStyle: activeStyle,
+      referenceWav
+    };
   }
 
   if (op.startsWith('midi:studio')) {
@@ -233,12 +248,15 @@ async function runFallbackOperation(op, payload, onProgress) {
       const enabledTrackIds = preserveEmpty
         ? new Set(arr.filter((id) => validIds.has(id)))
         : (arr.length > 0 ? new Set(arr.filter((id) => validIds.has(id))) : validIds);
-      return convertMidiBufferWithReport(fallbackSession.buffer, fallbackSession.fileName, {
+      const activeStyle = options.style === 'classic' ? 'classic' : 'enhanced';
+      const variants = convertMidiDualStyles(fallbackSession.buffer, fallbackSession.fileName, {
         mode: options.mode || '1pitch',
         rootPitch: options.rootPitch || 'AUTO',
         soloInstrument: options.soloInstrument || 'GrandPiano',
         maxPolyphony: Number(options.maxPolyphony) || 3,
-        maxLayers: Number(options.maxLayers) || 12,
+        maxLayers: (options.maxLayers === 0 || options.maxLayers === '0' || options.maxLayers === 'unlimited')
+          ? 0
+          : (Number(options.maxLayers) || 12),
         softForteSplit: Boolean(options.softForteSplit),
         usePedal: fallbackSession.usePedal,
         autoBalanceVolume: options.autoBalanceVolume !== false,
@@ -248,6 +266,11 @@ async function runFallbackOperation(op, payload, onProgress) {
         auditStats: fallbackSession.auditStats,
         _preParsed: s._parsed
       });
+      return {
+        skysheetJson: variants[activeStyle].skysheetJson,
+        report: variants[activeStyle].report,
+        variants
+      };
     };
 
     if (op === 'midi:studioLoad') {
@@ -288,6 +311,7 @@ async function runFallbackOperation(op, payload, onProgress) {
         auditStats: fallbackSession.auditStats,
         skysheetJson: res.skysheetJson,
         report: res.report,
+        variants: res.variants,
         wavMonoCopy,
         wavSampleRate
       };
@@ -330,6 +354,7 @@ async function runFallbackOperation(op, payload, onProgress) {
         auditStats: fallbackSession.auditStats,
         skysheetJson: res.skysheetJson,
         report: res.report,
+        variants: res.variants,
         wavMonoCopy,
         wavSampleRate
       };
@@ -363,6 +388,7 @@ async function runFallbackOperation(op, payload, onProgress) {
         auditStats: fallbackSession.auditStats,
         skysheetJson: res.skysheetJson,
         report: res.report,
+        variants: res.variants,
         wavMonoCopy,
         wavSampleRate
       };

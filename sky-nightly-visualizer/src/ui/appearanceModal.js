@@ -44,7 +44,7 @@ export const DEFAULT_APPEARANCE = {
   bgDim: 0,
   bgBlur: 0,
   uiAccentColor: '#7dd3fc',
-  uiCardOpacity: 25,
+  uiCardOpacity: 55,
   uiCardBlur: 0,
   uiCardRadius: 26
 };
@@ -643,7 +643,7 @@ export class AppearanceController {
     rootStyle.setProperty('--accent-glow', `rgba(${accentRgbStr}, 0.36)`);
     rootStyle.setProperty('--border-bright', `rgba(${accentRgbStr}, 0.42)`);
 
-    const opacity = Math.max(0.08, Math.min(0.95, Number(s.uiCardOpacity ?? 25) / 100));
+    const opacity = Math.max(0.08, Math.min(0.95, Number(s.uiCardOpacity ?? 55) / 100));
     const activeOpacity = Math.min(0.88, opacity + 0.14);
     const softOpacity = Math.max(0.05, opacity * 0.55);
     rootStyle.setProperty('--bg-card', `rgba(15, 23, 44, ${opacity.toFixed(2)})`);
@@ -758,7 +758,7 @@ export class AppearanceController {
       });
     }
 
-    const op = s.uiCardOpacity ?? 25;
+    const op = s.uiCardOpacity ?? 55;
     const cBlur = s.uiCardBlur ?? 0;
     const rad = s.uiCardRadius ?? 26;
     if (this.el.uiOpacitySlider) this.el.uiOpacitySlider.value = String(op);

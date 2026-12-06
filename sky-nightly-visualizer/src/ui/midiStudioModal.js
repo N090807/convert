@@ -7,6 +7,7 @@
 
 import { BUILTIN_INSTRUMENTS } from '../config/instruments.js';
 import { formatTime } from '../config/skyConstants.js';
+import { MIDI_CONVERSION_STYLES } from '../parser/midiParser.js';
 import { parseSkysheet } from '../parser/skysheetParser.js';
 import {
   cleanFileBaseTitle,
@@ -49,6 +50,9 @@ export class MidiStudioModal {
       synthesizedWav: null,
       auditStats: null,
       isPreviewingWav: false,
+      style: 'enhanced',
+      styleExplicitlyPicked: false,
+      variants: null,
       mode: '1pitch',
       rootPitch: 'AUTO',
       soloInstrument: 'GrandPiano',
@@ -81,6 +85,7 @@ export class MidiStudioModal {
 
   getDefaultOptions() {
     return {
+      style: this.state.style,
       mode: this.state.mode,
       rootPitch: this.state.rootPitch,
       soloInstrument: this.state.soloInstrument,
@@ -206,6 +211,12 @@ export class MidiStudioModal {
       this.toggleWavPreview();
     });
 
+    this.el.midiStyleTabs?.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-style]');
+      if (!btn) return;
+      this.setStyle(btn.dataset.style, true);
+    });
+
     // Local drag & drop inside modal dialog
     const dialog = this.el.midiStudioModal.querySelector('.midi-modal-dialog');
     if (dialog) {
@@ -304,18 +315,28 @@ export class MidiStudioModal {
         ? this.state.arrayBuffer.slice(0)
         : null;
       const lazyMidiName = this.state.fileName || label;
+      const midiVariants = this.state.variants
+        ? {
+          enhanced: this.state.variants.enhanced?.skysheetJson || null,
+          classic: this.state.variants.classic?.skysheetJson || null
+        }
+        : null;
 
       this.close();
       await this.actions.loadSkysheetData(skysheetJson, label, {
         referenceWav,
         lazyMidiBuffer,
-        lazyMidiName
+        lazyMidiName,
+        midiVariants,
+        activeMidiStyle: this.state.style
       });
     });
 
     this.el.midiDownloadHybridBtn?.addEventListener('click', async () => {
       if (!this.state.lastResult || this.state.busy) return;
-      const { skysheetJson } = this.state.lastResult;
+      const chosenRes = await this.resolveResultForDirectExport('Lưu bản nhạc (.json)');
+      if (!chosenRes) return;
+      const { skysheetJson } = chosenRes;
       await taskProgress.run('Xuất Hybrid Skysheet (.json)', async (update) => {
         update(45, 'Đang tạo tệp JSON');
         await waitNextPaint();
@@ -327,7 +348,9 @@ export class MidiStudioModal {
 
     this.el.midiDownloadV5Btn?.addEventListener('click', async () => {
       if (!this.state.lastResult || this.state.busy) return;
-      const { skysheetJson } = this.state.lastResult;
+      const chosenRes = await this.resolveResultForDirectExport('Xuất Sky Nightly (.skysheet)');
+      if (!chosenRes) return;
+      const { skysheetJson } = chosenRes;
       await taskProgress.run('Xuất Sky Nightly (.skysheet)', async (update) => {
         update(45, 'Đang đóng gói v5');
         await waitNextPaint();
@@ -339,9 +362,11 @@ export class MidiStudioModal {
 
     this.el.midiDownloadZipBtn?.addEventListener('click', async () => {
       if (!this.state.lastResult || this.state.busy) return;
+      const chosenRes = await this.resolveResultForDirectExport('Tách từng đàn (.zip)');
+      if (!chosenRes) return;
       try {
         this.setActionButtonsEnabled(false);
-        const { skysheetJson } = this.state.lastResult;
+        const { skysheetJson } = chosenRes;
         const res = await taskProgress.run('Tách từng đàn (.zip)', async (update) => {
           this.setInlineProgress(true, 10, 'Đang tách từng tầng khớp 0ms');
           return workerClient.buildSplitZip(skysheetJson, null, true, this.state.fileName, (pct, stage) => {
@@ -376,11 +401,14 @@ export class MidiStudioModal {
       btnEl?.addEventListener('click', async () => {
         this.closeAudioExportMenu();
         if (!this.state.lastResult || this.state.busy) return;
+        const chosenRes = await this.resolveResultForDirectExport(`Xuất âm thanh (.${fmt})`);
+        if (!chosenRes) return;
         try {
-          const parsed = parseSkysheet(this.state.lastResult.skysheetJson);
+          const parsed = parseSkysheet(chosenRes.skysheetJson);
           await this.actions.exportAudio?.(fmt, btnEl, {
             songOverride: parsed,
-            sourceFileNameOverride: this.state.fileName
+            sourceFileNameOverride: this.state.fileName,
+            skipStylePrompt: true
           });
         } catch (err) {
           showToast(`Lỗi xuất ${fmt.toUpperCase()}: ${err.message}`, { type: 'error' });
@@ -398,7 +426,49 @@ export class MidiStudioModal {
     });
   }
 
+  syncStyleTabsUI() {
+    const style = this.state.style === 'classic' ? 'classic' : 'enhanced';
+    if (this.el.midiStyleTabs) {
+      this.el.midiStyleTabs.style.setProperty('--tab-idx', style === 'classic' ? '1' : '0');
+      this.el.midiStyleTabs.querySelectorAll('button[data-style]').forEach((btn) => {
+        const active = btn.dataset.style === style;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+    }
+  }
+
+  setStyle(nextStyle, explicitByUser = false) {
+    const clean = nextStyle === 'classic' ? 'classic' : 'enhanced';
+    this.state.style = clean;
+    if (explicitByUser) {
+      this.state.styleExplicitlyPicked = true;
+    }
+    this.syncStyleTabsUI();
+    if (this.state.variants && this.state.variants[clean]) {
+      this.state.lastResult = this.state.variants[clean];
+      this.renderAuditReport(this.state.lastResult.report);
+    }
+  }
+
+  async resolveResultForDirectExport(actionLabel) {
+    if (!this.state.lastResult) return null;
+    if (!this.state.variants || this.state.styleExplicitlyPicked || typeof this.actions.promptMidiStyleChoice !== 'function') {
+      return this.state.lastResult;
+    }
+    const picked = await this.actions.promptMidiStyleChoice({
+      actionLabel,
+      enhancedJson: this.state.variants.enhanced?.skysheetJson,
+      classicJson: this.state.variants.classic?.skysheetJson,
+      currentStyle: this.state.style
+    });
+    if (!picked) return null;
+    this.setStyle(picked, true);
+    return this.state.lastResult;
+  }
+
   syncControlsVisibility() {
+    this.syncStyleTabsUI();
     const mode = this.state.mode;
     this.el.midiModeCards?.querySelectorAll('button[data-mode]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.mode === mode);
@@ -431,6 +501,8 @@ export class MidiStudioModal {
 
       this.state.fileName = file.name;
       this.state.arrayBuffer = arr;
+      this.state.styleExplicitlyPicked = false;
+      this.state.variants = null;
       this.state.enabledTrackIds = new Set();
       this.state.trackInstrumentOverrides = {};
       this.state.synthesizedWav = null;
@@ -459,13 +531,15 @@ export class MidiStudioModal {
       this.state.synthesizedWav = data.wavMonoCopy
         ? { mono: data.wavMonoCopy, sampleRate: data.wavSampleRate }
         : null;
-      this.state.lastResult = { skysheetJson: data.skysheetJson, report: data.report };
+      this.state.variants = data.variants || null;
+      const curVariant = data.variants?.[this.state.style] || { skysheetJson: data.skysheetJson, report: data.report };
+      this.state.lastResult = curVariant;
       this.state.busy = false;
 
       this.syncSourceCard();
       this.renderTrackList();
       this.syncAudioCard();
-      this.renderAuditReport(data.report);
+      this.renderAuditReport(curVariant.report);
       this.setActionButtonsEnabled(true);
       this.finishInlineProgress('Hoàn tất phân tích MIDI');
       prog.done();
@@ -521,9 +595,13 @@ export class MidiStudioModal {
         this.state.synthesizedWav = { mono: data.wavMonoCopy, sampleRate: data.wavSampleRate };
       }
       this.state.auditStats = data.auditStats || null;
-      if (data.skysheetJson && data.report) {
-        this.state.lastResult = { skysheetJson: data.skysheetJson, report: data.report };
-        this.renderAuditReport(data.report);
+      if (data.variants) {
+        this.state.variants = data.variants;
+      }
+      const curWavVariant = data.variants?.[this.state.style] || (data.skysheetJson && data.report ? { skysheetJson: data.skysheetJson, report: data.report } : null);
+      if (curWavVariant) {
+        this.state.lastResult = curWavVariant;
+        this.renderAuditReport(curWavVariant.report);
         this.setActionButtonsEnabled(true);
       }
       this.state.busy = false;
@@ -822,9 +900,11 @@ export class MidiStudioModal {
         this.syncAudioCard();
       }
 
-      this.state.lastResult = { skysheetJson: data.skysheetJson, report: data.report };
+      this.state.variants = data.variants || this.state.variants;
+      const curVariant = data.variants?.[this.state.style] || { skysheetJson: data.skysheetJson, report: data.report };
+      this.state.lastResult = curVariant;
       this.state.busy = false;
-      this.renderAuditReport(data.report);
+      this.renderAuditReport(curVariant.report);
       this.setActionButtonsEnabled(true);
       this.finishInlineProgress('Hoàn tất');
       prog.done();
@@ -853,6 +933,8 @@ export class MidiStudioModal {
     };
 
     const nodes = [];
+    const styleLabel = MIDI_CONVERSION_STYLES[r.style]?.label || 'Tinh chỉnh (Mới)';
+    nodes.push(makePill(`Phong cách: ${styleLabel}`, 'ok'));
     nodes.push(
       makePill(
         `${r.layerCount} nhạc cụ · ${r.noteCount.toLocaleString()} nốt${r.heldNoteCount > 0 ? ` (${r.heldNoteCount} ngân)` : ''}`,

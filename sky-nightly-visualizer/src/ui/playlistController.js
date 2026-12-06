@@ -86,14 +86,26 @@ export class PlaylistController {
     }
   }
 
-  async addOrUpdateSong({ name, fileName, rawJson, lyrics = [] }) {
-    const id = `${name}::${fileName}`.toLowerCase().replace(/\s+/g, '_');
+  async addOrUpdateSong({
+    name,
+    fileName,
+    rawJson,
+    lyrics = [],
+    midiVariants = null,
+    activeMidiStyle = 'enhanced'
+  }) {
+    const cleanFileKey = String(fileName || name || 'song').toLowerCase().replace(/\s+/g, '_');
+    const id = midiVariants
+      ? `midi::${cleanFileKey}`
+      : `${name}::${fileName}`.toLowerCase().replace(/\s+/g, '_');
     const entry = {
       id,
       name,
       fileName: fileName || name,
       rawJson,
       lyrics,
+      midiVariants: midiVariants && typeof midiVariants === 'object' ? midiVariants : null,
+      activeMidiStyle: activeMidiStyle === 'classic' ? 'classic' : 'enhanced',
       updatedAt: Date.now()
     };
     await saveSongToLibrary(entry);
@@ -101,6 +113,24 @@ export class PlaylistController {
     store.setState({ playlist: updated, currentSongId: id }, 'playlist:changed');
     this.render();
     return id;
+  }
+
+  async updateCurrentSongMidiStyle(activeMidiStyle, rawJson, newName = null) {
+    const { currentSongId, playlist } = store.getState();
+    if (!currentSongId) return;
+    const item = playlist.find((p) => p.id === currentSongId);
+    if (!item) return;
+    const cleanStyle = activeMidiStyle === 'classic' ? 'classic' : 'enhanced';
+    await saveSongToLibrary({
+      ...item,
+      name: newName || item.name,
+      rawJson: rawJson || item.rawJson,
+      activeMidiStyle: cleanStyle,
+      updatedAt: item.updatedAt || Date.now()
+    });
+    const updated = await loadSongLibrary();
+    store.setState({ playlist: updated }, 'playlist:changed');
+    this.render();
   }
 
   async attachLyricsToCurrent(lyrics) {
@@ -118,8 +148,14 @@ export class PlaylistController {
     const item = store.getState().playlist.find((p) => p.id === id);
     if (!item) return;
     this.closePopover();
+    const activeStyle = item.activeMidiStyle === 'classic' ? 'classic' : 'enhanced';
+    const targetJson = (item.midiVariants && item.midiVariants[activeStyle]) || item.rawJson;
     store.setState({ currentSongId: item.id, lyrics: item.lyrics || [] }, null);
-    await this.actions.loadSkysheetData(item.rawJson, item.fileName || item.name, { skipLibrarySave: true });
+    await this.actions.loadSkysheetData(targetJson, item.fileName || item.name, {
+      skipLibrarySave: true,
+      midiVariants: item.midiVariants || null,
+      activeMidiStyle: activeStyle
+    });
     this.render();
     if (autoPlay) {
       this.actions.togglePlayPause(true);

@@ -35,7 +35,7 @@ import { DEFAULT_ACCENT_RGB } from './config/palette.js';
 import { store } from './state/store.js';
 import { loadSettings, saveSettings } from './state/persistence.js';
 import { parseSkysheet } from './parser/skysheetParser.js';
-import { parseLrc, findActiveLyric } from './parser/midiParser.js';
+import { MIDI_CONVERSION_STYLES, parseLrc, findActiveLyric } from './parser/midiParser.js';
 import {
   cleanFileBaseTitle,
   exportModifiedSkysheet,
@@ -71,6 +71,7 @@ import { closeLayerInfoPopover } from './ui/layerInfoPopover.js';
 import { TransportDock } from './ui/transportDock.js';
 import { ShortcutsManager } from './ui/shortcutsManager.js';
 import { MidiStudioModal } from './ui/midiStudioModal.js';
+import { StyleChoiceModal } from './ui/styleChoiceModal.js';
 import { LayerFocusController } from './ui/layerFocusController.js';
 import { AppearanceController } from './ui/appearanceModal.js';
 import { PracticeStudioController } from './practice/practiceStudioController.js';
@@ -120,6 +121,8 @@ function gatherElements() {
     metaPitch: byId('metaPitch'),
     metaLayers: byId('metaLayers'),
     metaNotes: byId('metaNotes'),
+    songStyleSwitchBtn: byId('songStyleSwitchBtn'),
+    songStyleSwitchLabel: byId('songStyleSwitchLabel'),
     audioStatus: byId('audioStatus'),
 
     freePlayHeaderBtn: byId('freePlayHeaderBtn'),
@@ -156,6 +159,7 @@ function gatherElements() {
     midiAudioMeta: byId('midiAudioMeta'),
     midiAutoWavChk: byId('midiAutoWavChk'),
     midiPreviewWavBtn: byId('midiPreviewWavBtn'),
+    midiStyleTabs: byId('midiStyleTabs'),
     midiModeCards: byId('midiModeCards'),
     midiPitchField: byId('midiPitchField'),
     midiPitchSelect: byId('midiPitchSelect'),
@@ -186,6 +190,17 @@ function gatherElements() {
     midiDownloadMp3Btn: byId('midiDownloadMp3Btn'),
     midiDownloadWavBtn: byId('midiDownloadWavBtn'),
     midiDownloadFlacBtn: byId('midiDownloadFlacBtn'),
+
+    styleChoiceModal: byId('styleChoiceModal'),
+    styleChoiceSubtitle: byId('styleChoiceSubtitle'),
+    styleChoiceCloseBtn: byId('styleChoiceCloseBtn'),
+    styleChoiceEnhancedBtn: byId('styleChoiceEnhancedBtn'),
+    styleChoiceEnhancedTag: byId('styleChoiceEnhancedTag'),
+    styleChoiceEnhancedStats: byId('styleChoiceEnhancedStats'),
+    styleChoiceClassicBtn: byId('styleChoiceClassicBtn'),
+    styleChoiceClassicTag: byId('styleChoiceClassicTag'),
+    styleChoiceClassicStats: byId('styleChoiceClassicStats'),
+    styleChoiceCancelBtn: byId('styleChoiceCancelBtn'),
 
     playlistMenuAnchor: byId('playlistMenuAnchor'),
     playlistMenuBtn: byId('playlistMenuBtn'),
@@ -590,6 +605,7 @@ function bootstrap() {
   let sidebar = null;
   let playlist = null;
   let midiStudio = null;
+  let styleChoiceModal = null;
   let practice = null;
   let composer = null;
   let sheetRecorder = null;
@@ -651,7 +667,14 @@ function bootstrap() {
         engine.stop();
         engine.song = null;
         document.body.classList.remove('free-play-active', 'single-layer-song');
-        store.setState({ song: null, rawJson: null, focusLayer: -1, homeViewActive: true }, 'view:home', { homeViewActive: true });
+        store.setState({
+          song: null,
+          rawJson: null,
+          midiVariants: null,
+          activeMidiStyle: 'enhanced',
+          focusLayer: -1,
+          homeViewActive: true
+        }, 'view:home', { homeViewActive: true });
       } else {
         document.body.classList.remove('free-play-active');
         store.setState({ homeViewActive: true }, 'view:home', { homeViewActive: true });
@@ -735,10 +758,16 @@ function bootstrap() {
         engine.setReverb(revOn);
         store.setState({ reverbEnabled: revOn }, null);
 
+        const midiVariants = (opts.midiVariants && opts.midiVariants.enhanced && opts.midiVariants.classic)
+          ? opts.midiVariants
+          : null;
+        const activeMidiStyle = opts.activeMidiStyle === 'classic' ? 'classic' : 'enhanced';
         const hasRef = engine.hasReferenceWav() || Boolean(opts.lazyMidiBuffer);
         store.setState({
           rawJson: jsonObj,
           sourceFileName,
+          midiVariants,
+          activeMidiStyle,
           song: parsed,
           homeViewActive: false,
           focusLayer: -1,
@@ -749,6 +778,7 @@ function bootstrap() {
           hasReferenceWav: hasRef,
           compareWavActive: false
         }, 'song:loaded', parsed);
+        store.emit('midiStyle:changed', { style: activeMidiStyle });
         const activeVm = parsed.layers.length <= 1 ? 'multi' : store.getState().viewMode;
         el.emptyResumeBtn?.classList.add('hidden');
         el.multiGrid?.classList.toggle('hidden', activeVm !== 'multi');
@@ -763,7 +793,9 @@ function bootstrap() {
             name: parsed.name,
             fileName: sourceFileName,
             rawJson: jsonObj,
-            lyrics: store.getState().lyrics
+            lyrics: store.getState().lyrics,
+            midiVariants,
+            activeMidiStyle
           });
         }
 
@@ -833,6 +865,110 @@ function bootstrap() {
       }
     },
 
+    promptMidiStyleChoice(opts = {}) {
+      if (!styleChoiceModal) return Promise.resolve(opts.currentStyle === 'classic' ? 'classic' : 'enhanced');
+      return styleChoiceModal.prompt(opts);
+    },
+
+    async switchActiveMidiStyle(targetStyle = null, { silentToast = false } = {}) {
+      const s = store.getState();
+      if (!s.midiVariants?.enhanced || !s.midiVariants?.classic) return false;
+      const nextStyle = (targetStyle === 'classic' || targetStyle === 'enhanced')
+        ? targetStyle
+        : (s.activeMidiStyle === 'classic' ? 'enhanced' : 'classic');
+      if (nextStyle === s.activeMidiStyle) return true;
+
+      const nextRawJson = s.midiVariants[nextStyle];
+      if (!nextRawJson) return false;
+
+      const wasPlaying = engine.isPlaying;
+      const prevTimeMs = engine.getCurrentTimeMs();
+      const wasCompareWav = Boolean(s.compareWavActive && engine.hasReferenceWav());
+      const revOn = Boolean(s.reverbEnabled && s.reverbPreset !== 'off' && s.reverbWet > 0);
+      if (wasPlaying) engine.pause();
+
+      const parsed = parseSkysheet(nextRawJson);
+      if (s.sourceFileName && s.sourceFileName !== 'default' && s.sourceFileName !== 'freeplay' && isGenericSongTitle(parsed.name)) {
+        const rescued = cleanFileBaseTitle(s.sourceFileName);
+        if (rescued && !isGenericSongTitle(rescued)) {
+          parsed.name = rescued;
+        }
+      }
+
+      engine.loadSong(parsed);
+      engine.setReverb(revOn);
+      if (prevTimeMs > 0) {
+        engine.seek(Math.min(prevTimeMs, parsed.durationMs));
+      }
+      if (wasCompareWav && engine.hasReferenceWav()) {
+        engine.setCompareWavEnabled(true);
+      }
+
+      store.setState({
+        rawJson: nextRawJson,
+        song: parsed,
+        activeMidiStyle: nextStyle,
+        focusLayer: -1,
+        waitingKeys: []
+      }, 'song:loaded', parsed);
+      store.emit('midiStyle:changed', { style: nextStyle });
+
+      const activeVm = parsed.layers.length <= 1 ? 'multi' : store.getState().viewMode;
+      el.multiGrid?.classList.toggle('hidden', activeVm !== 'multi');
+      el.mergedView?.classList.toggle('hidden', activeVm !== 'merged');
+
+      if (playlist) {
+        await playlist.updateCurrentSongMidiStyle(nextStyle, nextRawJson, parsed.name);
+      }
+
+      if (typeof location !== 'undefined' && location.protocol !== 'file:') {
+        const instNames = parsed.layers.map((l) => l.name);
+        if (engine.countUncachedBuiltinFiles(instNames) > 0) {
+          engine.autoFetchSamples(instNames).then((cnt) => {
+            if (cnt > 0) store.emit('samples:updated');
+          }).catch(() => {});
+        }
+      }
+
+      if (wasPlaying) {
+        engine.play();
+        store.emit('playback:state', { isPlaying: engine.isPlaying });
+      }
+
+      if (!silentToast) {
+        const styleTitle = MIDI_CONVERSION_STYLES[nextStyle]?.label || nextStyle;
+        showToast(`Đã chuyển sang phong cách: ${styleTitle}`, { type: 'info', duration: 2200 });
+      }
+      return true;
+    },
+
+    async ensureStyleSelectedForAction(actionLabel = '') {
+      const s = store.getState();
+      if (!s.song || s.song.isFreePlay || !s.midiVariants?.enhanced || !s.midiVariants?.classic) {
+        return {
+          style: s.activeMidiStyle || 'enhanced',
+          song: s.song,
+          rawJson: s.rawJson
+        };
+      }
+      const picked = await actions.promptMidiStyleChoice({
+        actionLabel,
+        enhancedJson: s.midiVariants.enhanced,
+        classicJson: s.midiVariants.classic,
+        currentStyle: s.activeMidiStyle
+      });
+      if (!picked) return null;
+      if (picked !== s.activeMidiStyle) {
+        await actions.switchActiveMidiStyle(picked, { silentToast: true });
+      }
+      const next = store.getState();
+      return {
+        style: picked,
+        song: next.song,
+        rawJson: next.rawJson
+      };
+    },
+
     openMidiStudio() {
       midiStudio?.open();
     },
@@ -848,7 +984,7 @@ function bootstrap() {
           update(6, `Đang đọc ${file.name}`);
           const arr = await file.arrayBuffer();
           const opts = midiStudio ? midiStudio.getDefaultOptions() : {};
-          const { jsonObj } = await workerClient.convertDirectMidi(arr, file.name, opts, {
+          const { jsonObj, midiVariants, activeMidiStyle } = await workerClient.convertDirectMidi(arr, file.name, opts, {
             wantReferenceWav: false,
             onProgress: (pct, stage) => update(pct, stage)
           });
@@ -856,11 +992,19 @@ function bootstrap() {
             update(98, 'Đang mở bản nhạc');
             await actions.loadSkysheetData(jsonObj, file.name, {
               lazyMidiBuffer: arr,
-              lazyMidiName: file.name
+              lazyMidiName: file.name,
+              midiVariants,
+              activeMidiStyle
             });
           } else if (playlist) {
             const parsed = parseSkysheet(jsonObj);
-            await playlist.addOrUpdateSong({ name: parsed.name, fileName: file.name, rawJson: jsonObj });
+            await playlist.addOrUpdateSong({
+              name: parsed.name,
+              fileName: file.name,
+              rawJson: jsonObj,
+              midiVariants,
+              activeMidiStyle
+            });
           }
           return jsonObj;
         };
@@ -1331,11 +1475,13 @@ function bootstrap() {
     },
 
     async exportJson() {
-      const s = store.getState();
-      if (!s.song) {
+      if (!store.getState().song) {
         showToast('Hãy mở tệp Skysheet .json trước khi xuất', { type: 'warn' });
         return;
       }
+      const chosen = await actions.ensureStyleSelectedForAction('Lưu bản nhạc (.json)');
+      if (!chosen) return;
+      const s = store.getState();
       await taskProgress.run('Xuất Hybrid JSON (.json)', async (update) => {
         update(42, 'Đang chuẩn hóa dữ liệu');
         await yieldToMain();
@@ -1346,11 +1492,13 @@ function bootstrap() {
     },
 
     async exportV5() {
-      const s = store.getState();
-      if (!s.song) {
+      if (!store.getState().song) {
         showToast('Hãy mở tệp Skysheet trước khi xuất .skysheet', { type: 'warn' });
         return;
       }
+      const chosen = await actions.ensureStyleSelectedForAction('Xuất Sky Nightly (.skysheet)');
+      if (!chosen) return;
+      const s = store.getState();
       await taskProgress.run('Xuất Sky Nightly (.skysheet)', async (update) => {
         update(42, 'Đang đóng gói v5');
         await yieldToMain();
@@ -1361,11 +1509,13 @@ function bootstrap() {
     },
 
     async exportLayersZip() {
-      const s = store.getState();
-      if (!s.song) {
+      if (!store.getState().song) {
         showToast('Hãy mở tệp Skysheet trước khi tách tầng .zip', { type: 'warn' });
         return;
       }
+      const chosen = await actions.ensureStyleSelectedForAction('Tách từng đàn (.zip)');
+      if (!chosen) return;
+      const s = store.getState();
       try {
         const res = await taskProgress.run('Tách từng đàn (.zip)', (update) =>
           workerClient.buildSplitZip(s.rawJson, s.song, engine.reverbEnabled, s.sourceFileName, (pct, stage) => {
@@ -1381,11 +1531,17 @@ function bootstrap() {
     },
 
     async exportMidi(songOverride = null, sourceFileNameOverride = null) {
-      const s = store.getState();
-      const targetSong = songOverride || s.song;
+      let s = store.getState();
+      let targetSong = songOverride || s.song;
       if (!targetSong || targetSong.isFreePlay) {
         showToast('Hãy mở bản nhạc trước khi xuất MIDI (.mid)', { type: 'warn' });
         return;
+      }
+      if (!songOverride) {
+        const chosen = await actions.ensureStyleSelectedForAction('Xuất MIDI đa track (.mid)');
+        if (!chosen) return;
+        s = store.getState();
+        targetSong = s.song;
       }
       try {
         const midiBuffer = await taskProgress.run(
@@ -1413,14 +1569,20 @@ function bootstrap() {
       }
     },
 
-    async exportAudio(format = 'wav', btnEl = null, { songOverride = null, sourceFileNameOverride = null } = {}) {
-      const s = store.getState();
-      const targetSong = songOverride || s.song;
+    async exportAudio(format = 'wav', btnEl = null, { songOverride = null, sourceFileNameOverride = null, skipStylePrompt = false } = {}) {
+      let s = store.getState();
+      let targetSong = songOverride || s.song;
       const fmt = String(format || 'wav').toLowerCase();
       const fmtUpper = fmt.toUpperCase();
       if (!targetSong || targetSong.isFreePlay) {
         showToast(`Hãy mở bản nhạc trước khi xuất âm thanh .${fmt}`, { type: 'warn' });
         return;
+      }
+      if (!songOverride && !skipStylePrompt) {
+        const chosen = await actions.ensureStyleSelectedForAction(`Xuất âm thanh (.${fmt})`);
+        if (!chosen) return;
+        s = store.getState();
+        targetSong = s.song;
       }
       if (btnEl) btnEl.disabled = true;
       const prevHtml = btnEl ? btnEl.innerHTML : '';
@@ -1503,35 +1665,49 @@ function bootstrap() {
       }
     },
 
-    openComposer(opts = {}) {
+    async openComposer(opts = {}) {
+      if (!opts?.blank && store.getState().song && !store.getState().song.isFreePlay) {
+        const chosen = await actions.ensureStyleSelectedForAction('Chỉnh sửa bản nhạc');
+        if (!chosen) return;
+      }
       if (store.getState().homeViewActive) restoreSongStageIfLoaded();
       composer?.open(opts);
     },
 
     toggleComposer() {
-      if (composer?.active) composer.close({ applied: false });
-      else {
-        if (store.getState().homeViewActive) restoreSongStageIfLoaded();
-        composer?.open();
+      if (composer?.active) {
+        composer.close({ applied: false });
+      } else {
+        actions.openComposer();
       }
     },
 
-    openPractice(idx = -1) {
+    async openPractice(idx = -1) {
+      if (store.getState().song && !store.getState().song.isFreePlay) {
+        const chosen = await actions.ensureStyleSelectedForAction('Luyện tập đàn');
+        if (!chosen) return;
+      }
       if (store.getState().homeViewActive) restoreSongStageIfLoaded();
       if (composer?.active) composer.close({ applied: false });
-      practice?.open(idx);
+      const curLayers = store.getState().song?.layers?.length || 0;
+      const safeIdx = (idx >= 0 && idx < curLayers) ? idx : -1;
+      practice?.open(safeIdx);
     },
 
     togglePractice() {
       if (composer?.active) composer.close({ applied: false });
-      if (practice?.active) practice.close();
-      else {
-        if (store.getState().homeViewActive) restoreSongStageIfLoaded();
-        practice?.open(-1);
+      if (practice?.active) {
+        practice.close();
+      } else {
+        actions.openPractice(-1);
       }
     },
 
-    togglePhoneStudio() {
+    async togglePhoneStudio() {
+      if (!store.getState().phoneStudio && store.getState().song && !store.getState().song.isFreePlay) {
+        const chosen = await actions.ensureStyleSelectedForAction('Mở Studio quay video');
+        if (!chosen) return;
+      }
       if (store.getState().homeViewActive) restoreSongStageIfLoaded();
       if (composer?.active) composer.close({ applied: false });
       phoneStudio.toggle();
@@ -1549,12 +1725,13 @@ function bootstrap() {
   header = new HeaderController(el, engine, actions);
   sidebar = new SidebarController(el, actions);
   playlist = new PlaylistController(el, actions);
+  styleChoiceModal = new StyleChoiceModal(el);
   midiStudio = new MidiStudioModal(el, actions);
   const transport = new TransportDock(el, engine, actions);
   const countdown = new CountdownOverlay(el);
   const youtubeHud = new YoutubeHudController(el, engine, actions);
   const phoneStudio = new PhoneStudioController(el, engine, youtubeHud, countdown, actions);
-  const videoRecorder = new VideoRecorder(el, engine, starfield, phoneStudio, countdown, youtubeHud);
+  const videoRecorder = new VideoRecorder(el, engine, starfield, phoneStudio, countdown, youtubeHud, actions);
   new ShortcutsManager({
     engine,
     header,
@@ -1564,6 +1741,7 @@ function bootstrap() {
     youtubeHud,
     countdown,
     midiStudio,
+    styleChoiceModal,
     practice,
     composer,
     appearance,
@@ -1671,6 +1849,7 @@ function bootstrap() {
   store.on('focus:changed', bumpIdleDirty);
   store.on('playback:state', bumpIdleDirty);
   store.on('timeline:rebuild', bumpIdleDirty);
+  store.on('midiStyle:changed', bumpIdleDirty);
 
   function mainLoop(perfNow) {
     if (typeof document !== 'undefined' && document.hidden && !store.getState().isRecording) {

@@ -218,6 +218,11 @@
               <span class="pill" id="metaPitch">Tông C</span>
               <span class="pill" id="metaLayers">0 nhạc cụ</span>
               <span class="pill" id="metaNotes">0 nốt</span>
+              <button type="button" class="song-style-pill-btn hidden" id="songStyleSwitchBtn"
+                title="Đổi nhanh giữa 2 phong cách chuyển đổi MIDI (Tinh chỉnh / Nguyên bản)">
+                <svg class="ui-icon" width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4"/><path d="M3 8h11"/><path d="M13 16l4-4-4-4"/><path d="M17 12H6"/></svg>
+                <span id="songStyleSwitchLabel">Phong cách: Tinh chỉnh</span>
+              </button>
               <span class="pill ok" id="audioStatus">44 nhạc cụ</span>
             </div>
           </div>
@@ -1428,6 +1433,24 @@
           </div>
         </div>
 
+        <div class="midi-step-heading">Phong cách chuyển đổi</div>
+        <div class="midi-style-tabs" id="midiStyleTabs" role="tablist" aria-label="Phong cách chuyển đổi MIDI" style="--tab-idx:0;">
+          <button type="button" class="midi-style-tab active" role="tab" aria-selected="true" data-style="enhanced">
+            <span class="midi-style-tab-title">
+              <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3l1.45 4.2L15.75 8.7l-4.3 1.45L10 14.45l-1.45-4.3L4.25 8.7l4.3-1.5z"/></svg>
+              <span>Tinh chỉnh (Mới)</span>
+            </span>
+            <span class="midi-style-tab-sub">Hòa âm nâng cao, tự tách 2 tay, chống chói nốt &amp; khớp trống</span>
+          </button>
+          <button type="button" class="midi-style-tab" role="tab" aria-selected="false" data-style="classic">
+            <span class="midi-style-tab-title">
+              <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5V5.2l7-1.45v9.25"/><circle cx="6.5" cy="14.75" r="2"/><circle cx="13.5" cy="13.25" r="2"/></svg>
+              <span>Nguyên bản (Cũ)</span>
+            </span>
+            <span class="midi-style-tab-sub">Giữ nguyên cấu trúc track &amp; thuật toán chuyển đổi gốc</span>
+          </button>
+        </div>
+
         <div class="midi-step-heading">Chế độ chuyển đổi</div>
         <div class="midi-mode-grid" id="midiModeCards">
           <button type="button" class="midi-mode-card active" data-mode="1pitch">
@@ -1576,6 +1599,52 @@
           <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M6.5 4.75l9.5 5.25-9.5 5.25z" fill="currentColor"/></svg>
           <span>Mở vào trình phát</span>
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dual MIDI Conversion Style Choice Modal -->
+  <div class="midi-modal-backdrop hidden" id="styleChoiceModal" style="z-index: 112;" role="dialog" aria-modal="true"
+    aria-labelledby="styleChoiceHeading">
+    <div class="midi-modal-dialog style-choice-dialog">
+      <div class="midi-modal-header">
+        <div class="midi-modal-title-wrap">
+          <div class="midi-modal-title" id="styleChoiceHeading">
+            <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4"/><path d="M3 8h11"/><path d="M13 16l4-4-4-4"/><path d="M17 12H6"/></svg>
+            <span>Chọn phong cách chuyển đổi</span>
+          </div>
+          <div class="midi-modal-sub" id="styleChoiceSubtitle">Chọn 1 trong 2 phong cách để thực hiện thao tác</div>
+        </div>
+        <button type="button" id="styleChoiceCloseBtn" class="mini-btn" style="width:auto;padding:0 8px;"
+          aria-label="Đóng hộp thoại chọn phong cách" title="Đóng (Esc)">
+          <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
+        </button>
+      </div>
+
+      <div class="midi-modal-body">
+        <div class="style-choice-grid">
+          <button type="button" class="style-choice-card current-style" id="styleChoiceEnhancedBtn">
+            <div class="style-choice-head">
+              <span class="style-choice-title">Tinh chỉnh (Mới)</span>
+              <span class="style-choice-tag" id="styleChoiceEnhancedTag">Đang xem</span>
+            </div>
+            <div class="style-choice-desc">Hòa âm nâng cao, tự tách tay phải/trái, lọc nốt chói bán cung &amp; nhịp ba 6/8.</div>
+            <div class="style-choice-stats" id="styleChoiceEnhancedStats">-- nhạc cụ · -- nốt</div>
+          </button>
+
+          <button type="button" class="style-choice-card" id="styleChoiceClassicBtn">
+            <div class="style-choice-head">
+              <span class="style-choice-title">Nguyên bản (Cũ)</span>
+              <span class="style-choice-tag" id="styleChoiceClassicTag">Gốc</span>
+            </div>
+            <div class="style-choice-desc">Giữ nguyên cấu trúc track MIDI &amp; quy tắc ánh xạ phím gốc ban đầu.</div>
+            <div class="style-choice-stats" id="styleChoiceClassicStats">-- nhạc cụ · -- nốt</div>
+          </button>
+        </div>
+      </div>
+
+      <div class="midi-modal-footer" style="justify-content: flex-end;">
+        <button type="button" id="styleChoiceCancelBtn">Hủy</button>
       </div>
     </div>
   </div>
@@ -1819,9 +1888,9 @@
         <div class="popover-row">
           <span class="popover-sub-label row-label-with-icon">
             <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5L17 7.25 10 11 3 7.25z"/><path d="M3 11.25L10 15l7-3.75"/></svg>
-            <span>Độ đục khung (<span id="uiOpacityVal">25%</span>)</span>
+            <span>Độ đục khung (<span id="uiOpacityVal">55%</span>)</span>
           </span>
-          <input type="range" id="uiOpacitySlider" min="8" max="95" step="1" value="25" class="popover-slider" />
+          <input type="range" id="uiOpacitySlider" min="8" max="95" step="1" value="55" class="popover-slider" />
         </div>
         <div class="popover-row">
           <span class="popover-sub-label row-label-with-icon">
