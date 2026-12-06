@@ -94,6 +94,9 @@ export class SkyAudioEngine {
     this.onLoopWrapped = null;
     this.onPracticeWaitChange = null;
     this.onLiveNote = null;
+    this._liveTokenSeq = 0;
+    this.onLiveNoteStart = null;
+    this.onLiveNoteEnd = null;
   }
 
   get loadedInstruments() {
@@ -781,12 +784,25 @@ export class SkyAudioEngine {
     }
 
     const startTime = this.ctx.currentTime + 0.004;
+    const noteToken = ++this._liveTokenSeq;
+    const nowPerf = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    if (this.onLiveNoteStart) {
+      try {
+        this.onLiveNoteStart(layerIndex, keyIndex, noteToken, nowPerf);
+      } catch (_) {}
+    }
+
     const instKey = layer.name.toLowerCase();
     const sustain = this.isLayerSustained(layerIndex);
     const resolved = this.sampleLoader.resolveSampleForPlayback(layer.name, keyIndex);
 
     if (!sustain) {
       this.scheduleNote(layerIndex, keyIndex, startTime, true, 0, false);
+      if (this.onLiveNoteEnd) {
+        try {
+          this.onLiveNoteEnd(layerIndex, keyIndex, noteToken, nowPerf + 90);
+        } catch (_) {}
+      }
       return null;
     }
 
@@ -832,7 +848,8 @@ export class SkyAudioEngine {
         minHoldSec,
         releaseSec,
         tapReleaseSec: Math.max(releaseSec, 0.30),
-        released: false
+        released: false,
+        _liveMeta: { layerIndex, keyIndex, noteToken }
       };
       this.activeSources.add(tracker);
       src.onended = () => this.activeSources.delete(tracker);
@@ -849,6 +866,7 @@ export class SkyAudioEngine {
       0,
       false
     );
+    handle._liveMeta = { layerIndex, keyIndex, noteToken };
     this.activeSources.add(handle);
     if (handle.nodes[1]) {
       handle.nodes[1].onended = () => this.activeSources.delete(handle);
@@ -858,6 +876,12 @@ export class SkyAudioEngine {
 
   releaseLiveNote(handle) {
     if (!handle || handle.released || !this.ctx) return;
+    if (handle._liveMeta && this.onLiveNoteEnd) {
+      try {
+        const endPerf = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+        this.onLiveNoteEnd(handle._liveMeta.layerIndex, handle._liveMeta.keyIndex, handle._liveMeta.noteToken, endPerf);
+      } catch (_) {}
+    }
     handle.released = true;
     const now = this.ctx.currentTime;
     const startTime = handle.startTime ?? now;
@@ -1040,20 +1064,24 @@ export class SkyAudioEngine {
     }
   }
 
-  async autoFetchSamples(instrumentNames) {
+  countUncachedBuiltinFiles(instrumentNames) {
+    return this.sampleLoader.countUncachedBuiltinFiles(instrumentNames);
+  }
+
+  async autoFetchSamples(instrumentNames, opts = {}) {
     if (typeof location !== 'undefined' && location.protocol === 'file:') return 0;
     this.initContext();
-    return this.sampleLoader.autoFetchSamples(this.ctx, instrumentNames);
+    return this.sampleLoader.autoFetchSamples(this.ctx, instrumentNames, opts);
   }
 
-  async loadSamplesFromFileList(fileList) {
+  async loadSamplesFromFileList(fileList, opts = {}) {
     this.initContext();
-    return this.sampleLoader.loadSamplesFromFileList(this.ctx, fileList);
+    return this.sampleLoader.loadSamplesFromFileList(this.ctx, fileList, opts);
   }
 
-  async restoreCachedSamples() {
+  async restoreCachedSamples(opts = {}) {
     this.initContext();
-    return this.sampleLoader.restoreCachedSamples(this.ctx);
+    return this.sampleLoader.restoreCachedSamples(this.ctx, opts);
   }
 
   async clearSampleCache() {

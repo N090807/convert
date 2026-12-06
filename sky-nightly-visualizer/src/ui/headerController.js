@@ -249,6 +249,10 @@ export class HeaderController {
     this.el.openMidiStudioMenuBtn?.addEventListener('click', () => this.actions.openMidiStudio?.());
     this.el.emptyMidiStudioBtn?.addEventListener('click', () => this.actions.openMidiStudio?.());
 
+    this.el.openComposerBtn?.addEventListener('click', () => this.actions.toggleComposer?.());
+    this.el.newSheetMenuBtn?.addEventListener('click', () => this.actions.openComposer?.({ blank: true }));
+    this.el.emptyComposerBtn?.addEventListener('click', () => this.actions.openComposer?.({ blank: true }));
+
     this.el.clearCacheMenuBtn.addEventListener('click', async () => {
       await this.engine.clearSampleCache();
       store.emit('samples:updated');
@@ -275,6 +279,18 @@ export class HeaderController {
         this.engine.setStereoAutoStage(enabled);
         store.setState({ stereoAutoStage: enabled }, 'settings:changed');
         saveSettings({ stereoAutoStage: enabled });
+      });
+    }
+
+    if (this.el.reverbToggleChk) {
+      this.el.reverbToggleChk.addEventListener('change', () => {
+        const checked = Boolean(this.el.reverbToggleChk.checked);
+        const cur = store.getState();
+        if (checked && (cur.reverbPreset === 'off' || cur.reverbWet <= 0)) {
+          this.actions.setReverbPreset('forest', cur.reverbWet > 0 ? cur.reverbWet : 30);
+        } else {
+          this.actions.setReverb(checked);
+        }
       });
     }
 
@@ -476,9 +492,17 @@ export class HeaderController {
     this.el.sustainToggleChk.checked = s.globalSustainEnabled;
     this.el.approachToggleChk.checked = s.showApproach;
     if (this.el.stereoStageChk) this.el.stereoStageChk.checked = s.stereoAutoStage;
-    if (this.el.reverbPresetSelect) this.el.reverbPresetSelect.value = s.reverbPreset;
-    if (this.el.reverbWetSlider) this.el.reverbWetSlider.value = String(s.reverbWet);
-    if (this.el.reverbWetVal) this.el.reverbWetVal.textContent = `${s.reverbWet}%`;
+    const revActive = Boolean(s.reverbEnabled && s.reverbPreset !== 'off' && s.reverbWet > 0);
+    if (this.el.reverbToggleChk) this.el.reverbToggleChk.checked = revActive;
+    if (this.el.reverbPresetSelect) {
+      this.el.reverbPresetSelect.value = s.reverbPreset;
+      this.el.reverbPresetSelect.disabled = !s.reverbEnabled && s.reverbPreset !== 'off';
+    }
+    if (this.el.reverbWetSlider) {
+      this.el.reverbWetSlider.value = String(s.reverbWet);
+      this.el.reverbWetSlider.disabled = !revActive;
+    }
+    if (this.el.reverbWetVal) this.el.reverbWetVal.textContent = revActive ? `${s.reverbWet}%` : 'Tắt';
     if (this.el.transposeLabel) {
       this.el.transposeLabel.textContent = s.transposeSemitones > 0
         ? `+${s.transposeSemitones}`

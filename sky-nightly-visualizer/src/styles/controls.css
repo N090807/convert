@@ -1,0 +1,791 @@
+/* =========================================================================
+   Modern Studio Form Controls & Visual Task Progress HUD
+   - Dual-tone filled range sliders (+ center-origin bipolar pan sliders)
+   - Pure-CSS pill toggle switches (native checkbox semantics preserved)
+   - Rounded studio checkboxes with crisp vector tick
+   - Custom chevron select dropdowns, spinless number inputs, color swatches
+   - GPU-composited top hairline + floating progress pill + MIDI inline bar
+   ========================================================================= */
+
+/* -------------------------------------------------------------------------
+   1. Unified Range Sliders (generous hit area, slim filled track, glow thumb)
+   ------------------------------------------------------------------------- */
+input[type="range"] {
+  --slider-color: var(--accent, #7dd3fc);
+  --slider-track-bg: rgba(148, 163, 184, 0.22);
+  --slider-track-h: 5px;
+  --slider-thumb-size: 14px;
+  --slider-pct: 50%;
+
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  outline: none;
+  vertical-align: middle;
+  touch-action: none;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  width: 100%;
+  height: var(--slider-track-h);
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--slider-color) 0%,
+    var(--slider-color) var(--slider-pct),
+    var(--slider-track-bg) var(--slider-pct),
+    var(--slider-track-bg) 100%
+  );
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.42);
+  transition: background-color 0.14s ease, opacity 0.14s ease;
+}
+
+input[type="range"]::-moz-range-track {
+  width: 100%;
+  height: var(--slider-track-h);
+  border-radius: 999px;
+  background: var(--slider-track-bg);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.42);
+  border: none;
+}
+
+input[type="range"]::-moz-range-progress {
+  height: var(--slider-track-h);
+  border-radius: 999px;
+  background: var(--slider-color);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--slider-thumb-size);
+  height: var(--slider-thumb-size);
+  margin-top: calc((var(--slider-track-h) - var(--slider-thumb-size)) * 0.5);
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 2px solid var(--slider-color);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55), 0 0 0 0 rgba(125, 211, 252, 0);
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.16s ease,
+              border-color 0.16s ease;
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: calc(var(--slider-thumb-size) - 4px);
+  height: calc(var(--slider-thumb-size) - 4px);
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 2px solid var(--slider-color);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.16s ease,
+              border-color 0.16s ease;
+}
+
+input[type="range"]:not(:disabled):hover::-webkit-slider-thumb {
+  transform: scale(1.13);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.6), 0 0 0 4px rgba(125, 211, 252, 0.18);
+}
+
+input[type="range"]:not(:disabled):hover::-moz-range-thumb {
+  transform: scale(1.13);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.6), 0 0 0 4px rgba(125, 211, 252, 0.18);
+}
+
+input[type="range"]:not(:disabled):active::-webkit-slider-thumb {
+  transform: scale(1.2);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65), 0 0 0 5px rgba(125, 211, 252, 0.28);
+}
+
+input[type="range"]:not(:disabled):active::-moz-range-thumb {
+  transform: scale(1.2);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65), 0 0 0 5px rgba(125, 211, 252, 0.28);
+}
+
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px #050a18, 0 0 0 4.5px var(--slider-color);
+}
+
+input[type="range"]:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 2px #050a18, 0 0 0 4.5px var(--slider-color);
+}
+
+input[type="range"]:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+input[type="range"]:disabled::-webkit-slider-runnable-track {
+  background: rgba(148, 163, 184, 0.2);
+}
+
+input[type="range"]:disabled::-webkit-slider-thumb {
+  background: #94a3b8;
+  border-color: #64748b;
+  box-shadow: none;
+}
+
+/* Specific slider color & compact density variants */
+.popover-slider {
+  width: 132px;
+  height: 22px;
+}
+
+.vol-control input[type="range"] {
+  width: 88px;
+  height: 22px;
+}
+
+.layer-vol-slider,
+.chip-vol-slider {
+  --slider-color: var(--layer-color, var(--accent));
+  --slider-track-h: 4px;
+  --slider-thumb-size: 12px;
+  height: 18px;
+}
+
+/* Center-origin bipolar Stereo Pan slider (-100 .. 0 .. +100) */
+.layer-pan-slider {
+  --slider-color: #c084fc;
+  --slider-track-h: 4px;
+  --slider-thumb-size: 11px;
+  --pan-start: 50%;
+  --pan-end: 50%;
+  width: 48px;
+  height: 18px;
+}
+
+.layer-pan-slider::-webkit-slider-runnable-track {
+  background:
+    linear-gradient(
+      90deg,
+      transparent calc(50% - 0.75px),
+      rgba(226, 232, 240, 0.55) calc(50% - 0.75px),
+      rgba(226, 232, 240, 0.55) calc(50% + 0.75px),
+      transparent calc(50% + 0.75px)
+    ),
+    linear-gradient(
+      90deg,
+      var(--slider-track-bg) 0%,
+      var(--slider-track-bg) var(--pan-start),
+      var(--slider-color) var(--pan-start),
+      var(--slider-color) var(--pan-end),
+      var(--slider-track-bg) var(--pan-end),
+      var(--slider-track-bg) 100%
+    );
+}
+
+.layer-pan-slider::-moz-range-progress {
+  background: transparent;
+}
+
+.layer-pan-slider::-moz-range-track {
+  background:
+    linear-gradient(
+      90deg,
+      transparent calc(50% - 0.75px),
+      rgba(226, 232, 240, 0.55) calc(50% - 0.75px),
+      rgba(226, 232, 240, 0.55) calc(50% + 0.75px),
+      transparent calc(50% + 0.75px)
+    ),
+    linear-gradient(
+      90deg,
+      var(--slider-track-bg) 0%,
+      var(--slider-track-bg) var(--pan-start),
+      var(--slider-color) var(--pan-start),
+      var(--slider-color) var(--pan-end),
+      var(--slider-track-bg) var(--pan-end),
+      var(--slider-track-bg) 100%
+    );
+}
+
+/* -------------------------------------------------------------------------
+   2. Pill Toggle Switches (Settings, Phone Studio, WAV Compare, Practice)
+   ------------------------------------------------------------------------- */
+.popover-toggle,
+.phone-toggle-item {
+  padding: 4px 6px;
+  margin: 0 -6px;
+  border-radius: 7px;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.popover-toggle:hover,
+.phone-toggle-item:hover {
+  background: rgba(148, 163, 184, 0.09);
+  color: #f8fafc;
+}
+
+.popover-toggle input[type="checkbox"],
+.phone-toggle-item input[type="checkbox"],
+.midi-wav-switch input[type="checkbox"],
+.practice-chk input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  width: 32px;
+  height: 18px;
+  flex-shrink: 0;
+  margin: 0;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.36);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  outline: none;
+  transition: background-color 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.18s ease,
+              box-shadow 0.18s ease;
+}
+
+.popover-toggle input[type="checkbox"]::after,
+.phone-toggle-item input[type="checkbox"]::after,
+.midi-wav-switch input[type="checkbox"]::after,
+.practice-chk input[type="checkbox"]::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.48);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 0.18s ease,
+              width 0.12s ease;
+}
+
+.popover-toggle:hover input[type="checkbox"]:not(:checked):not(:disabled),
+.phone-toggle-item:hover input[type="checkbox"]:not(:checked):not(:disabled),
+.midi-wav-switch:hover input[type="checkbox"]:not(:checked):not(:disabled),
+.practice-chk:hover input[type="checkbox"]:not(:checked):not(:disabled) {
+  border-color: rgba(186, 230, 253, 0.55);
+  background: rgba(30, 41, 59, 0.9);
+}
+
+.popover-toggle input[type="checkbox"]:checked,
+.phone-toggle-item input[type="checkbox"]:checked,
+.midi-wav-switch input[type="checkbox"]:checked,
+.practice-chk input[type="checkbox"]:checked {
+  background: var(--accent, #7dd3fc);
+  border-color: var(--accent, #7dd3fc);
+  box-shadow: 0 0 10px -2px var(--accent-glow, rgba(125, 211, 252, 0.45));
+}
+
+.popover-toggle input[type="checkbox"]:checked::after,
+.phone-toggle-item input[type="checkbox"]:checked::after,
+.midi-wav-switch input[type="checkbox"]:checked::after,
+.practice-chk input[type="checkbox"]:checked::after {
+  transform: translateX(14px);
+  background: #041122;
+}
+
+.popover-toggle input[type="checkbox"]:active:not(:disabled)::after,
+.phone-toggle-item input[type="checkbox"]:active:not(:disabled)::after,
+.midi-wav-switch input[type="checkbox"]:active:not(:disabled)::after,
+.practice-chk input[type="checkbox"]:active:not(:disabled)::after {
+  width: 14px;
+}
+
+.popover-toggle input[type="checkbox"]:checked:active:not(:disabled)::after,
+.phone-toggle-item input[type="checkbox"]:checked:active:not(:disabled)::after,
+.midi-wav-switch input[type="checkbox"]:checked:active:not(:disabled)::after,
+.practice-chk input[type="checkbox"]:checked:active:not(:disabled)::after {
+  transform: translateX(12px);
+}
+
+.popover-toggle input[type="checkbox"]:focus-visible,
+.phone-toggle-item input[type="checkbox"]:focus-visible,
+.midi-wav-switch input[type="checkbox"]:focus-visible,
+.practice-chk input[type="checkbox"]:focus-visible {
+  box-shadow: 0 0 0 2px #050a18, 0 0 0 4px var(--accent, #7dd3fc);
+}
+
+.popover-toggle input[type="checkbox"]:disabled,
+.phone-toggle-item input[type="checkbox"]:disabled,
+.midi-wav-switch input[type="checkbox"]:disabled,
+.practice-chk input[type="checkbox"]:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.midi-wav-switch {
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.midi-wav-switch:hover {
+  border-color: var(--border-bright);
+  background: rgba(51, 65, 85, 0.72);
+}
+
+/* Practice bar checkbox stays compact without negative margin */
+.practice-chk {
+  margin: 0;
+  padding: 4px 8px;
+  gap: 8px;
+}
+
+/* -------------------------------------------------------------------------
+   3. Rounded Studio Checkboxes (MIDI Studio track rows & inline options)
+   ------------------------------------------------------------------------- */
+.midi-chk-item input[type="checkbox"],
+.midi-track-row input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin: 0;
+  border-radius: 4.5px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1.25px solid rgba(148, 163, 184, 0.42);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+  outline: none;
+  display: inline-grid;
+  place-content: center;
+  transition: background-color 0.14s ease,
+              border-color 0.14s ease,
+              box-shadow 0.14s ease,
+              transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.midi-chk-item input[type="checkbox"]::after,
+.midi-track-row input[type="checkbox"]::after {
+  content: '';
+  width: 8px;
+  height: 4.5px;
+  border-left: 2px solid #041122;
+  border-bottom: 2px solid #041122;
+  transform: rotate(-45deg) scale(0);
+  margin-top: -1.5px;
+  opacity: 0;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.1s ease;
+}
+
+.midi-chk-item:hover input[type="checkbox"]:not(:checked):not(:disabled),
+.midi-track-row:hover input[type="checkbox"]:not(:checked):not(:disabled) {
+  border-color: var(--border-bright);
+  background: rgba(30, 41, 59, 0.88);
+}
+
+.midi-chk-item input[type="checkbox"]:checked,
+.midi-track-row input[type="checkbox"]:checked {
+  background: var(--accent, #7dd3fc);
+  border-color: var(--accent, #7dd3fc);
+  box-shadow: 0 0 8px -2px var(--accent-glow, rgba(125, 211, 252, 0.45));
+}
+
+.midi-chk-item input[type="checkbox"]:checked::after,
+.midi-track-row input[type="checkbox"]:checked::after {
+  transform: rotate(-45deg) scale(1);
+  opacity: 1;
+}
+
+.midi-chk-item input[type="checkbox"]:active:not(:disabled),
+.midi-track-row input[type="checkbox"]:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.midi-chk-item input[type="checkbox"]:focus-visible,
+.midi-track-row input[type="checkbox"]:focus-visible {
+  box-shadow: 0 0 0 2px #050a18, 0 0 0 4px var(--accent, #7dd3fc);
+}
+
+.midi-chk-item {
+  padding: 2px 4px;
+  border-radius: 6px;
+  transition: color 0.14s ease;
+}
+
+.midi-chk-item:hover {
+  color: #f8fafc;
+}
+
+/* -------------------------------------------------------------------------
+   4. Custom Select Dropdowns, Number/Text Inputs & Color Swatches
+   ------------------------------------------------------------------------- */
+.popover-select,
+.midi-select,
+.layer-inst-select,
+.chip-inst-select,
+.layer-pitch-select,
+.chip-pitch-select {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 20 20' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 7.75L10 12.25L14.5 7.75'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 7px center;
+  background-size: 12px 12px;
+  text-overflow: ellipsis;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+}
+
+.popover-select {
+  padding: 4px 24px 4px 8px;
+  border-radius: 7px;
+  border-color: rgba(148, 163, 184, 0.25);
+  background-color: rgba(13, 21, 42, 0.92);
+  cursor: pointer;
+}
+
+.midi-select {
+  padding: 6px 26px 6px 9px;
+  border-radius: 8px;
+  border-color: rgba(148, 163, 184, 0.24);
+  background-color: rgba(10, 17, 36, 0.92);
+  cursor: pointer;
+  outline: none;
+}
+
+.popover-select:hover:not(:disabled),
+.midi-select:hover:not(:disabled) {
+  border-color: var(--border-bright);
+  background-color: rgba(22, 34, 62, 0.94);
+}
+
+.popover-select:focus-visible,
+.midi-select:focus-visible {
+  border-color: var(--accent, #7dd3fc);
+  box-shadow: 0 0 0 2.5px rgba(125, 211, 252, 0.2);
+}
+
+.popover-select:disabled,
+.midi-select:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.popover-select option,
+.popover-select optgroup,
+.midi-select option,
+.midi-select optgroup {
+  background: #0d152a;
+  color: #f1f5f9;
+}
+
+.speed-select {
+  padding: 5px 24px 5px 9px;
+}
+
+.composer-layer-select {
+  padding: 3px 20px 3px 6px;
+  background-position: right 5px center;
+  background-size: 11px 11px;
+}
+
+.composer-layer-pitch {
+  padding: 3px 17px 3px 5px;
+  background-position: right 4px center;
+  background-size: 10px 10px;
+}
+
+.layer-inst-select,
+.chip-inst-select {
+  padding: 2px 18px 2px 6px;
+  background-position: right 4px center;
+  background-size: 10px 10px;
+}
+
+.layer-pitch-select,
+.chip-pitch-select {
+  padding: 2px 14px 2px 4px;
+  background-position: right 3px center;
+  background-size: 9px 9px;
+}
+
+/* Keep Phone Studio clean badge appearance (no dropdown chevron in video recordings) */
+body.phone-studio .layer-pitch-select,
+body.phone-studio .chip-pitch-select {
+  background-image: none !important;
+  padding: 0 !important;
+  border: none !important;
+  background-color: transparent !important;
+}
+
+/* Spinless numeric inputs & refined text input focus states */
+.composer-bpm-input,
+.free-play-bpm-input {
+  -moz-appearance: textfield;
+  appearance: textfield;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.composer-bpm-input::-webkit-outer-spin-button,
+.composer-bpm-input::-webkit-inner-spin-button,
+.free-play-bpm-input::-webkit-outer-spin-button,
+.free-play-bpm-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.composer-title-input,
+.composer-bpm-input,
+.free-play-bpm-input {
+  border-color: rgba(148, 163, 184, 0.24);
+  background: rgba(11, 18, 38, 0.85);
+}
+
+.composer-title-input:hover,
+.composer-bpm-input:hover,
+.free-play-bpm-input:hover {
+  border-color: var(--border-bright);
+}
+
+.composer-title-input:focus-visible,
+.composer-bpm-input:focus-visible,
+.free-play-bpm-input:focus-visible {
+  border-color: var(--accent, #7dd3fc);
+  box-shadow: 0 0 0 2.5px rgba(125, 211, 252, 0.2);
+}
+
+/* Borderless rounded color swatch inputs */
+.appearance-color-input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 34px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  background: rgba(11, 18, 38, 0.88);
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+.appearance-color-input:hover {
+  border-color: var(--border-bright);
+  transform: scale(1.04);
+}
+
+.appearance-color-input:focus-visible {
+  outline: none;
+  border-color: var(--accent, #7dd3fc);
+  box-shadow: 0 0 0 2.5px rgba(125, 211, 252, 0.22);
+}
+
+.appearance-color-input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.appearance-color-input::-webkit-color-swatch {
+  border: none;
+  border-radius: 4.5px;
+}
+
+.appearance-color-input::-moz-color-swatch {
+  border: none;
+  border-radius: 4.5px;
+}
+
+/* Segmented control active pill refinement */
+.seg-group button.active,
+.settings-tab.active {
+  background: rgba(56, 189, 248, 0.22);
+  color: #f0f9ff;
+  box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.36), 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+/* -------------------------------------------------------------------------
+   5. Unified Visual Task Progress HUD (Global Hairline + Floating Pill)
+   ------------------------------------------------------------------------- */
+.task-progress-top-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  z-index: 135;
+  pointer-events: none;
+  background: rgba(15, 23, 42, 0.35);
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.task-progress-top-bar.visible {
+  opacity: 1;
+}
+
+.task-progress-top-fill {
+  width: 100%;
+  height: 100%;
+  transform: scaleX(0);
+  transform-origin: left center;
+  background: linear-gradient(90deg, var(--accent, #7dd3fc), #38bdf8 60%, #34d399 100%);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.task-progress-top-bar.error .task-progress-top-fill {
+  background: #fb7185;
+  box-shadow: 0 0 10px rgba(251, 113, 133, 0.65);
+}
+
+.task-progress-pill {
+  position: fixed;
+  top: 58px;
+  right: 16px;
+  z-index: 130;
+  min-width: 244px;
+  max-width: min(350px, calc(100vw - 28px));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(10, 17, 36, 0.92);
+  border: 1px solid var(--border-bright);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52);
+  color: var(--text-main);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-8px) scale(0.97);
+  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.task-progress-pill.visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.task-progress-pill.error {
+  border-color: rgba(251, 113, 133, 0.62);
+}
+
+.task-progress-spinner {
+  flex-shrink: 0;
+  color: var(--accent, #7dd3fc);
+  animation: progressSpin 0.8s linear infinite;
+}
+
+.task-progress-pill.error .task-progress-spinner {
+  color: #fb7185;
+}
+
+.task-progress-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.task-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.task-progress-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-progress-meta {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.task-progress-track,
+.midi-progress-track {
+  width: 100%;
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+  overflow: hidden;
+}
+
+.task-progress-track-fill,
+.midi-progress-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  transform: scaleX(0);
+  transform-origin: left center;
+  background: linear-gradient(90deg, var(--accent, #7dd3fc), #38bdf8 65%, #34d399);
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.task-progress-pill.error .task-progress-track-fill {
+  background: #fb7185;
+}
+
+/* Inline Progress Strip inside MIDI Transfer Studio Modal */
+.midi-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: rgba(14, 27, 56, 0.72);
+  border: 1px solid rgba(125, 211, 252, 0.28);
+}
+
+.midi-progress-wrap.hidden {
+  display: none;
+}
+
+.midi-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.midi-progress-label {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: #e0f2fe;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.midi-progress-pct {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent, #7dd3fc);
+  flex-shrink: 0;
+}
+
+@keyframes progressSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-progress-spinner {
+    animation: none !important;
+  }
+  .task-progress-top-fill,
+  .task-progress-track-fill,
+  .midi-progress-fill,
+  input[type="range"]::-webkit-slider-thumb,
+  .popover-toggle input[type="checkbox"]::after,
+  .phone-toggle-item input[type="checkbox"]::after,
+  .midi-wav-switch input[type="checkbox"]::after,
+  .practice-chk input[type="checkbox"]::after,
+  .midi-chk-item input[type="checkbox"]::after,
+  .midi-track-row input[type="checkbox"]::after {
+    transition: none !important;
+  }
+}

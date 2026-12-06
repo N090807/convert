@@ -1,0 +1,1172 @@
+/**
+ * Sky Nightly v5 Sheet Studio (Composer) Controller:
+ * - Multi-track sequencer grid with hold span dragging (holdCols >= 2)
+ * - Per-column tempo changers (1x, 1/2, 1/4, 1/8) & page breakpoints
+ * - Draw / Erase / Select tools, Copy / Paste / Clear, Insert / Append / Delete columns
+ * - 60-step Undo / Redo history
+ * - Synced interactive Sky Pad + active keyboard layout step-input
+ * - In-studio preview playback with safe snapshot restoration on cancel
+ * - Apply directly to Visualizer & export Hybrid JSON
+ */
+
+import { PITCH_OFFSETS, getKeyboardLayout } from '../config/skyConstants.js';
+import { getLayerColorEntry } from '../config/palette.js';
+import { store } from '../state/store.js';
+import { parseSkysheet } from '../parser/skysheetParser.js';
+import { exportModifiedSkysheet, sanitizeExportBaseName } from '../parser/skysheetExporter.js';
+import { canvasManager } from '../renderer/canvasManager.js';
+import { hitTestSkyKey, renderSkyBoard } from '../renderer/skyBoardRenderer.js';
+import { populateInstrumentSelect } from '../ui/multiGridView.js';
+import { setButtonIconText, svgIcon } from '../ui/icons.js';
+import { taskProgress } from '../ui/taskProgress.js';
+import { showToast } from '../ui/toast.js';
+import { workerClient } from '../workers/workerClient.js';
+import {
+  COMPOSER_PITCH_NAMES,
+  ComposerHistory,
+  compileComposerDocToHybrid,
+  computeColumnTimesMs,
+  createBlankComposerDoc,
+  findColumnAtTimeMs,
+  getComposerInstSpec,
+  importSkysheetToComposerDoc
+} from './composerModel.js';
+import {
+  COMPOSER_COL_W,
+  COMPOSER_LEGEND_W,
+  getMaxScrollX,
+  hitTestComposerGrid,
+  renderComposerGrid
+} from './composerGridRenderer.js';
+
+export class ComposerStudioController {
+  constructor(el, engine, actions) {
+    this.el = el;
+    this.engine = engine;
+    this.actions = actions;
+
+    this.history = new ComposerHistory();
+    this.active = false;
+    this.activeLayerIdx = 0;
+    this.cursorCol = 0;
+    this.selStart = null;
+    this.selEnd = null;
+    this.tool = 'draw'; // 'draw' | 'erase' | 'select'
+    this.scrollX = 0;
+    this.clipboard = null;
+    this.autoStep = false;
+
+    this.isPreviewPlaying = false;
+    this.previewColTimesMs = [];
+    this.previewSong = null;
+    this.snapshot = null;
+
+    this.hoverCell = null;
+    this.dragState = null;
+
+    this.padManualFlashes = new Map();
+    this.padLiveHolds = new Map();
+
+    this.populateRootPitchSelect();
+    this.bindEvents();
+  }
+
+  populateRootPitchSelect() {
+    const sel = this.el.composerPitchSelect;
+    if (!sel) return;
+    sel.innerHTML = '';
+    for (const p of COMPOSER_PITCH_NAMES) {
+      const opt = document.createElement('option');
+      opt.value = p;
+      opt.textContent = p;
+      sel.appendChild(opt);
+    }
+  }
+
+  getActiveLayer() {
+    const layers = this.history.doc.layers;
+    if (!layers.length) return null;
+    if (this.activeLayerIdx < 0 || this.activeLayerIdx >= layers.length) {
+      this.activeLayerIdx = 0;
+    }
+    return layers[this.activeLayerIdx];
+  }
+
+  getActiveRange() {
+    if (this.selStart !== null && this.selEnd !== null) {
+      return [Math.min(this.selStart, this.selEnd), Math.max(this.selStart, this.selEnd)];
+    }
+    return [this.cursorCol, this.cursorCol];
+  }
+
+  clampCursor() {
+    const maxCol = Math.max(0, this.history.doc.columnTempos.length - 1);
+    this.cursorCol = Math.max(0, Math.min(maxCol, this.cursorCol));
+    if (this.selStart !== null) this.selStart = Math.max(0, Math.min(maxCol, this.selStart));
+    if (this.selEnd !== null) this.selEnd = Math.max(0, Math.min(maxCol, this.selEnd));
+  }
+
+  ensureColumnVisible(col) {
+    const canvas = this.el.composerGridCanvas;
+    if (!canvas) return;
+    const prep = canvasManager.prepareCanvas(canvas);
+    const viewW = Math.max(120, (prep ? prep.width : canvas.clientWidth) - COMPOSER_LEGEND_W);
+    const colLeft = col * COMPOSER_COL_W;
+    const colRight = colLeft + COMPOSER_COL_W;
+    if (colLeft < this.scrollX + COMPOSER_COL_W * 0.5) {
+      this.scrollX = Math.max(0, colLeft - COMPOSER_COL_W);
+    } else if (colRight > this.scrollX + viewW - COMPOSER_COL_W * 0.5) {
+      this.scrollX = Math.max(0, colRight - viewW + COMPOSER_COL_W * 1.5);
+    }
+    const maxScroll = getMaxScrollX(canvas, this.history.doc.columnTempos.length);
+    this.scrollX = Math.max(0, Math.min(maxScroll, this.scrollX));
+  }
+
+  applyUserReverb() {
+    const s = store.getState();
+    const revOn = Boolean(s.reverbEnabled && s.reverbPreset !== 'off' && s.reverbWet > 0);
+    this.engine.setReverb(revOn);
+  }
+
+  async open({ blank = false } = {}) {
+    const s = store.getState();
+    if (s.isRecording) {
+      showToast('Hãy dừng quay video trước khi mở Sửa sheet', { type: 'warn' });
+      return;
+    }
+    if (s.phoneStudio) {
+      this.actions.togglePhoneStudio?.();
+    }
+    if (s.practiceActive || s.focusLayer >= 0) {
+      this.actions.exitFocusAndPractice?.();
+    }
+
+    if (this.engine.isPlaying) {
+      this.engine.pause();
+      store.emit('playback:state', { isPlaying: false });
+    }
+
+    // Save snapshot so cancelling never corrupts the loaded player song
+    this.snapshot = {
+      song: s.song,
+      rawJson: s.rawJson,
+      sourceFileName: s.sourceFileName,
+      seekMs: this.engine.getCurrentTimeMs(),
+      compareWavActive: Boolean(s.compareWavActive)
+    };
+
+    if (this.engine.compareWavEnabled) {
+      this.engine.setCompareWavEnabled(false);
+    }
+
+    const useBlank = blank || !s.song || s.song.isFreePlay;
+    let initialDoc;
+    if (useBlank) {
+      initialDoc = createBlankComposerDoc({
+        name: 'Bản nhạc mới',
+        bpm: 120,
+        pitch: 'C',
+        reverb: Boolean(s.reverbEnabled && s.reverbPreset !== 'off'),
+        instrument: s.song?.isFreePlay ? (s.song.layers?.[0]?.name || 'GrandPiano') : 'GrandPiano',
+        columns: 32
+      });
+    } else if ((s.song.notes?.length || 0) > 800) {
+      initialDoc = await taskProgress.run(
+        'Mở Sheet Studio v5',
+        (update) => workerClient.importToComposerDoc(s.rawJson, s.song, (pct, stage) => update(pct, stage)),
+        { detail: `${s.song.notes.length.toLocaleString()} nốt` }
+      );
+    } else {
+      initialDoc = importSkysheetToComposerDoc(s.rawJson, s.song);
+    }
+
+    this.history.reset(initialDoc);
+    this.active = true;
+    this.activeLayerIdx = 0;
+    this.cursorCol = 0;
+    this.selStart = null;
+    this.selEnd = null;
+    this.scrollX = 0;
+    this.isPreviewPlaying = false;
+    this.previewSong = null;
+    this.previewColTimesMs = [];
+    this.hoverCell = null;
+    this.dragState = null;
+    this.padManualFlashes.clear();
+    this.padLiveHolds.clear();
+
+    document.body.classList.add('composer-active');
+    this.el.composerStudio?.classList.remove('hidden');
+    if (this.el.composerGridCanvas) canvasManager.register(this.el.composerGridCanvas);
+    if (this.el.composerPadCanvas) canvasManager.register(this.el.composerPadCanvas);
+
+    store.setState({ composerActive: true }, 'composer:changed', { active: true });
+    this.el.openComposerBtn?.classList.add('active');
+
+    this.syncAllUi();
+
+    const instNames = [...new Set(this.history.doc.layers.map((l) => l.name))];
+    if (instNames.length > 0 && typeof location !== 'undefined' && location.protocol !== 'file:') {
+      this.engine.autoFetchSamples(instNames).then((cnt) => {
+        if (cnt > 0) {
+          store.emit('samples:updated');
+          if (this.active) this.renderLayerList();
+        }
+      }).catch(() => {});
+    }
+  }
+
+  close({ applied = false } = {}) {
+    if (!this.active) return;
+    this.stopPreview();
+    this.active = false;
+    this.dragState = null;
+    this.hoverCell = null;
+
+    document.body.classList.remove('composer-active');
+    this.el.composerStudio?.classList.add('hidden');
+    if (this.el.composerGridCanvas) canvasManager.unregister(this.el.composerGridCanvas);
+    if (this.el.composerPadCanvas) canvasManager.unregister(this.el.composerPadCanvas);
+
+    if (!applied && this.snapshot) {
+      if (this.snapshot.song) {
+        this.engine.loadSong(this.snapshot.song);
+        this.applyUserReverb();
+        if (this.snapshot.seekMs > 0) {
+          this.engine.seek(this.snapshot.seekMs);
+        }
+        if (this.snapshot.compareWavActive && this.engine.hasReferenceWav()) {
+          this.engine.setCompareWavEnabled(true);
+        }
+      } else {
+        this.engine.stop();
+        this.engine.song = null;
+      }
+    }
+    this.snapshot = null;
+
+    store.setState({ composerActive: false }, 'composer:changed', { active: false });
+    this.el.openComposerBtn?.classList.remove('active');
+  }
+
+  bindEvents() {
+    this.el.composerExitBtn?.addEventListener('click', () => this.close({ applied: false }));
+    this.el.composerPlayBtn?.addEventListener('click', () => this.togglePreviewPlay());
+    this.el.composerApplyBtn?.addEventListener('click', () => this.applyToPlayer());
+    this.el.composerExportBtn?.addEventListener('click', () => this.exportJson());
+
+    this.el.composerTitleInput?.addEventListener('change', () => {
+      const val = this.el.composerTitleInput.value.trim() || 'Bản nhạc';
+      if (val !== this.history.doc.name) {
+        this.history.setMeta({ name: val });
+        this.syncToolbarUi();
+      }
+    });
+
+    this.el.composerBpmInput?.addEventListener('change', () => {
+      const val = Number(this.el.composerBpmInput.value);
+      const clamped = Number.isFinite(val) ? Math.max(40, Math.min(400, Math.round(val))) : this.history.doc.bpm;
+      this.el.composerBpmInput.value = String(clamped);
+      if (clamped !== this.history.doc.bpm) {
+        this.stopPreview();
+        this.history.setMeta({ bpm: clamped });
+        this.syncToolbarUi();
+      }
+    });
+
+    this.el.composerPitchSelect?.addEventListener('change', (e) => {
+      this.stopPreview();
+      this.history.setMeta({ pitch: e.target.value });
+      this.syncToolbarUi();
+      e.target.blur();
+    });
+
+    this.el.composerToolGroup?.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-tool]');
+      if (!btn) return;
+      this.setTool(btn.dataset.tool);
+    });
+
+    this.el.composerTempoGroup?.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-tc]');
+      if (!btn) return;
+      const tc = Number(btn.dataset.tc);
+      const [a, b] = this.getActiveRange();
+      this.stopPreview();
+      this.history.setColumnTempo(a, b, tc);
+      this.syncToolbarUi();
+    });
+
+    this.el.composerInsertColBtn?.addEventListener('click', () => {
+      this.stopPreview();
+      const tc = this.history.doc.columnTempos[this.cursorCol] ?? 0;
+      this.history.insertColumns(this.cursorCol, 1, tc);
+      this.clampCursor();
+      this.syncToolbarUi();
+    });
+
+    this.el.composerAppend16Btn?.addEventListener('click', () => {
+      this.stopPreview();
+      this.history.appendColumns(16, 0);
+      this.ensureColumnVisible(this.history.doc.columnTempos.length - 1);
+      this.syncToolbarUi();
+      showToast(`Đã thêm 16 cột (tổng ${this.history.doc.columnTempos.length} cột)`);
+    });
+
+    this.el.composerDeleteColBtn?.addEventListener('click', () => {
+      if (this.history.doc.columnTempos.length <= 1) return;
+      this.stopPreview();
+      const [a, b] = this.getActiveRange();
+      if (this.history.deleteColumns(a, b)) {
+        this.cursorCol = a;
+        this.selStart = null;
+        this.selEnd = null;
+        this.clampCursor();
+        this.renderLayerList();
+        this.syncToolbarUi();
+      }
+    });
+
+    this.el.composerBreakpointBtn?.addEventListener('click', () => {
+      this.history.toggleBreakpoint(this.cursorCol);
+      this.syncToolbarUi();
+    });
+
+    this.el.composerUndoBtn?.addEventListener('click', () => this.undo());
+    this.el.composerRedoBtn?.addEventListener('click', () => this.redo());
+    this.el.composerCopyBtn?.addEventListener('click', () => this.copySelection());
+    this.el.composerPasteBtn?.addEventListener('click', () => this.pasteAtCursor());
+    this.el.composerClearSelBtn?.addEventListener('click', () => this.clearSelectionNotes());
+
+    this.el.composerAddLayerBtn?.addEventListener('click', () => {
+      this.stopPreview();
+      const nextIdx = this.history.addLayer('GrandPiano');
+      this.activeLayerIdx = nextIdx;
+      this.renderLayerList();
+      this.syncToolbarUi();
+    });
+
+    this.el.composerAutoStepChk?.addEventListener('change', () => {
+      this.autoStep = Boolean(this.el.composerAutoStepChk.checked);
+    });
+
+    this.el.composerPrevColBtn?.addEventListener('click', () => this.moveCursor(-1, false));
+    this.el.composerNextColBtn?.addEventListener('click', () => this.moveCursor(1, false));
+
+    this.bindGridPointerEvents();
+    this.bindPadPointerEvents();
+
+    store.on('samples:updated', () => {
+      if (this.active) this.renderLayerList();
+    });
+  }
+
+  setTool(tool) {
+    if (!['draw', 'erase', 'select'].includes(tool)) return;
+    this.tool = tool;
+    if (this.el.composerGridCanvas) {
+      this.el.composerGridCanvas.style.cursor =
+        tool === 'erase' ? 'not-allowed' : (tool === 'select' ? 'text' : 'crosshair');
+    }
+    this.syncToolbarUi();
+  }
+
+  bindGridPointerEvents() {
+    const canvas = this.el.composerGridCanvas;
+    if (!canvas) return;
+
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    canvas.addEventListener('wheel', (e) => {
+      if (!this.active) return;
+      e.preventDefault();
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      const maxScroll = getMaxScrollX(canvas, this.history.doc.columnTempos.length);
+      this.scrollX = Math.max(0, Math.min(maxScroll, this.scrollX + delta * 0.9));
+    }, { passive: false });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!this.active) return;
+      const layer = this.getActiveLayer();
+      if (!layer) return;
+      const spec = getComposerInstSpec(layer.name);
+      const numCols = this.history.doc.columnTempos.length;
+      const hit = hitTestComposerGrid(canvas, this.scrollX, e.clientX, e.clientY, spec.keyCount, numCols, layer.notes);
+
+      if (hit.zone === 'keyLegend' && hit.key >= 0) {
+        this.auditionKey(layer, hit.key, 0.35);
+        this.flashPadKey(hit.key);
+        return;
+      }
+
+      if (hit.zone === 'ruler' && hit.col >= 0) {
+        this.cursorCol = hit.col;
+        if (e.shiftKey && this.selStart !== null) {
+          this.selEnd = hit.col;
+        } else {
+          this.selStart = null;
+          this.selEnd = null;
+        }
+        if (this.isPreviewPlaying && this.previewColTimesMs.length > hit.col) {
+          this.engine.seek(this.previewColTimesMs[hit.col]);
+        } else {
+          this.auditionColumn(hit.col);
+        }
+        this.syncToolbarUi();
+        return;
+      }
+
+      if (hit.zone === 'tempo' && hit.col >= 0) {
+        this.stopPreview();
+        const curTc = this.history.doc.columnTempos[hit.col] ?? 0;
+        const nextTc = (curTc + 1) % 4;
+        this.history.setColumnTempo(hit.col, hit.col, nextTc);
+        this.cursorCol = hit.col;
+        this.syncToolbarUi();
+        return;
+      }
+
+      if (hit.zone !== 'cell' || hit.col < 0 || hit.key < 0) return;
+
+      canvas.setPointerCapture?.(e.pointerId);
+      const isRightErase = e.button === 2 || this.tool === 'erase';
+
+      if (this.tool === 'select' && e.button !== 2) {
+        this.cursorCol = hit.col;
+        this.selStart = hit.col;
+        this.selEnd = hit.col;
+        this.dragState = { mode: 'select', anchorCol: hit.col };
+        this.syncToolbarUi();
+        return;
+      }
+
+      this.stopPreview();
+      this.cursorCol = hit.col;
+      this.selStart = null;
+      this.selEnd = null;
+
+      if (isRightErase) {
+        this.dragState = { mode: 'erase', pushed: false };
+        if (this.history.findNoteSpanning(this.activeLayerIdx, hit.col, hit.key)) {
+          this.history.pushSnapshot();
+          this.dragState.pushed = true;
+          this.history.eraseNote(this.activeLayerIdx, hit.col, hit.key, { recordHistory: false });
+          this.renderLayerList();
+          this.syncToolbarUi();
+        }
+        return;
+      }
+
+      // Draw tool: drag existing note's right edge to resize sustain, toggle onset, or draw + drag new sustain span
+      if (hit.hitNote) {
+        if (hit.isHoldRightEdge && hit.hitNote.holdCols >= 2) {
+          this.history.pushSnapshot();
+          this.dragState = {
+            mode: 'resize',
+            noteCol: hit.hitNote.col,
+            noteKey: hit.hitNote.key,
+            didMove: false
+          };
+          return;
+        }
+        if (hit.hitNote.col === hit.col) {
+          // Clicking onset: arm potential sustain drag; if released on same col, remove note
+          this.history.pushSnapshot();
+          this.dragState = {
+            mode: 'toggleOrResize',
+            noteCol: hit.col,
+            noteKey: hit.key,
+            origHold: hit.hitNote.holdCols,
+            didMove: false
+          };
+          return;
+        }
+        // Clicked middle of sustain ribbon -> resize down to clicked col
+        const newHold = Math.max(1, hit.col - hit.hitNote.col + 1);
+        this.history.setNoteHold(this.activeLayerIdx, hit.hitNote.col, hit.hitNote.key, newHold);
+        this.renderLayerList();
+        this.syncToolbarUi();
+        return;
+      }
+
+      // Empty cell: add note and allow immediate horizontal drag to extend sustain holdCols
+      this.history.pushSnapshot();
+      this.history.setNoteHold(this.activeLayerIdx, hit.col, hit.key, 1, { recordHistory: false });
+      this.auditionKey(layer, hit.key, 0.3);
+      this.flashPadKey(hit.key);
+      this.dragState = {
+        mode: 'drawHold',
+        noteCol: hit.col,
+        noteKey: hit.key,
+        didMove: false
+      };
+      this.renderLayerList();
+      this.syncToolbarUi();
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!this.active) return;
+      const layer = this.getActiveLayer();
+      if (!layer) return;
+      const spec = getComposerInstSpec(layer.name);
+      const numCols = this.history.doc.columnTempos.length;
+      const hit = hitTestComposerGrid(canvas, this.scrollX, e.clientX, e.clientY, spec.keyCount, numCols, layer.notes);
+
+      this.hoverCell = (hit.zone === 'cell' || hit.zone === 'keyLegend') ? { col: hit.col, key: hit.key } : null;
+
+      if (!this.dragState) {
+        if (this.tool === 'draw' && hit.zone === 'cell' && hit.hitNote && hit.isHoldRightEdge && hit.hitNote.holdCols >= 2) {
+          canvas.style.cursor = 'ew-resize';
+        } else if (hit.zone === 'ruler' || hit.zone === 'tempo' || hit.zone === 'keyLegend') {
+          canvas.style.cursor = 'pointer';
+        } else {
+          canvas.style.cursor = this.tool === 'erase' ? 'not-allowed' : (this.tool === 'select' ? 'text' : 'crosshair');
+        }
+        return;
+      }
+
+      if (hit.col < 0) return;
+
+      if (this.dragState.mode === 'select') {
+        this.selEnd = hit.col;
+        this.cursorCol = hit.col;
+        this.syncToolbarUi();
+      } else if (this.dragState.mode === 'erase' && hit.key >= 0) {
+        if (this.history.findNoteSpanning(this.activeLayerIdx, hit.col, hit.key)) {
+          if (!this.dragState.pushed) {
+            this.history.pushSnapshot();
+            this.dragState.pushed = true;
+          }
+          this.history.eraseNote(this.activeLayerIdx, hit.col, hit.key, { recordHistory: false });
+          this.renderLayerList();
+          this.syncToolbarUi();
+        }
+      } else if (
+        this.dragState.mode === 'drawHold' ||
+        this.dragState.mode === 'resize' ||
+        this.dragState.mode === 'toggleOrResize'
+      ) {
+        const span = Math.max(1, hit.col - this.dragState.noteCol + 1);
+        if (hit.col > this.dragState.noteCol || (this.dragState.mode === 'resize' && span !== 1)) {
+          this.dragState.didMove = true;
+        }
+        if (this.dragState.didMove) {
+          this.history.setNoteHold(
+            this.activeLayerIdx,
+            this.dragState.noteCol,
+            this.dragState.noteKey,
+            span,
+            { recordHistory: false }
+          );
+          this.syncToolbarUi();
+        }
+      }
+    });
+
+    const endDrag = () => {
+      if (!this.dragState) return;
+      if (this.dragState.mode === 'toggleOrResize' && !this.dragState.didMove) {
+        this.history.eraseNote(
+          this.activeLayerIdx,
+          this.dragState.noteCol,
+          this.dragState.noteKey,
+          { recordHistory: false }
+        );
+        this.renderLayerList();
+        this.syncToolbarUi();
+      }
+      this.dragState = null;
+    };
+
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+    canvas.addEventListener('pointerleave', () => {
+      this.hoverCell = null;
+    });
+  }
+
+  bindPadPointerEvents() {
+    const pad = this.el.composerPadCanvas;
+    if (!pad) return;
+
+    pad.addEventListener('pointerdown', (e) => {
+      if (!this.active) return;
+      const keyIdx = hitTestSkyKey(pad, e.clientX, e.clientY);
+      if (keyIdx < 0) return;
+      this.toggleKeyAtCursor(keyIdx);
+    });
+  }
+
+  toggleKeyAtCursor(keyIdx) {
+    const layer = this.getActiveLayer();
+    if (!layer) return;
+    const spec = getComposerInstSpec(layer.name);
+    if (keyIdx < 0 || keyIdx >= spec.keyCount) return;
+
+    this.stopPreview();
+    const res = this.history.toggleNote(this.activeLayerIdx, this.cursorCol, keyIdx, 1);
+    if (res.added) {
+      this.auditionKey(layer, keyIdx, 0.3);
+      this.flashPadKey(keyIdx);
+      if (this.autoStep) {
+        if (this.cursorCol >= this.history.doc.columnTempos.length - 1) {
+          this.history.appendColumns(8, this.history.doc.columnTempos[this.cursorCol] ?? 0);
+        }
+        this.cursorCol++;
+        this.ensureColumnVisible(this.cursorCol);
+      }
+    }
+    this.renderLayerList();
+    this.syncToolbarUi();
+  }
+
+  flashPadKey(keyIdx) {
+    this.padManualFlashes.set(keyIdx, performance.now());
+  }
+
+  auditionKey(layer, keyIdx, holdSec = 0.28) {
+    if (!layer) return;
+    try {
+      this.engine.initContext();
+      this.applyUserReverb();
+      const ctx = this.engine.ctx;
+      if (!ctx || !this.engine.dryBus || !this.engine.reverbSend) return;
+
+      const dest = ctx.createGain();
+      const vol = Math.max(0.05, Math.min(1.6, ((layer.volume ?? 90) / 100) * 0.72));
+      dest.gain.setValueAtTime(vol, ctx.currentTime);
+      dest.connect(this.engine.dryBus);
+      dest.connect(this.engine.reverbSend);
+
+      const startTime = ctx.currentTime + 0.005;
+      const effPitchName = layer.pitch || this.history.doc.pitch || 'C';
+      const baseSemi = PITCH_OFFSETS[effPitchName] ?? 0;
+      const spec = getComposerInstSpec(layer.name);
+      const resolved = this.engine.sampleLoader.resolveSampleForPlayback(layer.name, keyIdx);
+
+      if (resolved.buffer) {
+        const pitchSemi = resolved.pitched
+          ? (baseSemi + resolved.extraSemitone + this.engine.transposeSemitones)
+          : 0;
+        this.engine.scheduleSampleNote(
+          resolved.buffer,
+          pitchSemi,
+          startTime,
+          dest,
+          spec.sustain && this.engine.globalSustainEnabled,
+          holdSec,
+          false,
+          ctx,
+          true,
+          resolved.builtin,
+          resolved.mappedKey
+        );
+      } else {
+        const synthSemi = resolved.pitched ? (baseSemi + this.engine.transposeSemitones) : baseSemi;
+        this.engine.scheduleFallbackSynth(
+          layer.name.toLowerCase(),
+          keyIdx,
+          synthSemi,
+          startTime,
+          dest,
+          spec.sustain && this.engine.globalSustainEnabled,
+          holdSec,
+          false,
+          ctx,
+          true
+        );
+      }
+    } catch (_) {}
+  }
+
+  auditionColumn(col) {
+    const layers = this.history.doc.layers;
+    for (let li = 0; li < layers.length; li++) {
+      const layer = layers[li];
+      if (!layer || layer.muted) continue;
+      for (const n of layer.notes) {
+        if (n.col === col) {
+          this.auditionKey(layer, n.key, n.holdCols >= 2 ? 0.55 : 0.28);
+          if (li === this.activeLayerIdx) this.flashPadKey(n.key);
+        }
+      }
+    }
+  }
+
+  moveCursor(delta, extendSelection = false) {
+    const maxCol = Math.max(0, this.history.doc.columnTempos.length - 1);
+    const prev = this.cursorCol;
+    const next = Math.max(0, Math.min(maxCol, prev + delta));
+    if (extendSelection) {
+      if (this.selStart === null) this.selStart = prev;
+      this.selEnd = next;
+    } else {
+      this.selStart = null;
+      this.selEnd = null;
+    }
+    this.cursorCol = next;
+    this.ensureColumnVisible(next);
+    if (this.isPreviewPlaying && this.previewColTimesMs.length > next) {
+      this.engine.seek(this.previewColTimesMs[next]);
+    }
+    this.syncToolbarUi();
+  }
+
+  undo() {
+    this.stopPreview();
+    if (!this.history.undo()) return;
+    this.clampCursor();
+    this.syncAllUi();
+  }
+
+  redo() {
+    this.stopPreview();
+    if (!this.history.redo()) return;
+    this.clampCursor();
+    this.syncAllUi();
+  }
+
+  copySelection() {
+    const [a, b] = this.getActiveRange();
+    const clip = this.history.copyRange(this.activeLayerIdx, a, b);
+    if (!clip) return;
+    this.clipboard = clip;
+    this.syncToolbarUi();
+    showToast(`Đã sao chép ${clip.width} cột (${clip.notes.length} nốt)`);
+  }
+
+  pasteAtCursor() {
+    if (!this.clipboard) return;
+    this.stopPreview();
+    if (this.history.pasteAt(this.activeLayerIdx, this.cursorCol, this.clipboard)) {
+      this.ensureColumnVisible(this.cursorCol + this.clipboard.width - 1);
+      this.renderLayerList();
+      this.syncToolbarUi();
+      showToast(`Đã dán ${this.clipboard.notes.length} nốt tại cột ${this.cursorCol + 1}`);
+    }
+  }
+
+  clearSelectionNotes() {
+    const [a, b] = this.getActiveRange();
+    this.stopPreview();
+    if (this.history.clearRange(this.activeLayerIdx, a, b)) {
+      this.renderLayerList();
+      this.syncToolbarUi();
+    }
+  }
+
+  togglePreviewPlay() {
+    if (this.isPreviewPlaying) {
+      this.stopPreview();
+      return;
+    }
+    const hybrid = compileComposerDocToHybrid(this.history.doc);
+    const parsed = parseSkysheet(hybrid);
+    this.previewSong = parsed;
+    this.previewColTimesMs = computeColumnTimesMs(this.history.doc.bpm, this.history.doc.columnTempos, 100);
+
+    this.engine.loadSong(parsed);
+    this.applyUserReverb();
+    const startMs = this.previewColTimesMs[this.cursorCol] ?? 0;
+    this.engine.seek(startMs);
+    this.engine.play();
+    this.isPreviewPlaying = true;
+    this.syncPlayBtn();
+  }
+
+  stopPreview() {
+    if (!this.isPreviewPlaying) return;
+    this.isPreviewPlaying = false;
+    if (this.engine.isPlaying) {
+      this.engine.pause();
+    }
+    this.syncPlayBtn();
+  }
+
+  async applyToPlayer() {
+    this.stopPreview();
+    const docName = this.history.doc.name;
+    const hybrid = await taskProgress.run(
+      'Áp dụng bản nhạc',
+      (update) => workerClient.compileComposerDoc(this.history.doc, 100, (pct, stage) => update(pct, stage)),
+      { detail: docName }
+    );
+    const baseName = sanitizeExportBaseName(docName, 'skysheet');
+    this.close({ applied: true });
+    await this.actions.loadSkysheetData(hybrid, `${baseName}.json`, { silentToast: true });
+    showToast(`Đã áp dụng thay đổi sheet: ${docName}`, { type: 'success' });
+  }
+
+  async exportJson() {
+    const docName = this.history.doc.name;
+    const reverbFlag = Boolean(this.history.doc.reverb);
+    const hybrid = await taskProgress.run(
+      'Xuất Hybrid JSON (.json)',
+      (update) => workerClient.compileComposerDoc(this.history.doc, 100, (pct, stage) => update(pct, stage)),
+      { detail: docName }
+    );
+    const outName = exportModifiedSkysheet(hybrid, null, reverbFlag, docName);
+    showToast(`Đã xuất tệp Hybrid JSON: ${outName}`, { type: 'success' });
+  }
+
+  handleKeyDown(e) {
+    if (!this.active) return false;
+
+    const isMod = e.ctrlKey || e.metaKey;
+    const keyLower = e.key.toLowerCase();
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (this.selStart !== null || this.selEnd !== null) {
+        this.selStart = null;
+        this.selEnd = null;
+        this.syncToolbarUi();
+      } else {
+        this.close({ applied: false });
+      }
+      return true;
+    }
+
+    if (isMod && keyLower === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      this.undo();
+      return true;
+    }
+    if (isMod && (keyLower === 'y' || (keyLower === 'z' && e.shiftKey))) {
+      e.preventDefault();
+      this.redo();
+      return true;
+    }
+    if (isMod && keyLower === 'c') {
+      e.preventDefault();
+      this.copySelection();
+      return true;
+    }
+    if (isMod && keyLower === 'v') {
+      e.preventDefault();
+      this.pasteAtCursor();
+      return true;
+    }
+
+    if (e.code === 'Space') {
+      e.preventDefault();
+      this.togglePreviewPlay();
+      return true;
+    }
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      this.moveCursor(-1, e.shiftKey);
+      return true;
+    }
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      this.moveCursor(1, e.shiftKey);
+      return true;
+    }
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      this.clearSelectionNotes();
+      return true;
+    }
+
+    // Active 15-key Sky keyboard layout step-input
+    if (!isMod && !e.altKey) {
+      const layout = getKeyboardLayout(store.getState().keyboardLayout);
+      const keyIdx = layout.codeToKey.get(e.code);
+      if (keyIdx !== undefined) {
+        e.preventDefault();
+        if (!e.repeat) {
+          this.toggleKeyAtCursor(keyIdx);
+        }
+        return true;
+      }
+    }
+
+    return true;
+  }
+
+  syncAllUi() {
+    const doc = this.history.doc;
+    if (this.el.composerTitleInput) this.el.composerTitleInput.value = doc.name;
+    if (this.el.composerBpmInput) this.el.composerBpmInput.value = String(doc.bpm);
+    if (this.el.composerPitchSelect) this.el.composerPitchSelect.value = doc.pitch;
+    if (this.el.composerAutoStepChk) this.el.composerAutoStepChk.checked = this.autoStep;
+    this.renderLayerList();
+    this.syncToolbarUi();
+    this.syncPlayBtn();
+  }
+
+  syncPlayBtn() {
+    if (!this.el.composerPlayBtn) return;
+    this.el.composerPlayBtn.classList.toggle('active', this.isPreviewPlaying);
+    if (this.isPreviewPlaying) {
+      setButtonIconText(this.el.composerPlayBtn, 'pause', 'Tạm dừng', null, 14);
+    } else {
+      setButtonIconText(this.el.composerPlayBtn, 'play', 'Nghe thử', null, 14);
+    }
+  }
+
+  syncToolbarUi() {
+    const doc = this.history.doc;
+    if (this.el.composerToolGroup) {
+      for (const btn of this.el.composerToolGroup.querySelectorAll('button[data-tool]')) {
+        btn.classList.toggle('active', btn.dataset.tool === this.tool);
+      }
+    }
+
+    const curTc = doc.columnTempos[this.cursorCol] ?? 0;
+    if (this.el.composerTempoGroup) {
+      for (const btn of this.el.composerTempoGroup.querySelectorAll('button[data-tc]')) {
+        btn.classList.toggle('active', Number(btn.dataset.tc) === curTc);
+      }
+    }
+
+    if (this.el.composerBreakpointBtn) {
+      const hasBp = doc.breakpoints.includes(this.cursorCol);
+      this.el.composerBreakpointBtn.classList.toggle('active', hasBp);
+    }
+
+    if (this.el.composerUndoBtn) this.el.composerUndoBtn.disabled = !this.history.canUndo();
+    if (this.el.composerRedoBtn) this.el.composerRedoBtn.disabled = !this.history.canRedo();
+    if (this.el.composerPasteBtn) this.el.composerPasteBtn.disabled = !this.clipboard;
+    if (this.el.composerDeleteColBtn) this.el.composerDeleteColBtn.disabled = doc.columnTempos.length <= 1;
+
+    if (this.el.composerStatusText) {
+      const totalCols = doc.columnTempos.length;
+      const totalNotes = this.history.totalNoteCount();
+      const selInfo = (this.selStart !== null && this.selEnd !== null)
+        ? ` · Chọn ${Math.min(this.selStart, this.selEnd) + 1}–${Math.max(this.selStart, this.selEnd) + 1}`
+        : '';
+      this.el.composerStatusText.textContent = `Cột ${this.cursorCol + 1} / ${totalCols}${selInfo} · ${totalNotes} nốt · ${doc.layers.length} tầng`;
+    }
+  }
+
+  renderLayerList() {
+    const container = this.el.composerLayerList;
+    if (!container) return;
+    const layers = this.history.doc.layers;
+    if (this.activeLayerIdx >= layers.length) this.activeLayerIdx = Math.max(0, layers.length - 1);
+    const catalog = this.engine.sampleLoader.getInstrumentCatalog(layers);
+
+    container.innerHTML = '';
+
+    layers.forEach((layer, idx) => {
+      const color = getLayerColorEntry(idx);
+      const spec = getComposerInstSpec(layer.name);
+      const item = document.createElement('div');
+      item.className = 'composer-layer-item' + (idx === this.activeLayerIdx ? ' active' : '');
+      item.addEventListener('click', (e) => {
+        if (e.target.closest('select, button, input')) return;
+        this.activeLayerIdx = idx;
+        this.renderLayerList();
+        this.syncToolbarUi();
+      });
+
+      const head = document.createElement('div');
+      head.className = 'composer-layer-row';
+
+      const dot = document.createElement('span');
+      dot.className = 'composer-layer-dot';
+      dot.style.backgroundColor = color.css;
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'composer-layer-name';
+      nameEl.textContent = `${idx + 1}. ${layer.alias || layer.name}`;
+
+      const cntEl = document.createElement('span');
+      cntEl.className = 'composer-layer-count';
+      cntEl.textContent = `${layer.notes.length}`;
+
+      head.append(dot, nameEl, cntEl);
+
+      const ctrlRow = document.createElement('div');
+      ctrlRow.className = 'composer-layer-controls';
+
+      const instSel = document.createElement('select');
+      instSel.className = 'popover-select composer-layer-select';
+      instSel.setAttribute('aria-label', `Nhạc cụ tầng ${idx + 1}`);
+      populateInstrumentSelect(instSel, catalog, layer.name);
+      instSel.addEventListener('change', async (e) => {
+        const nextInst = e.target.value;
+        this.stopPreview();
+        this.history.updateLayer(idx, { name: nextInst });
+        this.renderLayerList();
+        this.syncToolbarUi();
+        if (!this.engine.hasSampleForInstrument(nextInst)) {
+          await this.engine.autoFetchSamples([nextInst]);
+          store.emit('samples:updated');
+        }
+      });
+      ctrlRow.appendChild(instSel);
+
+      if (spec.pitched) {
+        const pitchSel = document.createElement('select');
+        pitchSel.className = 'popover-select composer-layer-pitch';
+        pitchSel.title = 'Tông riêng của tầng này';
+        const defOpt = document.createElement('option');
+        defOpt.value = '';
+        defOpt.textContent = `Bài (${this.history.doc.pitch})`;
+        pitchSel.appendChild(defOpt);
+        for (const p of COMPOSER_PITCH_NAMES) {
+          const opt = document.createElement('option');
+          opt.value = p;
+          opt.textContent = p;
+          pitchSel.appendChild(opt);
+        }
+        pitchSel.value = layer.pitch || '';
+        pitchSel.addEventListener('change', (e) => {
+          this.stopPreview();
+          this.history.updateLayer(idx, { pitch: e.target.value });
+          this.syncToolbarUi();
+        });
+        ctrlRow.appendChild(pitchSel);
+      }
+
+      const actRow = document.createElement('div');
+      actRow.className = 'composer-layer-actions';
+
+      const muteBtn = document.createElement('button');
+      muteBtn.type = 'button';
+      muteBtn.className = 'mini-btn' + (layer.muted ? ' muted' : '');
+      muteBtn.title = layer.muted ? 'Bật tiếng tầng này' : 'Tắt tiếng tầng này';
+      muteBtn.innerHTML = svgIcon(layer.muted ? 'volumeOff' : 'volumeOn', 13);
+      muteBtn.addEventListener('click', () => {
+        this.stopPreview();
+        this.history.updateLayer(idx, { muted: !layer.muted });
+        this.renderLayerList();
+      });
+
+      const visBtn = document.createElement('button');
+      visBtn.type = 'button';
+      visBtn.className = 'mini-btn' + (layer.visible === false ? ' muted' : '');
+      visBtn.title = layer.visible === false ? 'Hiện nốt mờ tầng này' : 'Ẩn nốt mờ tầng này';
+      visBtn.innerHTML = svgIcon(layer.visible === false ? 'eyeOff' : 'eye', 13);
+      visBtn.addEventListener('click', () => {
+        this.history.updateLayer(idx, { visible: layer.visible === false });
+        this.renderLayerList();
+      });
+
+      actRow.append(muteBtn, visBtn);
+
+      if (layers.length > 1) {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'mini-btn';
+        delBtn.title = 'Xóa tầng này';
+        delBtn.innerHTML = svgIcon('trash', 13);
+        delBtn.addEventListener('click', () => {
+          this.stopPreview();
+          if (this.history.removeLayer(idx)) {
+            if (this.activeLayerIdx >= this.history.doc.layers.length) {
+              this.activeLayerIdx = Math.max(0, this.history.doc.layers.length - 1);
+            }
+            this.renderLayerList();
+            this.syncToolbarUi();
+          }
+        });
+        actRow.appendChild(delBtn);
+      }
+
+      item.append(head, ctrlRow, actRow);
+      container.appendChild(item);
+    });
+  }
+
+  render(perfNow) {
+    if (!this.active) return;
+    const layer = this.getActiveLayer();
+    if (!layer) return;
+    const spec = getComposerInstSpec(layer.name);
+    const s = store.getState();
+    const keyLabels = getKeyboardLayout(s.keyboardLayout).labels;
+    const color = getLayerColorEntry(this.activeLayerIdx);
+
+    let playheadCol = null;
+    const padNotesWindow = [];
+
+    if (this.isPreviewPlaying) {
+      if (!this.engine.isPlaying) {
+        this.isPreviewPlaying = false;
+        this.syncPlayBtn();
+      } else {
+        const nowMs = this.engine.getCurrentTimeMs();
+        const times = this.previewColTimesMs;
+        if (times.length > 1) {
+          const cIdx = findColumnAtTimeMs(times, nowMs);
+          const t0 = times[cIdx] ?? 0;
+          const t1 = times[cIdx + 1] ?? (t0 + 250);
+          const frac = t1 > t0 ? Math.max(0, Math.min(1, (nowMs - t0) / (t1 - t0))) : 0;
+          playheadCol = cIdx + frac;
+          if (cIdx !== this.cursorCol) {
+            this.cursorCol = cIdx;
+            this.ensureColumnVisible(cIdx);
+            this.syncToolbarUi();
+          }
+        }
+        if (this.previewSong) {
+          const pLayer = this.previewSong.layers[this.activeLayerIdx];
+          if (pLayer) {
+            const notes = this.previewSong.notes;
+            for (let i = 0; i < notes.length; i++) {
+              const n = notes[i];
+              if (n.layer !== this.activeLayerIdx) continue;
+              const dtMs = n.time - nowMs;
+              const isHeld = this.engine.globalSustainEnabled && pLayer.sustainEnabled && n.isHeld && dtMs <= 0 && (-dtMs) <= n.durationMs;
+              if (isHeld || (dtMs >= -260 && dtMs <= 0)) {
+                padNotesWindow.push({ note: n, dtMs, layer: pLayer });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (this.el.composerGridCanvas) {
+      renderComposerGrid(this.el.composerGridCanvas, {
+        doc: this.history.doc,
+        activeLayerIdx: this.activeLayerIdx,
+        keyCount: spec.keyCount,
+        cursorCol: this.cursorCol,
+        selStart: this.selStart,
+        selEnd: this.selEnd,
+        scrollX: this.scrollX,
+        keyLabels,
+        playheadCol,
+        hoverCell: this.hoverCell
+      });
+    }
+
+    if (this.el.composerPadCanvas) {
+      const cursorKeys = [];
+      if (!this.isPreviewPlaying) {
+        for (let i = 0; i < layer.notes.length; i++) {
+          const n = layer.notes[i];
+          if (this.cursorCol >= n.col && this.cursorCol < n.col + (n.holdCols || 1)) {
+            cursorKeys.push(n.key);
+          }
+        }
+      }
+      renderSkyBoard(this.el.composerPadCanvas, {
+        notesWindow: padNotesWindow,
+        showApproach: false,
+        approachWindowMs: 400,
+        hitFadeMs: 260,
+        mergedMode: false,
+        singleLayerColor: color.css,
+        singleLayerRgb: color.rgb,
+        manualFlashes: this.padManualFlashes,
+        liveHolds: this.padLiveHolds,
+        globalSustain: this.engine.globalSustainEnabled,
+        showKeyLabels: true,
+        keyLabels,
+        boardShape: spec.shape || '3x5',
+        adaptBoardShape: true,
+        maxKeyUsed: Math.max(0, spec.keyCount - 1),
+        waitingKeys: !this.isPreviewPlaying && cursorKeys.length > 0 ? cursorKeys : null,
+        practiceMode: !this.isPreviewPlaying,
+        particlesEnabled: s.particlesEnabled,
+        nowPerf: perfNow
+      });
+    }
+  }
+}

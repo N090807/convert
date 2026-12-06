@@ -4,12 +4,19 @@
  */
 
 import { REVERB_PRESETS } from '../config/skyConstants.js';
+import { createFrameBudgetYielder } from '../utils/asyncYield.js';
 import { createImpulseResponse } from './audioEngine.js';
 
-export function encodeAudioBufferToWav(audioBuffer) {
-  const numChannels = Math.min(2, audioBuffer.numberOfChannels);
-  const sampleRate = audioBuffer.sampleRate;
-  const numFrames = audioBuffer.length;
+/**
+ * Pure 16-bit PCM WAV encoder (Worker & Node safe).
+ * @param {Float32Array[]} channelsData 1 or 2 mono Float32Array channel buffers.
+ * @param {number} sampleRate
+ * @param {(pct: number) => void | null} onProgress
+ * @returns {ArrayBuffer}
+ */
+export function encodeWavChannels16Bit(channelsData, sampleRate, onProgress = null) {
+  const numChannels = Math.max(1, Math.min(2, channelsData.length));
+  const numFrames = channelsData[0]?.length || 0;
   const bytesPerSample = 2;
   const blockAlign = numChannels * bytesPerSample;
   const dataSize = numFrames * blockAlign;
@@ -34,24 +41,46 @@ export function encodeAudioBufferToWav(audioBuffer) {
   writeStr(36, 'data');
   view.setUint32(40, dataSize, true);
 
-  const channels = [];
-  for (let ch = 0; ch < numChannels; ch++) channels.push(audioBuffer.getChannelData(ch));
+  const reportEvery = 131072;
+  let lastPct = 0;
+  if (typeof onProgress === 'function') onProgress(0);
 
   let offset = 44;
   for (let i = 0; i < numFrames; i++) {
     for (let ch = 0; ch < numChannels; ch++) {
-      const sample = Math.max(-1, Math.min(1, channels[ch][i]));
+      const sample = Math.max(-1, Math.min(1, channelsData[ch][i]));
       view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
       offset += 2;
     }
+    if (typeof onProgress === 'function' && i > 0 && (i & (reportEvery - 1)) === 0) {
+      const pct = Math.min(99, Math.round((i / Math.max(1, numFrames)) * 100));
+      if (pct > lastPct) {
+        lastPct = pct;
+        onProgress(pct);
+      }
+    }
   }
+  if (typeof onProgress === 'function') onProgress(100);
+  return buffer;
+}
+
+export function encodeAudioBufferToWav(audioBuffer) {
+  const numChannels = Math.min(2, audioBuffer.numberOfChannels);
+  const channels = [];
+  for (let ch = 0; ch < numChannels; ch++) channels.push(audioBuffer.getChannelData(ch));
+  const buffer = encodeWavChannels16Bit(channels, audioBuffer.sampleRate);
   return new Blob([buffer], { type: 'audio/wav' });
 }
 
-export async function renderSongToWavBlob(engine) {
+export async function renderSongToWavBlob(engine, opts = {}) {
+  const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
+  const encodeOffThread = typeof opts.encodeOffThread === 'function' ? opts.encodeOffThread : null;
+
   if (!engine.song) throw new Error('Chưa có bài nhạc để xuất.');
   const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   if (!OfflineCtx) throw new Error('Trình duyệt không hỗ trợ OfflineAudioContext.');
+
+  if (onProgress) onProgress(4, 'Đang khởi tạo bộ trộn offline');
 
   const sampleRate = engine.ctx ? engine.ctx.sampleRate : 44100;
   const rate = engine.playbackRate || 1.0;
@@ -114,8 +143,17 @@ export async function renderSongToWavBlob(engine) {
   const notes = engine.song.notes;
   const startPadSec = 0.06;
   const transpose = engine.transposeSemitones || 0;
+  const maybeYield = createFrameBudgetYielder(10);
+  const totalNotes = notes.length;
 
-  for (let i = 0; i < notes.length; i++) {
+  for (let i = 0; i < totalNotes; i++) {
+    if (i > 0 && (i & 63) === 0) {
+      const yielded = await maybeYield();
+      if (yielded && onProgress) {
+        const pct = 5 + Math.round((i / Math.max(1, totalNotes)) * 32);
+        onProgress(pct, `Đang dựng nốt âm thanh (${i.toLocaleString()} / ${totalNotes.toLocaleString()})`);
+      }
+    }
     const note = notes[i];
     if (!engine.isLayerAudible(note.layer)) continue;
     const layer = engine.song.layers[note.layer];
@@ -151,6 +189,40 @@ export async function renderSongToWavBlob(engine) {
     }
   }
 
-  const renderedBuffer = await offCtx.startRendering();
-  return encodeAudioBufferToWav(renderedBuffer);
+  if (onProgress) onProgress(40, 'Đang kết xuất âm thanh');
+  let renderPct = 40;
+  const estRenderMs = Math.max(800, Math.min(12000, songDurSec * 28));
+  const stepMs = 140;
+  const pulseTimer = onProgress
+    ? setInterval(() => {
+        const step = (74 - renderPct) * Math.min(0.18, stepMs / estRenderMs + 0.04);
+        renderPct = Math.min(74, renderPct + Math.max(0.4, step));
+        onProgress(Math.round(renderPct), 'Đang kết xuất âm thanh');
+      }, stepMs)
+    : null;
+
+  let renderedBuffer;
+  try {
+    renderedBuffer = await offCtx.startRendering();
+  } finally {
+    if (pulseTimer) clearInterval(pulseTimer);
+  }
+
+  const numChannels = Math.min(2, renderedBuffer.numberOfChannels);
+  const channels = [];
+  for (let ch = 0; ch < numChannels; ch++) {
+    channels.push(renderedBuffer.getChannelData(ch).slice(0));
+  }
+
+  if (onProgress) onProgress(76, 'Đang đóng gói WAV 16-bit');
+  const mapEncodePct = onProgress
+    ? (p) => onProgress(76 + Math.round(p * 0.24), 'Đang đóng gói WAV 16-bit')
+    : null;
+
+  const wavBuffer = encodeOffThread
+    ? await encodeOffThread(channels, renderedBuffer.sampleRate, mapEncodePct)
+    : encodeWavChannels16Bit(channels, renderedBuffer.sampleRate, mapEncodePct);
+
+  if (onProgress) onProgress(100, 'Hoàn tất xuất WAV');
+  return new Blob([wavBuffer], { type: 'audio/wav' });
 }

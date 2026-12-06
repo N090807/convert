@@ -1,19 +1,20 @@
 /**
  * MIDI Transfer Studio Modal Controller:
- * Interactive MIDI (.mid) + Optional Audio Reference (.wav/.mp3) -> Hybrid Skysheet Converter UI.
- * Real-time mode switching (1 Pitch / Free Pitch / Solo 15-Key), per-track instrument picker,
- * Goertzel DSP audit, live invariant badges, and 1-click Load / Hybrid JSON / v5 .skysheet / 0ms .zip export.
+ * Interactive MIDI (.mid) + Optional Auto-Synthesized Audio Reference -> Hybrid Skysheet Converter UI.
+ * All MIDI parsing, WAV synthesis, Goertzel DSP audit, conversion, and ZIP bundling run off-thread
+ * via workerClient with smooth inline + global visual progress and sequence-ID coalescing (zero UI freeze).
  */
 
 import { BUILTIN_INSTRUMENTS } from '../config/instruments.js';
 import { formatTime } from '../config/skyConstants.js';
-import { inspectMidiSummary, convertMidiBufferWithReport } from '../parser/midiParser.js';
-import { autoSynthesizeAndAuditMidi, synthesizeMidiToMonoPcm } from '../audio/midiWavAudit.js';
 import {
   exportModifiedSkysheet,
   exportPureV5Skysheet,
-  exportSplitLayersZip
+  triggerBlobDownload
 } from '../parser/skysheetExporter.js';
+import { workerClient } from '../workers/workerClient.js';
+import { taskProgress } from './taskProgress.js';
+import { waitNextPaint } from '../utils/asyncYield.js';
 import { showToast } from './toast.js';
 import { setButtonIconText } from './icons.js';
 
@@ -42,7 +43,6 @@ export class MidiStudioModal {
       summary: null,
       autoWavEnabled: false,
       synthesizedWav: null,
-      auditedNotes: null,
       auditStats: null,
       isPreviewingWav: false,
       mode: '1pitch',
@@ -55,9 +55,12 @@ export class MidiStudioModal {
       autoBalanceVolume: true,
       enabledTrackIds: new Set(),
       trackInstrumentOverrides: {},
-      lastResult: null
+      lastResult: null,
+      busy: false
     };
 
+    this.opSeq = 0;
+    this.progressHideTimer = null;
     this.previewCtx = null;
     this.previewSource = null;
 
@@ -83,6 +86,50 @@ export class MidiStudioModal {
       usePedal: this.state.usePedal,
       autoBalanceVolume: this.state.autoBalanceVolume
     };
+  }
+
+  getStudioOptionsPayload() {
+    return {
+      ...this.getDefaultOptions(),
+      enabledTrackIds: [...this.state.enabledTrackIds],
+      trackInstrumentOverrides: { ...this.state.trackInstrumentOverrides }
+    };
+  }
+
+  setInlineProgress(visible, pct = 0, label = '') {
+    const wrap = this.el.midiProgressWrap;
+    if (!wrap) return;
+    if (this.progressHideTimer) {
+      clearTimeout(this.progressHideTimer);
+      this.progressHideTimer = null;
+    }
+    if (!visible) {
+      wrap.classList.add('hidden');
+      if (this.el.midiProgressFill) this.el.midiProgressFill.style.transform = 'scaleX(0)';
+      return;
+    }
+    const safePct = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+    wrap.classList.remove('hidden');
+    if (this.el.midiProgressLabel && label) {
+      this.el.midiProgressLabel.textContent = label;
+    }
+    if (this.el.midiProgressPct) {
+      this.el.midiProgressPct.textContent = `${safePct}%`;
+    }
+    if (this.el.midiProgressFill) {
+      this.el.midiProgressFill.style.transform = `scaleX(${Math.max(0.03, safePct / 100).toFixed(4)})`;
+    }
+  }
+
+  finishInlineProgress(label = 'Hoàn tất') {
+    if (!this.el.midiProgressWrap) return;
+    this.setInlineProgress(true, 100, label);
+    this.progressHideTimer = setTimeout(() => {
+      this.progressHideTimer = null;
+      if (!this.state.busy) {
+        this.setInlineProgress(false);
+      }
+    }, 240);
   }
 
   open() {
@@ -138,14 +185,11 @@ export class MidiStudioModal {
     this.el.midiAutoWavChk?.addEventListener('change', () => {
       this.state.autoWavEnabled = Boolean(this.el.midiAutoWavChk.checked);
       this.stopWavPreview();
-      if (this.state.autoWavEnabled) {
-        this.runAutoWavComparison();
-      } else {
-        this.state.auditedNotes = null;
-        this.state.auditStats = null;
+      if (!this.state.summary) {
         this.syncAudioCard();
-        this.recomputePreview();
+        return;
       }
+      this.runAutoWavComparison(this.state.autoWavEnabled);
     });
 
     this.el.midiPreviewWavBtn?.addEventListener('click', () => {
@@ -216,12 +260,7 @@ export class MidiStudioModal {
       if (this.state.arrayBuffer) {
         this.stopWavPreview();
         this.state.synthesizedWav = null;
-        this.refreshSummaryFromBuffer();
-        if (this.state.autoWavEnabled) {
-          this.runAutoWavComparison();
-        } else {
-          this.recomputePreview();
-        }
+        this.recomputePreview({ pedalChanged: true });
       }
     });
 
@@ -239,46 +278,90 @@ export class MidiStudioModal {
 
     // Footer actions
     this.el.midiLoadVisualizerBtn?.addEventListener('click', async () => {
-      if (!this.state.lastResult) {
-        showToast('Hãy chọn tệp .mid trước', { type: 'warn' });
+      if (!this.state.lastResult || this.state.busy) {
+        if (!this.state.lastResult) showToast('Hãy chọn tệp .mid trước', { type: 'warn' });
         return;
       }
       const { skysheetJson, report } = this.state.lastResult;
       const suffix = report.mode === 'free' ? '_FreePitch' : (report.mode === 'solo' ? '_Solo15' : '_1Pitch');
       const label = this.state.fileName.replace(/\.(mid|midi)$/i, '') + `${suffix}.json`;
       let referenceWav = this.state.synthesizedWav;
-      if (!referenceWav && this.state.summary?._parsed) {
+
+      if (!referenceWav && this.state.summary) {
         try {
-          referenceWav = synthesizeMidiToMonoPcm(this.state.summary._parsed);
-          this.state.synthesizedWav = referenceWav;
-        } catch (_) {}
+          this.state.busy = true;
+          this.setActionButtonsEnabled(false);
+          referenceWav = await taskProgress.run(
+            'Chuẩn bị WAV đối chiếu',
+            async (update) => {
+              this.setInlineProgress(true, 10, 'Đang tạo WAV đối chiếu từ MIDI');
+              const res = await workerClient.midiStudioEnsureWav((pct, stage) => {
+                update(pct, stage);
+                this.setInlineProgress(true, pct, stage || 'Đang tạo WAV đối chiếu');
+              });
+              return res?.mono ? { mono: res.mono, sampleRate: res.sampleRate } : null;
+            },
+            { detail: this.state.fileName }
+          );
+          if (referenceWav) this.state.synthesizedWav = referenceWav;
+        } catch (_) {
+          referenceWav = null;
+        } finally {
+          this.state.busy = false;
+          this.setInlineProgress(false);
+          this.setActionButtonsEnabled(Boolean(this.state.lastResult));
+        }
       }
+
       this.close();
       await this.actions.loadSkysheetData(skysheetJson, label, { referenceWav });
     });
 
-    this.el.midiDownloadHybridBtn?.addEventListener('click', () => {
-      if (!this.state.lastResult) return;
+    this.el.midiDownloadHybridBtn?.addEventListener('click', async () => {
+      if (!this.state.lastResult || this.state.busy) return;
       const { skysheetJson } = this.state.lastResult;
-      const outName = exportModifiedSkysheet(skysheetJson, null, true, this.state.fileName);
-      showToast(`Đã tải Hybrid Skysheet: ${outName}`, { type: 'success' });
+      await taskProgress.run('Xuất Hybrid Skysheet (.json)', async (update) => {
+        update(45, 'Đang tạo tệp JSON');
+        await waitNextPaint();
+        const outName = exportModifiedSkysheet(skysheetJson, null, true, this.state.fileName);
+        update(100, outName);
+        showToast(`Đã tải Hybrid Skysheet: ${outName}`, { type: 'success' });
+      });
     });
 
-    this.el.midiDownloadV5Btn?.addEventListener('click', () => {
-      if (!this.state.lastResult) return;
+    this.el.midiDownloadV5Btn?.addEventListener('click', async () => {
+      if (!this.state.lastResult || this.state.busy) return;
       const { skysheetJson } = this.state.lastResult;
-      const outName = exportPureV5Skysheet(skysheetJson, null, true, this.state.fileName);
-      showToast(`Đã tải .skysheet (v5): ${outName}`, { type: 'success' });
+      await taskProgress.run('Xuất Sky Nightly (.skysheet)', async (update) => {
+        update(45, 'Đang đóng gói v5');
+        await waitNextPaint();
+        const outName = exportPureV5Skysheet(skysheetJson, null, true, this.state.fileName);
+        update(100, outName);
+        showToast(`Đã tải .skysheet (v5): ${outName}`, { type: 'success' });
+      });
     });
 
-    this.el.midiDownloadZipBtn?.addEventListener('click', () => {
-      if (!this.state.lastResult) return;
+    this.el.midiDownloadZipBtn?.addEventListener('click', async () => {
+      if (!this.state.lastResult || this.state.busy) return;
       try {
+        this.setActionButtonsEnabled(false);
         const { skysheetJson } = this.state.lastResult;
-        const { outName, count } = exportSplitLayersZip(skysheetJson, null, true, this.state.fileName);
-        showToast(`Đã tải ${count} tầng khớp 0ms: ${outName}`, { type: 'success' });
+        const res = await taskProgress.run('Tách từng đàn (.zip)', async (update) => {
+          this.setInlineProgress(true, 10, 'Đang tách từng tầng khớp 0ms');
+          return workerClient.buildSplitZip(skysheetJson, null, true, this.state.fileName, (pct, stage) => {
+            update(pct, stage);
+            this.setInlineProgress(true, pct, stage);
+          });
+        });
+        const blob = new Blob([res.zipBuffer], { type: 'application/zip' });
+        triggerBlobDownload(blob, res.outName);
+        this.finishInlineProgress('Đã xuất tệp ZIP');
+        showToast(`Đã tải ${res.count} tầng khớp 0ms: ${res.outName}`, { type: 'success' });
       } catch (err) {
+        this.setInlineProgress(false);
         showToast(`Lỗi xuất ZIP: ${err.message}`, { type: 'error' });
+      } finally {
+        this.setActionButtonsEnabled(Boolean(this.state.lastResult && !this.state.busy));
       }
     });
   }
@@ -296,70 +379,146 @@ export class MidiStudioModal {
     this.el.midiSoftForteWrap?.classList.toggle('hidden', mode === 'solo');
   }
 
-  refreshSummaryFromBuffer() {
-    const summary = inspectMidiSummary(this.state.arrayBuffer, this.state.fileName, {
-      usePedal: this.state.usePedal
-    });
-    this.state.summary = summary;
-    // Preserve track selections/overrides if IDs match, otherwise enable all
-    const validIds = new Set(summary.sourceTracks.map((t) => t.id));
-    if (this.state.enabledTrackIds.size === 0) {
-      this.state.enabledTrackIds = validIds;
-    } else {
-      const kept = new Set([...this.state.enabledTrackIds].filter((id) => validIds.has(id)));
-      this.state.enabledTrackIds = kept.size > 0 ? kept : validIds;
-    }
-  }
-
   async loadMidiFile(file) {
+    const seq = ++this.opSeq;
+    this.open();
+    this.stopWavPreview();
+    this.state.busy = true;
+    this.state.lastResult = null;
+    this.setActionButtonsEnabled(false);
+    this.setInlineProgress(true, 6, `Đang đọc ${file.name}`);
+
+    const prog = taskProgress.start('Nhập tệp MIDI', file.name, 6, { silentPill: true });
     try {
-      this.stopWavPreview();
+      await waitNextPaint();
       const arr = await file.arrayBuffer();
+      if (seq !== this.opSeq) {
+        prog.done();
+        return;
+      }
+
       this.state.fileName = file.name;
       this.state.arrayBuffer = arr;
       this.state.enabledTrackIds = new Set();
       this.state.trackInstrumentOverrides = {};
       this.state.synthesizedWav = null;
-      this.state.auditedNotes = null;
       this.state.auditStats = null;
 
-      this.refreshSummaryFromBuffer();
+      const data = await workerClient.midiStudioLoad(
+        arr,
+        file.name,
+        this.getDefaultOptions(),
+        this.state.autoWavEnabled,
+        (pct, stage) => {
+          if (seq !== this.opSeq) return;
+          prog.update(pct, stage);
+          this.setInlineProgress(true, pct, stage || 'Đang phân tích MIDI');
+        }
+      );
+
+      if (seq !== this.opSeq) {
+        prog.done();
+        return;
+      }
+
+      this.state.summary = data.summary;
+      this.state.enabledTrackIds = new Set((data.summary?.sourceTracks || []).map((t) => t.id));
+      this.state.auditStats = data.auditStats || null;
+      this.state.synthesizedWav = data.wavMonoCopy
+        ? { mono: data.wavMonoCopy, sampleRate: data.wavSampleRate }
+        : null;
+      this.state.lastResult = { skysheetJson: data.skysheetJson, report: data.report };
+      this.state.busy = false;
+
       this.syncSourceCard();
       this.renderTrackList();
-      if (this.state.autoWavEnabled) {
-        this.runAutoWavComparison();
-      } else {
-        this.syncAudioCard();
-        this.recomputePreview();
-      }
-      this.open();
+      this.syncAudioCard();
+      this.renderAuditReport(data.report);
+      this.setActionButtonsEnabled(true);
+      this.finishInlineProgress('Hoàn tất phân tích MIDI');
+      prog.done();
     } catch (err) {
+      if (seq === this.opSeq) {
+        this.state.busy = false;
+        this.state.lastResult = null;
+        this.setInlineProgress(false);
+        this.setActionButtonsEnabled(false);
+        if (this.el.midiAuditBadges) {
+          this.el.midiAuditBadges.classList.add('empty');
+          this.el.midiAuditBadges.innerHTML = `<span class="pill warn">${err.message}</span>`;
+        }
+      }
+      prog.fail();
       console.error(err);
       showToast(`Lỗi đọc tệp MIDI (${file.name}): ${err.message}`, { type: 'error', duration: 4000 });
     }
   }
 
-  runAutoWavComparison() {
-    if (!this.state.summary || !this.state.summary._parsed) {
+  async runAutoWavComparison(enabled) {
+    if (!this.state.summary) {
       this.syncAudioCard();
       return;
     }
+    const seq = ++this.opSeq;
+    this.state.busy = true;
+    this.setActionButtonsEnabled(false);
+    const label = enabled ? 'Đang tổng hợp WAV 12 bán cung' : 'Đang tính lại bản chuyển đổi';
+    this.setInlineProgress(true, 8, label);
+    const prog = taskProgress.start(
+      enabled ? 'Đối chiếu WAV gốc' : 'Cập nhật chuyển đổi MIDI',
+      this.state.fileName,
+      8,
+      { silentPill: true }
+    );
+
     try {
-      const { mono, sampleRate, auditedNotes, stats } = autoSynthesizeAndAuditMidi(this.state.summary._parsed);
-      this.state.synthesizedWav = { mono, sampleRate };
-      this.state.auditedNotes = auditedNotes;
-      this.state.auditStats = stats;
-      this.syncAudioCard();
-      this.recomputePreview();
-      showToast(
-        `Đã tự chuyển WAV đối chiếu (${stats.audioDurationSec}s · lọc ${stats.ghostNotesRemoved} nốt chìm · cắt ${stats.pedalTailsTrimmed} đuôi pedal)`,
-        { type: 'success' }
+      await waitNextPaint();
+      const data = await workerClient.midiStudioWavAudit(
+        enabled,
+        this.getStudioOptionsPayload(),
+        (pct, stage) => {
+          if (seq !== this.opSeq) return;
+          prog.update(pct, stage);
+          this.setInlineProgress(true, pct, stage || label);
+        }
       );
-    } catch (err) {
-      console.error(err);
-      this.state.auditedNotes = null;
-      this.state.auditStats = null;
+
+      if (seq !== this.opSeq) {
+        prog.done();
+        return;
+      }
+
+      if (data.wavMonoCopy) {
+        this.state.synthesizedWav = { mono: data.wavMonoCopy, sampleRate: data.wavSampleRate };
+      }
+      this.state.auditStats = data.auditStats || null;
+      if (data.skysheetJson && data.report) {
+        this.state.lastResult = { skysheetJson: data.skysheetJson, report: data.report };
+        this.renderAuditReport(data.report);
+        this.setActionButtonsEnabled(true);
+      }
+      this.state.busy = false;
       this.syncAudioCard();
+      this.finishInlineProgress(enabled ? 'Hoàn tất đối chiếu WAV' : 'Đã tắt đối chiếu WAV');
+      prog.done();
+
+      if (enabled && data.auditStats) {
+        const st = data.auditStats;
+        showToast(
+          `Đã tự chuyển WAV đối chiếu (${st.audioDurationSec}s · lọc ${st.ghostNotesRemoved} nốt chìm · cắt ${st.pedalTailsTrimmed} đuôi pedal)`,
+          { type: 'success' }
+        );
+      }
+    } catch (err) {
+      if (seq === this.opSeq) {
+        this.state.busy = false;
+        this.state.auditStats = null;
+        this.syncAudioCard();
+        this.setInlineProgress(false);
+        this.setActionButtonsEnabled(Boolean(this.state.lastResult));
+      }
+      prog.fail();
+      console.error(err);
       showToast(`Lỗi tự chuyển WAV đối chiếu: ${err.message}`, { type: 'error' });
     }
   }
@@ -377,13 +536,33 @@ export class MidiStudioModal {
     this.syncPreviewBtn();
   }
 
-  toggleWavPreview() {
+  async toggleWavPreview() {
     if (this.state.isPreviewingWav) {
       this.stopWavPreview();
       return;
     }
-    if (!this.state.synthesizedWav && this.state.summary?._parsed) {
-      this.state.synthesizedWav = synthesizeMidiToMonoPcm(this.state.summary._parsed);
+    if (!this.state.synthesizedWav && this.state.summary) {
+      try {
+        const res = await taskProgress.run(
+          'Tạo WAV nghe thử',
+          (update) => {
+            this.setInlineProgress(true, 10, 'Đang tổng hợp WAV gốc');
+            return workerClient.midiStudioEnsureWav((pct, stage) => {
+              update(pct, stage);
+              this.setInlineProgress(true, pct, stage);
+            });
+          },
+          { silentPill: true }
+        );
+        this.finishInlineProgress('WAV gốc sẵn sàng');
+        if (res?.mono) {
+          this.state.synthesizedWav = { mono: res.mono, sampleRate: res.sampleRate };
+        }
+      } catch (err) {
+        this.setInlineProgress(false);
+        showToast(`Lỗi tạo WAV nghe thử: ${err.message}`, { type: 'error' });
+        return;
+      }
     }
     if (!this.state.synthesizedWav) {
       showToast('Hãy chọn tệp .mid trước', { type: 'warn' });
@@ -529,6 +708,7 @@ export class MidiStudioModal {
       bar.classList.add('empty');
       bar.innerHTML = '<span class="pill">Chọn tệp .mid để xem trước kết quả chuyển đổi</span>';
     }
+    this.setInlineProgress(false);
     this.setActionButtonsEnabled(false);
   }
 
@@ -544,39 +724,69 @@ export class MidiStudioModal {
     }
   }
 
-  recomputePreview() {
+  async recomputePreview({ pedalChanged = false } = {}) {
     if (!this.state.arrayBuffer || !this.state.summary) {
       this.state.lastResult = null;
       this.renderEmptyPreview();
       return;
     }
 
+    const seq = ++this.opSeq;
+    this.state.busy = true;
+    this.setActionButtonsEnabled(false);
+    this.setInlineProgress(true, 18, pedalChanged ? 'Đang cập nhật pedal CC64' : 'Đang tối ưu lưới phím Sky');
+
+    const prog = taskProgress.start('Chuyển đổi MIDI', this.state.fileName, 18, { silentPill: true });
     try {
-      const result = convertMidiBufferWithReport(this.state.arrayBuffer, this.state.fileName, {
-        mode: this.state.mode,
-        rootPitch: this.state.rootPitch,
-        soloInstrument: this.state.soloInstrument,
-        maxPolyphony: this.state.maxPolyphony,
-        maxLayers: this.state.maxLayers,
-        softForteSplit: this.state.softForteSplit,
-        usePedal: this.state.usePedal,
-        autoBalanceVolume: this.state.autoBalanceVolume,
-        enabledTrackIds: this.state.enabledTrackIds,
-        trackInstrumentOverrides: this.state.trackInstrumentOverrides,
-        auditedNotesOverride: this.state.auditedNotes,
-        auditStats: this.state.auditStats,
-        _preParsed: this.state.summary._parsed
+      const data = await workerClient.midiStudioRecompute(this.getStudioOptionsPayload(), {
+        pedalChanged,
+        autoWavEnabled: this.state.autoWavEnabled,
+        onProgress: (pct, stage) => {
+          if (seq !== this.opSeq) return;
+          prog.update(pct, stage);
+          this.setInlineProgress(true, pct, stage || 'Đang tối ưu lưới phím Sky');
+        }
       });
-      this.state.lastResult = result;
-      this.renderAuditReport(result.report);
-      this.setActionButtonsEnabled(true);
-    } catch (err) {
-      this.state.lastResult = null;
-      this.setActionButtonsEnabled(false);
-      if (this.el.midiAuditBadges) {
-        this.el.midiAuditBadges.classList.add('empty');
-        this.el.midiAuditBadges.innerHTML = `<span class="pill warn">${err.message}</span>`;
+
+      if (seq !== this.opSeq) {
+        prog.done();
+        return;
       }
+
+      if (data.summary) {
+        this.state.summary = data.summary;
+        const validIds = new Set(data.summary.sourceTracks.map((t) => t.id));
+        const kept = new Set([...this.state.enabledTrackIds].filter((id) => validIds.has(id)));
+        this.state.enabledTrackIds = kept.size > 0 ? kept : validIds;
+        this.syncSourceCard();
+        this.renderTrackList();
+      }
+      if (pedalChanged) {
+        this.state.auditStats = data.auditStats || null;
+        this.state.synthesizedWav = data.wavMonoCopy
+          ? { mono: data.wavMonoCopy, sampleRate: data.wavSampleRate }
+          : null;
+        this.syncAudioCard();
+      }
+
+      this.state.lastResult = { skysheetJson: data.skysheetJson, report: data.report };
+      this.state.busy = false;
+      this.renderAuditReport(data.report);
+      this.setActionButtonsEnabled(true);
+      this.finishInlineProgress('Hoàn tất');
+      prog.done();
+    } catch (err) {
+      if (seq === this.opSeq) {
+        this.state.busy = false;
+        this.state.lastResult = null;
+        this.setInlineProgress(false);
+        this.setActionButtonsEnabled(false);
+        if (this.el.midiAuditBadges) {
+          this.el.midiAuditBadges.classList.add('empty');
+          this.el.midiAuditBadges.innerHTML = `<span class="pill warn">${err.message}</span>`;
+        }
+      }
+      prog.fail();
     }
   }
 

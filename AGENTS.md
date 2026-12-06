@@ -76,6 +76,9 @@ d:\SkyVisualizer\
 | | `src/audio/webMidiInput.js` | Hỗ trợ kết nối đàn MIDI USB/Bluetooth trực tiếp qua Web MIDI API (tự tương thích cả Practice Studio & Sustain duration) |
 | **Practice** | `src/practice/practiceSession.js` | Logic thuần không phụ thuộc DOM: `buildChordFrames()`, `findFrameIndexAtOrAfter()`, lớp `PracticeSession` chấm điểm chế độ `wait` & `rhythm`, quét nốt bỏ lỡ (`sweepMisses`), tính độ chính xác & chuỗi |
 | | `src/practice/practiceStudioController.js` | Điều phối giao diện Practice Studio: tự bắt đầu ngay khi vào, đổi đàn/chế độ, dải khung hợp âm bấm tua nhanh, phản hồi tức thì đúng/sai/sớm/trễ, khôi phục snapshot khi thoát |
+| **Composer** | `src/composer/composerModel.js` | Lõi thuần Node-testable chuẩn Sky Music Nightly v5 (`INV-1..INV-8`): `ComposerHistory` (Undo/Redo 60 bước), `importSkysheetToComposerDoc`, `compileComposerDocToHybrid`, và bộ lượng tử hóa `quantizeLiveRecordingToHybrid` (`1/2/4/8`, tự cắt khoảng lặng đầu) |
+| | `src/composer/composerGridRenderer.js` | Bộ vẽ lưới sequencer đa tầng 60fps: thước cột + cờ ngắt trang + nhãn chia nhịp `1x/1/2/1/4/1/8`, nốt mờ tầng khác, dải kéo ngân `holdCols` có tay nắm mép phải, chú giải phím chuẩn Sky bám lề trái |
+| | `src/composer/composerStudioController.js` | Điều phối Sheet Studio v5: vẽ/kéo ngân/xóa/chọn vùng, chép/dán/dọn nốt, chèn/+16/xóa cột, ngắt trang, bàn phím nhập nốt đồng bộ `renderSkyBoard` + gõ phím theo layout, nghe thử giữ snapshot gốc khi hủy, áp dụng & xuất `.json` |
 | **Renderer** | `src/renderer/canvasManager.js` | Quản lý kích thước canvas theo CSS px & DPR qua `ResizeObserver` |
 | | `src/renderer/skyBoardRenderer.js` | Vẽ bàn phím thích ứng (`3×5`/`2×4`/`2×3`/`2×2`), hình học chuẩn Sky (tròn / thoi / hình thoi lồng tròn ở 3 phím gốc 0, 7, 14) kèm hiệu ứng lật trục dọc 180° + ánh sáng lướt 3D, sóng cộng hưởng đồng dạng (tia sao 4 hướng cho phím gốc), dây nối chòm sao khi đánh hợp âm, hạt sáng dẫn đầu vòng giữ nốt, nhãn phím căn giữa ô, tách bạch hoàn toàn `practiceMode` |
 | | `src/renderer/practiceStripRenderer.js` | Vẽ dải khung hợp âm xem trước (mini lưới + mốc giây + ký hiệu sóng vector & thời lượng ngân) & hit-test bấm để nhảy tới khung |
@@ -94,11 +97,17 @@ d:\SkyVisualizer\
 | | `src/ui/appearanceModal.js` | Ngăn trượt kính mờ `Giao diện` chỉnh trực tiếp nền, ảnh/GIF, 7 hiệu ứng động, màu nhấn, độ trong suốt, kính mờ, bo góc |
 | | `src/ui/playlistController.js` | Thư viện & Danh sách phát lưu IndexedDB, tự chuyển bài |
 | | `src/ui/toast.js` | Hệ thống thông báo Toast (`info`/`success`/`warn`/`error`) |
-| **Studio** | `src/studio/phoneStudioController.js` | Studio quay video ĐT: tỷ lệ `9:16`/`4:5`/`16:9`/`Fill`, chia cột tự động, Solo nhanh, Safe Zone TikTok/Reels, `.lrc`, hỗ trợ biểu diễn trực tiếp Đánh tự do (không Watermark) |
+| | `src/ui/taskProgress.js` | Bộ điều phối thanh tiến trình toàn cục (hairline đỉnh trang GPU `scaleX` + thẻ nổi không chặn thao tác, hỗ trợ nhiều tác vụ đồng thời, tự ẩn khi quay video) |
+| | `src/ui/formControls.js` | Đồng bộ biến CSS `--slider-pct` và `--pan-start`/`--pan-end` theo sự kiện cho mọi `input[type="range"]` (không poll trong vòng 60fps) |
+| **Workers** | `src/workers/processingWorker.js` | Web Worker ES Module xử lý nền không làm đơ trang: đọc/chuyển MIDI, tổng hợp WAV 12 bán cung, lọc Goertzel DSP, cache phiên MIDI Studio trong worker, mã hóa WAV 16-bit, tách tầng `.zip`, parse JSON lớn, import/compile Sheet Studio & quantize bản thu tự do |
+| | `src/workers/workerClient.js` | Client gọi Web Worker qua `transfer` kèm fallback bất đồng bộ (`yieldToMain`) khi chạy trong Node hoặc `file://` |
+| **Utils** | `src/utils/asyncYield.js` | Tiện ích nhường luồng sự kiện (`yieldToMain` qua `MessageChannel`, `waitNextPaint`, `createFrameBudgetYielder`) giữ khung hình 60fps mượt mà |
+| **Studio** | `src/studio/sheetRecorder.js` | Ghi phần Đánh tự do (chuột, vuốt, phím máy tính, Web MIDI USB qua `onLiveNoteStart`/`onLiveNoteEnd`) thành Hybrid Skysheet v3+v5 (`1/2/4/8`), chờ nốt đầu tiên, máy đánh nhịp Web Audio + BPM |
+| | `src/studio/phoneStudioController.js` | Studio quay video ĐT: tỷ lệ `9:16`/`4:5`/`16:9`/`Fill`, chia cột tự động, Solo nhanh, Safe Zone TikTok/Reels, `.lrc`, hỗ trợ biểu diễn trực tiếp Đánh tự do (không Watermark) |
 | | `src/studio/videoRecorder.js` | Kết xuất Canvas + WebAudio 60fps ra `.webm` (`720p`/`1080p`/`1440p 2K`), hỗ trợ đầy đủ cả phát bài lẫn **Quay Đánh tự do (`● LIVE`)**, ảnh nền & hiệu ứng động |
 | | `src/studio/youtubeHudController.js` | Chế độ Toàn màn hình kiểu YouTube & Clean Mode, tự ẩn HUD/con trỏ sau 2.4s, biểu tượng flash giữa màn hình |
 | | `src/studio/countdownOverlay.js` | Màn hình đếm ngược `0s / 3s / 5s` có thể hủy bằng `Esc` |
-| **Styles** | `src/styles/*.css` | `tokens.css`, `base.css`, `layout.css`, `components.css`, `phone-studio.css`, `fullscreen-hud.css`, `midi-studio.css`, `practice.css` |
+| **Styles** | `src/styles/*.css` | `tokens.css`, `base.css`, `layout.css`, `components.css`, `phone-studio.css`, `fullscreen-hud.css`, `midi-studio.css`, `practice.css`, `composer.css`, `controls.css` |
 
 ---
 
@@ -155,10 +164,15 @@ d:\SkyVisualizer\
 - Có thể mở thêm bằng nút `⤢`, bấm tên đàn trên chip ở chế độ Gộp, hoặc nhấn phím số `1–9` (`0` / `Esc` để thoát).
 - **Không đổi âm thanh mix mặc định** (cung cấp nút `🎧 Nghe riêng` nếu muốn Solo), tự trỏ phím gõ vào đàn đang xem, và **tự chặn/thoát khi bật Studio Quay ĐT hoặc đang ghi hình**.
 
-### 4.5. Đánh đàn tự do (`Free Play`) & Chế độ Quay Biểu diễn
-- Mở bằng nút `🎹 Đánh tự do` trên Header hoặc thẻ chào mừng: nạp Skysheet 1 tầng `isFreePlay: true` (mặc định `GrandPiano`, đổi nóng toàn bộ 44 nhạc cụ), tự bật gõ phím & nhãn phím `Y–P · H–; · N–/`.
-- Thanh Đánh tự do cung cấp chỉnh tông nhanh (`− / +`), nút **`⏺ Quay video (.webm)`** và **`📱 Khung quay ĐT`**:
+### 4.5. Đánh đàn tự do (`Free Play`), Ghi Sheet & Quay Biểu diễn
+- Mở bằng nút `Đánh tự do` trên Header hoặc thẻ chào mừng: nạp Skysheet 1 tầng `isFreePlay: true` (mặc định `GrandPiano`, đổi nóng toàn bộ 44 nhạc cụ), tự bật gõ phím & nhãn phím `Y–P · H–; · N–/`.
+- **Ghi thành Skysheet (`SheetRecorder`):** trên `#freePlayBar` có máy đánh nhịp (`#freePlayMetroBtn`), ô nhập BPM (`#freePlayBpmInput`), và nút `Ghi sheet` (`#freePlaySheetRecBtn`). Chế độ chờ nốt đầu tiên (`armed`) tự cắt khoảng lặng đầu về `0ms`, thu mọi nguồn nhập (chuột, vuốt glissando, bàn phím, Web MIDI USB) kèm độ dài giữ nốt ngân (`holdCols >= 2`), lượng tử hóa thích ứng `1/2/4/8` (`tolMs = 18ms`) thành Hybrid Skysheet v3+v5 và tự nạp vào trình phát.
+- Thanh Đánh tự do cung cấp chỉnh tông nhanh (`− / +`), nút `Quay video (.webm)` và `Khung quay ĐT`:
   - `VideoRecorder.start()` gọi `engine.initContext()` trước khi lấy luồng âm thanh ghi hình, **không** gọi `engine.play()` khi `song.isFreePlay === true` (tránh tự dừng sau 2 giây), giữ khung phím sáng `alpha = 1` và hiển thị `● LIVE · m:ss` trên video `.webm`.
+
+### 4.5b. Sheet Studio v5 (`Sửa sheet`) & Khôi phục Cài đặt Reverb
+- **Sheet Studio v5 (`src/composer/*`):** mở từ nút `Sửa sheet` trên Header, `Tạo sheet trống (Studio v5)` trong `Mở & Lưu`, hoặc `Tạo / Sửa sheet` ở màn hình chào. Tuân thủ chuẩn Hybrid v3+v5 (`INV-1..INV-8`, `Specy/genshin-music` v5): lưới sequencer đa tầng, kéo ngang tạo/chỉnh dải ngân `holdCols`, chia nhịp từng cột (`1x / 1/2 / 1/4 / 1/8`), ngắt trang (`breakpoints`), công cụ Vẽ/Xóa/Chọn, Chép/Dán/Dọn nốt, Chèn/+16/Xóa cột, Undo/Redo 60 bước, đổi nhạc cụ & tông riêng từng tầng (hỗ trợ cả nhạc cụ 4/6/8 phím và biến thể `Aurora`), bàn phím Sky nhập nốt đồng bộ (`Y..P / H..; / N../`), nghe thử khôi phục snapshot gốc nếu bấm `Thoát`, nút `Áp dụng` và `Xuất .json`.
+- **Cài đặt Reverb (`Cài đặt → Cơ bản`):** hiển thị đầy đủ công tắc `Bật Reverb` (`#reverbToggleChk`), chọn không gian (`#reverbPresetSelect`: `Tắt`, `Prairie`, `Hidden Forest`, `Valley Temple`, `Vault`) và thanh `Độ vang` (`#reverbWetSlider`, `0–100%`). Khi nạp bài mới có `"reverb": false`, ứng dụng giữ nguyên tùy chọn Reverb đang bật của người dùng thay vì tự tắt ngầm.
 
 ### 4.6. Nút MIDI trên Header & Tùy biến Giao diện / Nền động Toàn Web (`🎨 Giao diện`)
 - Nút **`🎛 Chuyển MIDI`** (`#openMidiStudioBtn`) hiển thị trực tiếp trên thanh Header để mở nhanh MIDI Transfer Studio.
@@ -188,7 +202,8 @@ d:\SkyVisualizer\
 | `C` | Bật / tắt Chế độ Sạch (Clean Mode) |
 | `F` | Bật / tắt Toàn màn hình kiểu YouTube |
 | `?` hoặc `F1` | Mở / đóng Hướng dẫn nhanh 30 giây |
-| `Esc` | Đóng theo thứ tự ưu tiên: Hướng dẫn → MIDI Studio → Đếm ngược → Giao diện → Menu → Practice Studio → Xem riêng → Quay ĐT → Clean Mode |
+| `Esc` | Đóng theo thứ tự ưu tiên: Hướng dẫn → MIDI Studio → Đếm ngược → Giao diện → Menu → Sheet Studio (bỏ chọn vùng trước) → Practice Studio → Xem riêng → Quay ĐT → Clean Mode |
+| `Ctrl+Z` / `Ctrl+Y` / `Ctrl+C` / `Ctrl+V` / `Del` | Hoàn tác / Làm lại / Chép / Dán / Dọn nốt trong Sheet Studio v5 |
 
 ---
 

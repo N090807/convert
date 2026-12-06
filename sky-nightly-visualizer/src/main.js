@@ -12,6 +12,8 @@ import './styles/phone-studio.css';
 import './styles/fullscreen-hud.css';
 import './styles/midi-studio.css';
 import './styles/practice.css';
+import './styles/composer.css';
+import './styles/controls.css';
 
 import {
   APPROACH_MS,
@@ -31,20 +33,20 @@ import { DEFAULT_ACCENT_RGB } from './config/palette.js';
 import { store } from './state/store.js';
 import { loadSettings, saveSettings } from './state/persistence.js';
 import { parseSkysheet } from './parser/skysheetParser.js';
-import { parseMidiBinary, parseMidiToSkysheet, parseLrc, findActiveLyric } from './parser/midiParser.js';
+import { parseLrc, findActiveLyric } from './parser/midiParser.js';
 import {
   cleanFileBaseTitle,
   exportModifiedSkysheet,
   exportPureV5Skysheet,
-  exportSplitLayersZip,
   isGenericSongTitle,
   sanitizeExportBaseName,
   triggerBlobDownload
 } from './parser/skysheetExporter.js';
 import { SkyAudioEngine } from './audio/audioEngine.js';
-import { synthesizeMidiToMonoPcm } from './audio/midiWavAudit.js';
 import { renderSongToWavBlob } from './audio/wavExporter.js';
 import { WebMidiInput } from './audio/webMidiInput.js';
+import { workerClient } from './workers/workerClient.js';
+import { waitNextPaint, yieldToMain } from './utils/asyncYield.js';
 import { canvasManager } from './renderer/canvasManager.js';
 import { StarfieldRenderer } from './renderer/starfieldRenderer.js';
 import { renderSkyBoard } from './renderer/skyBoardRenderer.js';
@@ -52,6 +54,8 @@ import { renderTimeline } from './renderer/timelineRenderer.js';
 import { drawSpectrumBar } from './renderer/effectsRenderer.js';
 
 import { initToast, showToast } from './ui/toast.js';
+import { taskProgress } from './ui/taskProgress.js';
+import { initFormControls } from './ui/formControls.js';
 import { BoardInteractionManager } from './ui/boardInteraction.js';
 import { MultiGridView } from './ui/multiGridView.js';
 import { MergedBoardView } from './ui/mergedBoardView.js';
@@ -63,11 +67,13 @@ import { MidiStudioModal } from './ui/midiStudioModal.js';
 import { LayerFocusController } from './ui/layerFocusController.js';
 import { AppearanceController } from './ui/appearanceModal.js';
 import { PracticeStudioController } from './practice/practiceStudioController.js';
+import { ComposerStudioController } from './composer/composerStudioController.js';
 
 import { CountdownOverlay } from './studio/countdownOverlay.js';
 import { YoutubeHudController } from './studio/youtubeHudController.js';
 import { PhoneStudioController } from './studio/phoneStudioController.js';
 import { VideoRecorder } from './studio/videoRecorder.js';
+import { SheetRecorder } from './studio/sheetRecorder.js';
 
 function gatherElements() {
   const byId = (id) => document.getElementById(id);
@@ -76,6 +82,12 @@ function gatherElements() {
     skyBg: byId('sky-bg'),
     dropOverlay: byId('dropOverlay'),
     toast: byId('toast'),
+    taskProgressTopBar: byId('taskProgressTopBar'),
+    taskProgressTopFill: byId('taskProgressTopFill'),
+    taskProgressPill: byId('taskProgressPill'),
+    taskProgressTitle: byId('taskProgressTitle'),
+    taskProgressMeta: byId('taskProgressMeta'),
+    taskProgressTrackFill: byId('taskProgressTrackFill'),
     countdownOverlay: byId('countdownOverlay'),
     countdownNumber: byId('countdownNumber'),
     countdownCaption: byId('countdownCaption'),
@@ -96,9 +108,11 @@ function gatherElements() {
 
     freePlayHeaderBtn: byId('freePlayHeaderBtn'),
     practiceHeaderBtn: byId('practiceHeaderBtn'),
+    openComposerBtn: byId('openComposerBtn'),
     fileMenuAnchor: byId('fileMenuAnchor'),
     fileMenuBtn: byId('fileMenuBtn'),
     fileMenuDropdown: byId('fileMenuDropdown'),
+    newSheetMenuBtn: byId('newSheetMenuBtn'),
     loadDemoMenuBtn: byId('loadDemoMenuBtn'),
     clearCacheMenuBtn: byId('clearCacheMenuBtn'),
     cacheStatsLabel: byId('cacheStatsLabel'),
@@ -138,6 +152,10 @@ function gatherElements() {
     midiAutoBalanceChk: byId('midiAutoBalanceChk'),
     midiTrackSelectAllBtn: byId('midiTrackSelectAllBtn'),
     midiTrackList: byId('midiTrackList'),
+    midiProgressWrap: byId('midiProgressWrap'),
+    midiProgressLabel: byId('midiProgressLabel'),
+    midiProgressPct: byId('midiProgressPct'),
+    midiProgressFill: byId('midiProgressFill'),
     midiAuditBadges: byId('midiAuditBadges'),
     midiLoadVisualizerBtn: byId('midiLoadVisualizerBtn'),
     midiDownloadHybridBtn: byId('midiDownloadHybridBtn'),
@@ -194,6 +212,7 @@ function gatherElements() {
     helpModalOkBtn: byId('helpModalOkBtn'),
     sustainToggleChk: byId('sustainToggleChk'),
     stereoStageChk: byId('stereoStageChk'),
+    reverbToggleChk: byId('reverbToggleChk'),
     reverbPresetSelect: byId('reverbPresetSelect'),
     reverbWetSlider: byId('reverbWetSlider'),
     reverbWetVal: byId('reverbWetVal'),
@@ -222,6 +241,7 @@ function gatherElements() {
     emptyState: byId('emptyState'),
     emptyDemoBtn: byId('emptyDemoBtn'),
     emptyFreePlayBtn: byId('emptyFreePlayBtn'),
+    emptyComposerBtn: byId('emptyComposerBtn'),
     emptyHelpBtn: byId('emptyHelpBtn'),
     focusBar: byId('focusBar'),
     focusPrevBtn: byId('focusPrevBtn'),
@@ -258,11 +278,42 @@ function gatherElements() {
     practiceResetStatsBtn: byId('practiceResetStatsBtn'),
     practiceBoardCanvas: byId('practiceBoardCanvas'),
 
+    composerStudio: byId('composerStudio'),
+    composerTitleInput: byId('composerTitleInput'),
+    composerBpmInput: byId('composerBpmInput'),
+    composerPitchSelect: byId('composerPitchSelect'),
+    composerToolGroup: byId('composerToolGroup'),
+    composerTempoGroup: byId('composerTempoGroup'),
+    composerInsertColBtn: byId('composerInsertColBtn'),
+    composerAppend16Btn: byId('composerAppend16Btn'),
+    composerDeleteColBtn: byId('composerDeleteColBtn'),
+    composerBreakpointBtn: byId('composerBreakpointBtn'),
+    composerUndoBtn: byId('composerUndoBtn'),
+    composerRedoBtn: byId('composerRedoBtn'),
+    composerPlayBtn: byId('composerPlayBtn'),
+    composerApplyBtn: byId('composerApplyBtn'),
+    composerExportBtn: byId('composerExportBtn'),
+    composerExitBtn: byId('composerExitBtn'),
+    composerAddLayerBtn: byId('composerAddLayerBtn'),
+    composerLayerList: byId('composerLayerList'),
+    composerGridCanvas: byId('composerGridCanvas'),
+    composerStatusText: byId('composerStatusText'),
+    composerCopyBtn: byId('composerCopyBtn'),
+    composerPasteBtn: byId('composerPasteBtn'),
+    composerClearSelBtn: byId('composerClearSelBtn'),
+    composerAutoStepChk: byId('composerAutoStepChk'),
+    composerPadCanvas: byId('composerPadCanvas'),
+    composerPrevColBtn: byId('composerPrevColBtn'),
+    composerNextColBtn: byId('composerNextColBtn'),
+
     controlsDock: byId('controlsDock'),
     freePlayBar: byId('freePlayBar'),
     freePlayPitchDownBtn: byId('freePlayPitchDownBtn'),
     freePlayPitchLabel: byId('freePlayPitchLabel'),
     freePlayPitchUpBtn: byId('freePlayPitchUpBtn'),
+    freePlayMetroBtn: byId('freePlayMetroBtn'),
+    freePlayBpmInput: byId('freePlayBpmInput'),
+    freePlaySheetRecBtn: byId('freePlaySheetRecBtn'),
     freePlayRecBtn: byId('freePlayRecBtn'),
     freePlayStudioBtn: byId('freePlayStudioBtn'),
     freePlayDemoBtn: byId('freePlayDemoBtn'),
@@ -344,13 +395,16 @@ function applyThemeToDocument(themeId, starfield) {
 function bootstrap() {
   const el = gatherElements();
   initToast(el.toast);
+  taskProgress.bindElements(el);
+  initFormControls();
 
   const saved = loadSettings();
+  const initialReverbEnabled = saved.reverbEnabled !== false && saved.reverbPreset !== 'off' && (saved.reverbWet ?? 30) > 0;
   store.setState({
     viewMode: saved.viewMode,
     showApproach: saved.showApproach,
     globalSustainEnabled: saved.globalSustainEnabled,
-    reverbEnabled: saved.reverbPreset !== 'off',
+    reverbEnabled: initialReverbEnabled,
     reverbPreset: saved.reverbPreset,
     reverbWet: saved.reverbWet,
     stereoAutoStage: saved.stereoAutoStage,
@@ -395,6 +449,7 @@ function bootstrap() {
   engine.setPlaybackRate(saved.playbackRate);
   engine.setGlobalSustain(saved.globalSustainEnabled);
   engine.setReverbPreset(saved.reverbPreset, saved.reverbWet);
+  engine.setReverb(initialReverbEnabled);
   engine.setStereoAutoStage(saved.stereoAutoStage);
   engine.setTranspose(saved.transposeSemitones);
   engine.setPracticeWaitMode(saved.practiceWaitMode, -1);
@@ -409,13 +464,23 @@ function bootstrap() {
   const ensureCachedSamplesRestored = async () => {
     if (cacheRestorePromise) return cacheRestorePromise;
     cacheRestorePromise = (async () => {
+      let prog = null;
       try {
-        const res = await engine.restoreCachedSamples();
+        const res = await engine.restoreCachedSamples({
+          onProgress: ({ done, total, pct }) => {
+            if (total <= 0) return;
+            if (!prog) prog = taskProgress.start('Khôi phục bộ nhớ đệm âm thanh', `0 / ${total} tệp`, pct);
+            else prog.update(pct, `${done} / ${total} tệp`);
+          }
+        });
+        if (prog) prog.done();
         if (res.decodedCount > 0) {
           store.emit('samples:updated');
           showToast(`Đã khôi phục ${res.decodedCount} audio sample từ bộ nhớ đệm (${res.instrumentsFound.length} nhạc cụ)`);
         }
-      } catch (_) {}
+      } catch (_) {
+        if (prog) prog.fail();
+      }
     })();
     return cacheRestorePromise;
   };
@@ -424,6 +489,8 @@ function bootstrap() {
   let playlist = null;
   let midiStudio = null;
   let practice = null;
+  let composer = null;
+  let sheetRecorder = null;
   let appearance = null;
 
   const actions = {
@@ -442,6 +509,7 @@ function bootstrap() {
 
     async loadSkysheetData(jsonObj, sourceLabel, opts = {}) {
       try {
+        if (composer?.active) composer.close({ applied: true });
         const parsed = parseSkysheet(jsonObj);
         const sourceFileName = sourceLabel && sourceLabel !== 'default' ? sourceLabel : parsed.name;
         if (sourceLabel && sourceLabel !== 'default' && sourceLabel !== 'freeplay' && isGenericSongTitle(parsed.name)) {
@@ -453,14 +521,11 @@ function bootstrap() {
         engine.loadSong(parsed);
         engine.setReferenceWavPcm(opts.referenceWav || null);
 
-        // Preserve user's chosen reverb preset unless song disables reverb explicitly
-        if (!parsed.reverb && store.getState().reverbPreset !== 'off') {
-          engine.setReverb(false);
-          store.setState({ reverbEnabled: false }, null);
-        } else {
-          engine.setReverb(store.getState().reverbPreset !== 'off');
-          store.setState({ reverbEnabled: store.getState().reverbPreset !== 'off' }, null);
-        }
+        // Preserve user's active Reverb preference regardless of song JSON flag
+        const curState = store.getState();
+        const revOn = Boolean(curState.reverbEnabled && curState.reverbPreset !== 'off' && curState.reverbWet > 0);
+        engine.setReverb(revOn);
+        store.setState({ reverbEnabled: revOn }, null);
 
         store.setState({
           rawJson: jsonObj,
@@ -495,10 +560,25 @@ function bootstrap() {
 
         if (location.protocol !== 'file:') {
           const instNames = parsed.layers.map((l) => l.name);
-          const fetched = await engine.autoFetchSamples(instNames);
-          store.emit('samples:updated');
-          if (fetched > 0) {
-            showToast(`Đã nạp mẫu âm thanh chuẩn cho ${fetched} nhạc cụ`);
+          const uncachedTotal = engine.countUncachedBuiltinFiles(instNames);
+          const fetchProg = uncachedTotal > 0
+            ? taskProgress.start('Đang tải mẫu nhạc cụ Sky', `0 / ${uncachedTotal} tệp`, 5)
+            : null;
+          try {
+            const fetched = await engine.autoFetchSamples(instNames, {
+              onProgress: fetchProg
+                ? ({ done, total, pct, instName }) => {
+                    fetchProg.update(pct, `${instName} · ${done} / ${total}`);
+                  }
+                : null
+            });
+            if (fetchProg) fetchProg.done();
+            store.emit('samples:updated');
+            if (fetched > 0 && uncachedTotal > 0) {
+              showToast(`Đã nạp mẫu âm thanh chuẩn cho ${fetched} nhạc cụ`);
+            }
+          } catch (_) {
+            if (fetchProg) fetchProg.fail();
           }
         }
       } catch (err) {
@@ -511,38 +591,56 @@ function bootstrap() {
       midiStudio?.open();
     },
 
-    async handleSingleMusicFile(file, loadImmediately = true) {
+    async handleSingleMusicFile(file, loadImmediately = true, batchProgress = null) {
       const lowerName = file.name.toLowerCase();
       if (lowerName.endsWith('.lrc')) {
         await actions.handleLrcFile(file);
         return null;
       }
       if (lowerName.endsWith('.mid') || lowerName.endsWith('.midi')) {
-        const arr = await file.arrayBuffer();
-        const opts = midiStudio ? midiStudio.getDefaultOptions() : {};
-        const parsedMidi = parseMidiBinary(arr, file.name, { usePedal: opts.usePedal !== false });
-        const jsonObj = parseMidiToSkysheet(arr, file.name, { ...opts, _preParsed: parsedMidi });
-        if (loadImmediately) {
-          let referenceWav = null;
-          try {
-            referenceWav = synthesizeMidiToMonoPcm(parsedMidi);
-          } catch (_) {}
-          await actions.loadSkysheetData(jsonObj, file.name, { referenceWav });
-        } else if (playlist) {
-          const parsed = parseSkysheet(jsonObj);
-          await playlist.addOrUpdateSong({ name: parsed.name, fileName: file.name, rawJson: jsonObj });
+        const runMidi = async (update) => {
+          update(6, `Đang đọc ${file.name}`);
+          const arr = await file.arrayBuffer();
+          const opts = midiStudio ? midiStudio.getDefaultOptions() : {};
+          const { jsonObj, referenceWav } = await workerClient.convertDirectMidi(arr, file.name, opts, {
+            wantReferenceWav: loadImmediately,
+            onProgress: (pct, stage) => update(pct, stage)
+          });
+          if (loadImmediately) {
+            update(98, 'Đang mở bản nhạc');
+            await actions.loadSkysheetData(jsonObj, file.name, { referenceWav });
+          } else if (playlist) {
+            const parsed = parseSkysheet(jsonObj);
+            await playlist.addOrUpdateSong({ name: parsed.name, fileName: file.name, rawJson: jsonObj });
+          }
+          return jsonObj;
+        };
+        if (batchProgress) {
+          return runMidi((pct, stage) => batchProgress(pct, stage));
         }
-        return jsonObj;
+        return taskProgress.run('Chuyển đổi tệp MIDI', runMidi, { detail: file.name });
       }
-      const text = await file.text();
-      const data = JSON.parse(text);
-      if (loadImmediately) {
-        await actions.loadSkysheetData(data, file.name);
-      } else if (playlist) {
-        const parsed = parseSkysheet(data);
-        await playlist.addOrUpdateSong({ name: parsed.name, fileName: file.name, rawJson: data });
+
+      const runJson = async (update) => {
+        update(18, `Đang đọc ${file.name}`);
+        const text = await file.text();
+        const data = text.length > 80000
+          ? await workerClient.parseJsonText(text, (pct, stage) => update(20 + Math.round(pct * 0.65), stage))
+          : JSON.parse(text);
+        update(90, 'Đang dựng bản nhạc');
+        await yieldToMain();
+        if (loadImmediately) {
+          await actions.loadSkysheetData(data, file.name);
+        } else if (playlist) {
+          const parsed = parseSkysheet(data);
+          await playlist.addOrUpdateSong({ name: parsed.name, fileName: file.name, rawJson: data });
+        }
+        return data;
+      };
+      if (batchProgress) {
+        return runJson((pct, stage) => batchProgress(pct, stage));
       }
-      return data;
+      return taskProgress.run('Mở bản nhạc Skysheet', runJson, { detail: file.name });
     },
 
     async handleMultipleFiles(fileList) {
@@ -560,25 +658,46 @@ function bootstrap() {
         return;
       }
 
+      const musicFiles = files.filter((f) => !/\.(wav|mp3|ogg|m4a|flac)$/i.test(f.name.toLowerCase()));
+      const isBatch = musicFiles.length > 1;
+      const batchHandle = isBatch
+        ? taskProgress.start('Nhập danh sách tệp', `0 / ${musicFiles.length} tệp`, 4)
+        : null;
+
       let loadedFirstSong = false;
       let addedCount = 0;
 
-      for (const file of files) {
-        const lower = file.name.toLowerCase();
-        if (lower.endsWith('.lrc')) {
-          await actions.handleLrcFile(file);
-          continue;
+      try {
+        if (isBatch) await waitNextPaint();
+        for (let i = 0; i < musicFiles.length; i++) {
+          const file = musicFiles[i];
+          const lower = file.name.toLowerCase();
+          if (lower.endsWith('.lrc')) {
+            await actions.handleLrcFile(file);
+            continue;
+          }
+          try {
+            const subReporter = batchHandle
+              ? (subPct, stage) => {
+                  const overall = Math.round(((i + Math.max(0, Math.min(100, subPct)) / 100) / musicFiles.length) * 100);
+                  batchHandle.update(overall, `${i + 1}/${musicFiles.length} · ${stage || file.name}`);
+                }
+              : null;
+            if (batchHandle) {
+              batchHandle.update(Math.round((i / musicFiles.length) * 100), `${i + 1}/${musicFiles.length} · ${file.name}`);
+            }
+            await actions.handleSingleMusicFile(file, !loadedFirstSong, subReporter);
+            loadedFirstSong = true;
+            addedCount++;
+          } catch (err) {
+            showToast(`Lỗi đọc ${file.name}: ${err.message}`, { type: 'error' });
+          }
+          if (isBatch) await yieldToMain();
         }
-        if (/\.(wav|mp3|ogg|m4a|flac)$/i.test(lower)) {
-          continue;
-        }
-        try {
-          await actions.handleSingleMusicFile(file, !loadedFirstSong);
-          loadedFirstSong = true;
-          addedCount++;
-        } catch (err) {
-          showToast(`Lỗi đọc ${file.name}: ${err.message}`, { type: 'error' });
-        }
+        if (batchHandle) batchHandle.done();
+      } catch (err) {
+        if (batchHandle) batchHandle.fail();
+        throw err;
       }
 
       if (addedCount > 1) {
@@ -612,6 +731,8 @@ function bootstrap() {
     },
 
     async startFreePlay(instrumentName = 'GrandPiano') {
+      if (composer?.active) composer.close({ applied: false });
+      if (practice?.active) practice.close();
       if (engine.isPlaying) {
         engine.pause();
         store.emit('playback:state', { isPlaying: false });
@@ -634,8 +755,15 @@ function bootstrap() {
     },
 
     async loadSampleFiles(fileList) {
-      showToast('Đang giải mã bộ mẫu âm thanh...', 2000);
-      const { decodedCount, instrumentsFound } = await engine.loadSamplesFromFileList(fileList);
+      const { decodedCount, instrumentsFound } = await taskProgress.run(
+        'Nạp thư mục mẫu âm thanh',
+        (update) => engine.loadSamplesFromFileList(fileList, {
+          onProgress: ({ done, total, pct, stage }) => {
+            update(pct, total > 0 ? `${stage || 'Giải mã'} (${done}/${total})` : (stage || ''));
+          }
+        }),
+        { detail: 'Đang quét tệp âm thanh' }
+      );
       store.emit('samples:updated');
       if (decodedCount > 0) {
         showToast(`Đã nạp & lưu cache ${decodedCount} mẫu âm thanh (${instrumentsFound.length} nhạc cụ)`, { type: 'success' });
@@ -833,10 +961,21 @@ function bootstrap() {
       store.emit('timeline:rebuild');
 
       if (!engine.hasSampleForInstrument(newInstrumentName)) {
-        const fetched = await engine.autoFetchSamples([newInstrumentName]);
-        if (fetched > 0) {
-          store.emit('samples:updated');
-          showToast(`Đã tự nạp sample cho ${newInstrumentName}`);
+        const uncached = engine.countUncachedBuiltinFiles([newInstrumentName]);
+        const prog = uncached > 0
+          ? taskProgress.start(`Tải mẫu ${newInstrumentName}`, `0 / ${uncached} tệp`, 6)
+          : null;
+        try {
+          const fetched = await engine.autoFetchSamples([newInstrumentName], {
+            onProgress: prog ? ({ done, total, pct }) => prog.update(pct, `${done} / ${total} tệp`) : null
+          });
+          if (prog) prog.done();
+          if (fetched > 0) {
+            store.emit('samples:updated');
+            showToast(`Đã tự nạp sample cho ${newInstrumentName}`);
+          }
+        } catch (_) {
+          if (prog) prog.fail();
         }
       }
     },
@@ -899,35 +1038,51 @@ function bootstrap() {
       showToast('Đã đặt lại nhạc cụ, tông, kéo nốt, pan & âm lượng về mặc định');
     },
 
-    exportJson() {
+    async exportJson() {
       const s = store.getState();
       if (!s.song) {
         showToast('Hãy mở tệp Skysheet .json trước khi xuất', { type: 'warn' });
         return;
       }
-      const outName = exportModifiedSkysheet(s.rawJson, s.song, engine.reverbEnabled, s.sourceFileName);
-      showToast(`Đã xuất tệp Hybrid JSON: ${outName}`, { type: 'success' });
+      await taskProgress.run('Xuất Hybrid JSON (.json)', async (update) => {
+        update(42, 'Đang chuẩn hóa dữ liệu');
+        await yieldToMain();
+        const outName = exportModifiedSkysheet(s.rawJson, s.song, engine.reverbEnabled, s.sourceFileName);
+        update(100, outName);
+        showToast(`Đã xuất tệp Hybrid JSON: ${outName}`, { type: 'success' });
+      });
     },
 
-    exportV5() {
+    async exportV5() {
       const s = store.getState();
       if (!s.song) {
         showToast('Hãy mở tệp Skysheet trước khi xuất .skysheet', { type: 'warn' });
         return;
       }
-      const outName = exportPureV5Skysheet(s.rawJson, s.song, engine.reverbEnabled, s.sourceFileName);
-      showToast(`Đã xuất .skysheet (v5): ${outName}`, { type: 'success' });
+      await taskProgress.run('Xuất Sky Nightly (.skysheet)', async (update) => {
+        update(42, 'Đang đóng gói v5');
+        await yieldToMain();
+        const outName = exportPureV5Skysheet(s.rawJson, s.song, engine.reverbEnabled, s.sourceFileName);
+        update(100, outName);
+        showToast(`Đã xuất .skysheet (v5): ${outName}`, { type: 'success' });
+      });
     },
 
-    exportLayersZip() {
+    async exportLayersZip() {
       const s = store.getState();
       if (!s.song) {
         showToast('Hãy mở tệp Skysheet trước khi tách tầng .zip', { type: 'warn' });
         return;
       }
       try {
-        const { outName, count } = exportSplitLayersZip(s.rawJson, s.song, engine.reverbEnabled, s.sourceFileName);
-        showToast(`Đã xuất ${count} tầng khớp 0ms: ${outName}`, { type: 'success' });
+        const res = await taskProgress.run('Tách từng đàn (.zip)', (update) =>
+          workerClient.buildSplitZip(s.rawJson, s.song, engine.reverbEnabled, s.sourceFileName, (pct, stage) => {
+            update(pct, stage);
+          })
+        );
+        const blob = new Blob([res.zipBuffer], { type: 'application/zip' });
+        triggerBlobDownload(blob, res.outName);
+        showToast(`Đã xuất ${res.count} tầng khớp 0ms: ${res.outName}`, { type: 'success' });
       } catch (err) {
         showToast(`Không thể tách tầng .zip: ${err.message}`, { type: 'error' });
       }
@@ -942,12 +1097,21 @@ function bootstrap() {
       if (btnEl) btnEl.disabled = true;
       const prevHtml = btnEl ? btnEl.innerHTML : '';
       if (btnEl) btnEl.textContent = 'Đang kết xuất WAV...';
-      showToast('Đang kết xuất audio (.wav)...', 3200);
 
       try {
-        await ensureCachedSamplesRestored();
-        await new Promise((r) => setTimeout(r, 40));
-        const wavBlob = await renderSongToWavBlob(engine);
+        const wavBlob = await taskProgress.run(
+          'Xuất âm thanh (.wav)',
+          async (update) => {
+            update(2, 'Kiểm tra bộ mẫu âm thanh');
+            await ensureCachedSamplesRestored();
+            return renderSongToWavBlob(engine, {
+              onProgress: (pct, stage) => update(pct, stage),
+              encodeOffThread: (channels, sr, onEncPct) =>
+                workerClient.encodeWav16Bit(channels, sr, (p) => onEncPct?.(p))
+            });
+          },
+          { detail: s.song.name }
+        );
         const outName = `${sanitizeExportBaseName(s.song.name, s.sourceFileName)}_mix.wav`;
         triggerBlobDownload(wavBlob, outName);
         const mb = (wavBlob.size / (1024 * 1024)).toFixed(1);
@@ -1007,16 +1171,28 @@ function bootstrap() {
       }
     },
 
+    openComposer(opts = {}) {
+      composer?.open(opts);
+    },
+
+    toggleComposer() {
+      if (composer?.active) composer.close({ applied: false });
+      else composer?.open();
+    },
+
     openPractice(idx = -1) {
+      if (composer?.active) composer.close({ applied: false });
       practice?.open(idx);
     },
 
     togglePractice() {
+      if (composer?.active) composer.close({ applied: false });
       if (practice?.active) practice.close();
       else practice?.open(-1);
     },
 
     togglePhoneStudio() {
+      if (composer?.active) composer.close({ applied: false });
       phoneStudio.toggle();
     }
   };
@@ -1025,6 +1201,8 @@ function bootstrap() {
   const multiGrid = new MultiGridView(el.multiGrid, engine, interaction, actions);
   new MergedBoardView(el.mergedView, el.mergedCanvas, el.mergedLegend, engine, interaction, actions);
   practice = new PracticeStudioController(el, engine, interaction, actions);
+  composer = new ComposerStudioController(el, engine, actions);
+  sheetRecorder = new SheetRecorder(el, engine, actions);
   new LayerFocusController(el, engine, actions);
   appearance = new AppearanceController(el, starfield, actions);
   header = new HeaderController(el, engine, actions);
@@ -1045,6 +1223,7 @@ function bootstrap() {
     countdown,
     midiStudio,
     practice,
+    composer,
     appearance,
     actions
   });
@@ -1059,6 +1238,14 @@ function bootstrap() {
 
   engine.onLiveNote = (layerIdx, keyIdx, waitingSnapshot) => {
     practice?.handleLiveNote(layerIdx, keyIdx, waitingSnapshot);
+  };
+
+  engine.onLiveNoteStart = (layerIdx, keyIdx, token, perfNow) => {
+    sheetRecorder?.handleNoteStart(layerIdx, keyIdx, token, perfNow);
+  };
+
+  engine.onLiveNoteEnd = (layerIdx, keyIdx, token, perfNow) => {
+    sheetRecorder?.handleNoteEnd(layerIdx, keyIdx, token, perfNow);
   };
 
   engine.onLoopWrapped = () => {
@@ -1079,7 +1266,11 @@ function bootstrap() {
       videoRecorder.stop();
       return;
     }
-    const { playlistAutoNext, loopEnabled, practiceWaitMode, practiceActive } = store.getState();
+    const { playlistAutoNext, loopEnabled, practiceWaitMode, practiceActive, composerActive } = store.getState();
+    if (composerActive && composer?.active) {
+      composer.stopPreview();
+      return;
+    }
     if (playlistAutoNext && !loopEnabled && !practiceWaitMode && !practiceActive) {
       playlist.playNext(true);
     }
@@ -1129,6 +1320,12 @@ function bootstrap() {
       starfield.setAudioLevel(0);
     }
     starfield.render(perfNow);
+
+    if (s.composerActive && composer?.active) {
+      composer.render(perfNow);
+      requestAnimationFrame(mainLoop);
+      return;
+    }
 
     if (s.song) {
       const nowMs = engine.getCurrentTimeMs();

@@ -12,6 +12,7 @@ import {
   loadCustomWallpaper,
   clearCustomWallpaper
 } from '../state/persistence.js';
+import { taskProgress } from './taskProgress.js';
 import { showToast } from './toast.js';
 
 const DEFAULT_APPEARANCE = {
@@ -212,15 +213,29 @@ export class AppearanceController {
 
   async loadWallpaperFile(file) {
     try {
-      const dataUrl = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(reader.error || new Error('Không thể đọc ảnh'));
-        reader.readAsDataURL(file);
-      });
-      await saveCustomWallpaper(dataUrl);
-      this.applyWallpaperDataUrl(dataUrl);
-      store.setState({ hasCustomWallpaper: true }, 'settings:changed');
+      await taskProgress.run(
+        'Tải hình nền tùy chỉnh',
+        async (update) => {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onprogress = (ev) => {
+              if (ev.lengthComputable && ev.total > 0) {
+                update(Math.round((ev.loaded / ev.total) * 65), `Đang đọc ${file.name}`);
+              }
+            };
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error || new Error('Không thể đọc ảnh'));
+            reader.readAsDataURL(file);
+          });
+          update(78, 'Đang lưu bộ nhớ đệm');
+          await saveCustomWallpaper(dataUrl);
+          update(94, 'Đang áp dụng hình nền');
+          this.applyWallpaperDataUrl(dataUrl);
+          store.setState({ hasCustomWallpaper: true }, 'settings:changed');
+          update(100, 'Hoàn tất');
+        },
+        { detail: file.name }
+      );
       showToast(`Đã áp dụng hình nền: ${file.name}`, { type: 'success' });
     } catch (err) {
       showToast(`Lỗi tải hình nền: ${err.message}`, { type: 'error' });

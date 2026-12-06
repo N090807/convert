@@ -42,7 +42,9 @@ function isSustainedGmProgram(prog) {
 export function synthesizeMidiToMonoPcm(parsedMidi, opts = {}) {
   const sampleRate = Math.max(8000, Math.min(48000, Number(opts.sampleRate) || 24000));
   const maxDurationSec = Math.max(10, Number(opts.maxDurationSec) || 600);
+  const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
   const notes = Array.isArray(parsedMidi?.notes) ? parsedMidi.notes : [];
+  if (onProgress) onProgress(0, 'Đang tổng hợp WAV 12 bán cung');
 
   let maxEndSec = 1.0;
   for (let i = 0; i < notes.length; i++) {
@@ -55,8 +57,18 @@ export function synthesizeMidiToMonoPcm(parsedMidi, opts = {}) {
   const invSr = 1 / sampleRate;
 
   let noiseSeed = 123456789;
+  const totalNotes = notes.length;
+  const reportStep = Math.max(1, Math.min(250, Math.ceil(totalNotes / 16)));
+  let lastPct = 0;
 
-  for (let i = 0; i < notes.length; i++) {
+  for (let i = 0; i < totalNotes; i++) {
+    if (onProgress && i > 0 && (i % reportStep === 0)) {
+      const pct = Math.min(85, Math.round((i / totalNotes) * 85));
+      if (pct > lastPct) {
+        lastPct = pct;
+        onProgress(pct, 'Đang tổng hợp WAV 12 bán cung');
+      }
+    }
     const n = notes[i];
     const startSec = Math.max(0, (Number(n.startMs) || 0) / 1000);
     if (startSec >= totalDurSec) continue;
@@ -148,6 +160,7 @@ export function synthesizeMidiToMonoPcm(parsedMidi, opts = {}) {
     }
   }
 
+  if (onProgress) onProgress(100, 'Đã tổng hợp WAV 12 bán cung');
   return { mono, sampleRate, durationSec: totalSamples / sampleRate };
 }
 
@@ -155,8 +168,19 @@ export function synthesizeMidiToMonoPcm(parsedMidi, opts = {}) {
  * Automatically synthesize the parsed MIDI to reference WAV PCM and run Goertzel/RMS DSP audit.
  */
 export function autoSynthesizeAndAuditMidi(parsedMidi, opts = {}) {
-  const { mono, sampleRate, durationSec } = synthesizeMidiToMonoPcm(parsedMidi, opts);
-  const { auditedNotes, stats } = auditNotesWithMonoPcm(parsedMidi.notes, mono, sampleRate, opts);
+  const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
+  const { mono, sampleRate, durationSec } = synthesizeMidiToMonoPcm(parsedMidi, {
+    ...opts,
+    onProgress: onProgress
+      ? (p) => onProgress(Math.round(p * 0.55), 'Đang tổng hợp WAV 12 bán cung')
+      : null
+  });
+  const { auditedNotes, stats } = auditNotesWithMonoPcm(parsedMidi.notes, mono, sampleRate, {
+    ...opts,
+    onProgress: onProgress
+      ? (p) => onProgress(55 + Math.round(p * 0.45), 'Đang lọc âm phổ Goertzel')
+      : null
+  });
   return {
     mono,
     sampleRate,
@@ -242,15 +266,28 @@ export function auditNotesWithMonoPcm(notes, mono, sr, opts = {}) {
   const ghostVelCutoff = Number.isFinite(opts.ghostVelCutoff) ? opts.ghostVelCutoff : 38;
   const pedalDropDb = Number.isFinite(opts.pedalDropDb) ? opts.pedalDropDb : 32;
   const minTrimCheckMs = Number.isFinite(opts.minTrimCheckMs) ? opts.minTrimCheckMs : 450;
+  const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
 
+  if (onProgress) onProgress(0, 'Đang căn chỉnh mốc âm thanh');
   const audioDurSec = mono.length / sr;
   const offsetSec = estimateOnsetOffsetSec(notes, mono, sr);
+  if (onProgress) onProgress(10, 'Đang lọc âm phổ Goertzel');
 
   const auditedNotes = [];
   let ghostNotesRemoved = 0;
   let pedalTailsTrimmed = 0;
+  const totalNotes = notes.length;
+  const reportStep = Math.max(1, Math.min(200, Math.ceil(totalNotes / 18)));
+  let lastPct = 10;
 
-  for (let i = 0; i < notes.length; i++) {
+  for (let i = 0; i < totalNotes; i++) {
+    if (onProgress && i > 0 && (i % reportStep === 0)) {
+      const pct = Math.min(99, 10 + Math.round((i / totalNotes) * 89));
+      if (pct > lastPct) {
+        lastPct = pct;
+        onProgress(pct, 'Đang lọc âm phổ Goertzel');
+      }
+    }
     const item = { ...notes[i] };
     if (item.channel === 9) {
       auditedNotes.push(item);
@@ -306,6 +343,7 @@ export function auditNotesWithMonoPcm(notes, mono, sr, opts = {}) {
     auditedNotes.push(item);
   }
 
+  if (onProgress) onProgress(100, 'Hoàn tất đối chiếu WAV');
   return {
     auditedNotes,
     stats: {

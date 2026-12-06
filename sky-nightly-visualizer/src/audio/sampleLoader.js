@@ -17,6 +17,7 @@ import {
   loadSamplesFromCache,
   clearSamplesCache
 } from '../state/persistence.js';
+import { yieldToMain } from '../utils/asyncYield.js';
 
 const AUDIO_FILE_RE = /^(\d{1,2})\.(mp3|wav|ogg|m4a|flac)$/i;
 const AURORA_VARIANT_KEYS = ['aurora', 'aurora_eh', 'aurora_oo'];
@@ -137,17 +138,26 @@ export class SampleLoader {
     return promise;
   }
 
-  async fetchSingleBuiltin(ctx, builtin) {
+  async fetchSingleBuiltin(ctx, builtin, onFileDone = null) {
     const targetKey = builtin.id.toLowerCase();
     if (this.loadedInstruments.has(targetKey)) return true;
-    if (this.pendingFetches.has(targetKey)) return this.pendingFetches.get(targetKey);
+    if (this.pendingFetches.has(targetKey)) {
+      const ok = await this.pendingFetches.get(targetKey);
+      if (onFileDone) {
+        const count = builtin.isDynamicAurora
+          ? AURORA_VARIANT_KEYS.reduce((s, vk) => s + (resolveBuiltinInstrument(vk)?.files?.length || 0), 0)
+          : (builtin.files?.length || 0);
+        for (let i = 0; i < count; i++) onFileDone(builtin.displayName || builtin.id);
+      }
+      return ok;
+    }
 
     const job = (async () => {
       if (builtin.isDynamicAurora) {
         const variantDefs = AURORA_VARIANT_KEYS
           .map((vk) => resolveBuiltinInstrument(vk))
           .filter(Boolean);
-        const results = await Promise.all(variantDefs.map((v) => this.fetchSingleBuiltin(ctx, v)));
+        const results = await Promise.all(variantDefs.map((v) => this.fetchSingleBuiltin(ctx, v, onFileDone)));
         if (results.some(Boolean)) {
           this.loadedInstruments.add(targetKey);
           this.loadedInstrumentNames.set(targetKey, builtin.id);
@@ -164,6 +174,7 @@ export class SampleLoader {
           this.sampleMap.set(`${targetKey}/${k}`, decoded);
           okCount++;
         }
+        if (onFileDone) onFileDone(builtin.displayName || builtin.id);
       }));
 
       if (okCount > 0) {
@@ -182,17 +193,50 @@ export class SampleLoader {
     }
   }
 
-  async autoFetchSamples(ctx, instrumentNames) {
+  countUncachedBuiltinFiles(instrumentNames) {
+    const unique = [...new Set((instrumentNames || []).filter(Boolean))];
+    const seen = new Set();
+    let total = 0;
+    for (const instName of unique) {
+      const builtin = resolveBuiltinInstrument(instName);
+      if (!builtin) continue;
+      if (builtin.isDynamicAurora) {
+        for (const vk of AURORA_VARIANT_KEYS) {
+          const vd = resolveBuiltinInstrument(vk);
+          if (vd && !seen.has(vd.id) && !this.loadedInstruments.has(vd.id.toLowerCase())) {
+            seen.add(vd.id);
+            total += vd.files.length;
+          }
+        }
+      } else if (!seen.has(builtin.id) && !this.loadedInstruments.has(builtin.id.toLowerCase())) {
+        seen.add(builtin.id);
+        total += builtin.files.length;
+      }
+    }
+    return total;
+  }
+
+  async autoFetchSamples(ctx, instrumentNames, opts = {}) {
     if (typeof location !== 'undefined' && location.protocol === 'file:') return 0;
     if (!ctx) return 0;
 
+    const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
     const unique = [...new Set((instrumentNames || []).filter(Boolean))];
+    const totalFiles = onProgress ? this.countUncachedBuiltinFiles(unique) : 0;
+    let doneFiles = 0;
+    const notifyFile = (instName) => {
+      if (!onProgress || totalFiles <= 0) return;
+      doneFiles = Math.min(totalFiles, doneFiles + 1);
+      const pct = Math.min(100, Math.round((doneFiles / totalFiles) * 100));
+      onProgress({ done: doneFiles, total: totalFiles, pct, instName });
+    };
+
     let loadedCount = 0;
 
     await Promise.all(unique.map(async (instName) => {
       const builtin = resolveBuiltinInstrument(instName);
       if (builtin) {
-        const ok = await this.fetchSingleBuiltin(ctx, builtin);
+        const ok = await this.fetchSingleBuiltin(ctx, builtin, notifyFile);
         if (ok) loadedCount++;
         return;
       }
@@ -234,8 +278,9 @@ export class SampleLoader {
     return loadedCount;
   }
 
-  async loadSamplesFromFileList(ctx, fileList) {
+  async loadSamplesFromFileList(ctx, fileList, opts = {}) {
     if (!ctx) return { decodedCount: 0, instrumentsFound: [] };
+    const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
     const files = Array.from(fileList || []);
     let decodedCount = 0;
     const instrumentsFound = new Set();
@@ -256,7 +301,11 @@ export class SampleLoader {
       jobs.push({ file, keyIdx, folderName, instKey });
     }
 
-    const BATCH_SIZE = 16;
+    const BATCH_SIZE = 8;
+    let processed = 0;
+    if (onProgress && jobs.length > 0) {
+      onProgress({ done: 0, total: jobs.length, pct: 4, stage: 'Đang giải mã mẫu âm thanh' });
+    }
     for (let i = 0; i < jobs.length; i += BATCH_SIZE) {
       const batch = jobs.slice(i, i + BATCH_SIZE);
       await Promise.all(batch.map(async ({ file, keyIdx, folderName, instKey }) => {
@@ -279,7 +328,13 @@ export class SampleLoader {
           });
           decodedCount++;
         } catch (_) {}
+        processed++;
       }));
+      if (onProgress && jobs.length > 0) {
+        const pct = Math.min(90, Math.round((processed / jobs.length) * 90));
+        onProgress({ done: processed, total: jobs.length, pct, stage: 'Đang giải mã mẫu âm thanh' });
+      }
+      await yieldToMain();
     }
 
     for (const inst of instrumentsFound) {
@@ -287,25 +342,30 @@ export class SampleLoader {
     }
 
     if (cacheEntries.length > 0) {
+      if (onProgress) onProgress({ done: jobs.length, total: jobs.length, pct: 95, stage: 'Đang lưu bộ nhớ đệm' });
       await saveSamplesToCache(cacheEntries);
     }
+    if (onProgress) onProgress({ done: jobs.length, total: jobs.length, pct: 100, stage: 'Hoàn tất' });
 
     return { decodedCount, instrumentsFound: [...instrumentsFound] };
   }
 
-  async restoreCachedSamples(ctx) {
+  async restoreCachedSamples(ctx, opts = {}) {
     if (!ctx || this.cacheRestored) return { decodedCount: 0, instrumentsFound: [] };
     this.cacheRestored = true;
+    const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
     const records = await loadSamplesFromCache();
     if (!records.length) return { decodedCount: 0, instrumentsFound: [] };
 
     let decodedCount = 0;
+    let processed = 0;
     const instrumentsFound = new Set();
-    const BATCH_SIZE = 16;
+    const BATCH_SIZE = 8;
 
     for (let i = 0; i < records.length; i += BATCH_SIZE) {
       const batch = records.slice(i, i + BATCH_SIZE);
       await Promise.all(batch.map(async (rec) => {
+        processed++;
         if (!rec || !rec.arrayBuffer || !rec.id) return;
         if (this.sampleMap.has(rec.id)) return;
         try {
@@ -323,6 +383,11 @@ export class SampleLoader {
           decodedCount++;
         } catch (_) {}
       }));
+      if (onProgress) {
+        const pct = Math.min(100, Math.round((processed / Math.max(1, records.length)) * 100));
+        onProgress({ done: processed, total: records.length, pct });
+      }
+      await yieldToMain();
     }
 
     return { decodedCount, instrumentsFound: [...instrumentsFound] };

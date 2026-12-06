@@ -80,6 +80,7 @@ export const store = createStore({
   focusLayer: -1,
   practiceActive: false,
   practiceLayer: -1,
+  composerActive: false,
   showApproach: true,
   themeId: 'night',
   bgEffect: 'stars',

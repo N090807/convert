@@ -27,7 +27,7 @@ export function cleanFileBaseTitle(sourceFileName) {
   return raw;
 }
 
-function stripTrailingInstrumentSuffix(title) {
+export function stripTrailingInstrumentSuffix(title) {
   const str = String(title || '').trim();
   const sepIdx = str.lastIndexOf(' - ');
   if (sepIdx <= 0) return str;

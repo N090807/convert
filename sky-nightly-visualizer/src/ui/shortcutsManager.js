@@ -19,6 +19,7 @@ export class ShortcutsManager {
     this.countdown = deps.countdown;
     this.midiStudio = deps.midiStudio || null;
     this.practice = deps.practice || null;
+    this.composer = deps.composer || null;
     this.appearance = deps.appearance || null;
     this.actions = deps.actions;
 
@@ -73,6 +74,10 @@ export class ShortcutsManager {
         this.header.closeAllMenus();
         return;
       }
+      if (this.composer?.active) {
+        this.composer.handleKeyDown(e);
+        return;
+      }
       if (this.practice?.active) {
         this.practice.close();
         return;
@@ -101,6 +106,12 @@ export class ShortcutsManager {
 
     // Ignore background playback/navigation shortcuts while Help or MIDI Studio modal is open
     if (this.header.isHelpOpen?.() || this.midiStudio?.isOpen()) {
+      return;
+    }
+
+    // Sheet Studio owns keyboard shortcuts & 15-key step input while active
+    if (this.composer?.active) {
+      this.composer.handleKeyDown(e);
       return;
     }
 

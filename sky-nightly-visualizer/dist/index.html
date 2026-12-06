@@ -5,8 +5,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sky Nightly Visualizer</title>
-  <script type="module" crossorigin src="./assets/index-VEsC8rUD.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-Kym49Cqs.css">
+  <script type="module" crossorigin src="./assets/index-BGqlCf9r.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BrjD22ab.css">
 </head>
 
 <body>
@@ -21,6 +21,25 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="task-progress-top-bar" id="taskProgressTopBar" aria-hidden="true">
+    <div class="task-progress-top-fill" id="taskProgressTopFill"></div>
+  </div>
+  <div class="task-progress-pill" id="taskProgressPill" role="status" aria-live="polite">
+    <svg class="task-progress-spinner" width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <circle cx="10" cy="10" r="7.25" stroke="currentColor" stroke-opacity="0.22" stroke-width="2" />
+      <path d="M10 2.75a7.25 7.25 0 0 1 7.25 7.25" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+    </svg>
+    <div class="task-progress-body">
+      <div class="task-progress-head">
+        <span class="task-progress-title" id="taskProgressTitle">Đang xử lý</span>
+        <span class="task-progress-meta" id="taskProgressMeta">0%</span>
+      </div>
+      <div class="task-progress-track">
+        <div class="task-progress-track-fill" id="taskProgressTrackFill"></div>
+      </div>
+    </div>
+  </div>
 
   <div class="countdown-overlay hidden" id="countdownOverlay">
     <div class="countdown-ring">
@@ -74,6 +93,11 @@
           <span>Luyện tập</span>
         </button>
 
+        <button type="button" id="openComposerBtn" title="Mở Sheet Studio để chỉnh sửa hoặc tạo bản nhạc Sky v5">
+          <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.75l2.75 2.75-8.9 8.9-3.6.85.85-3.6z"/><path d="M11.6 5.65l2.75 2.75"/></svg>
+          <span>Sửa sheet</span>
+        </button>
+
         <div class="menu-anchor" id="fileMenuAnchor">
           <button type="button" id="fileMenuBtn" aria-haspopup="true" aria-expanded="false"
             title="Mở tệp nhạc, thêm lời hoặc xuất bản nhạc">
@@ -89,6 +113,10 @@
             <button type="button" class="menu-item accent" id="openMidiStudioMenuBtn" role="menuitem">
               <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v10M10 5v10M16 5v10"/><circle cx="4" cy="8.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="10" cy="12.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="16" cy="7.5" r="1.75" fill="currentColor" stroke="none"/></svg>
               <span>Chuyển MIDI sang Sky (.mid)</span>
+            </button>
+            <button type="button" class="menu-item" id="newSheetMenuBtn" role="menuitem">
+              <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.75l2.75 2.75-8.9 8.9-3.6.85.85-3.6z"/><path d="M11.6 5.65l2.75 2.75"/></svg>
+              <span>Tạo sheet trống (Studio v5)</span>
             </button>
             <label class="menu-item" for="lrcInput" role="menuitem">
               <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h12M4 10h9M4 14.5h11"/></svg>
@@ -202,11 +230,6 @@
                   <span class="popover-sub-label">Chủ đề nền</span>
                   <select id="themeSelect" class="popover-select"></select>
                 </div>
-                <div class="popover-row">
-                  <span class="popover-sub-label">Độ vang (<span id="reverbWetVal">30%</span>)</span>
-                  <input type="range" id="reverbWetSlider" min="0" max="100" step="1" value="30"
-                    class="popover-slider" />
-                </div>
                 <label class="popover-toggle">
                   <span>Ngân dài nốt nhạc (H)</span>
                   <input type="checkbox" id="sustainToggleChk" checked />
@@ -215,6 +238,25 @@
                   <span>Vòng tròn báo nốt sắp tới (A)</span>
                   <input type="checkbox" id="approachToggleChk" checked />
                 </label>
+              </div>
+
+              <div class="popover-divider"></div>
+
+              <div class="popover-section">
+                <div class="popover-title">Vang không gian (Reverb)</div>
+                <label class="popover-toggle">
+                  <span>Bật Reverb</span>
+                  <input type="checkbox" id="reverbToggleChk" checked />
+                </label>
+                <div class="popover-row">
+                  <span class="popover-sub-label">Không gian</span>
+                  <select id="reverbPresetSelect" class="popover-select"></select>
+                </div>
+                <div class="popover-row">
+                  <span class="popover-sub-label">Độ vang (<span id="reverbWetVal">30%</span>)</span>
+                  <input type="range" id="reverbWetSlider" min="0" max="100" step="1" value="30"
+                    class="popover-slider" />
+                </div>
               </div>
 
               <div class="popover-divider"></div>
@@ -248,11 +290,7 @@
 
             <div class="settings-tab-pane hidden" id="settingsTabAdvanced">
               <div class="popover-section">
-                <div class="popover-title">Không gian &amp; Cao độ</div>
-                <div class="popover-row">
-                  <span class="popover-sub-label">Kiểu không gian vang</span>
-                  <select id="reverbPresetSelect" class="popover-select"></select>
-                </div>
+                <div class="popover-title">Âm thanh &amp; Cao độ</div>
                 <label class="popover-toggle">
                   <span>Tự động tách loa Trái–Phải</span>
                   <input type="checkbox" id="stereoStageChk" checked />
@@ -390,6 +428,11 @@
             <span>Chuyển MIDI sang Sky</span>
           </button>
           <span class="welcome-dot">·</span>
+          <button type="button" class="text-link-btn" id="emptyComposerBtn">
+            <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.75l2.75 2.75-8.9 8.9-3.6.85.85-3.6z"/><path d="M11.6 5.65l2.75 2.75"/></svg>
+            <span>Tạo / Sửa sheet</span>
+          </button>
+          <span class="welcome-dot">·</span>
           <button type="button" class="text-link-btn" id="emptyHelpBtn">
             <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.25"/><path d="M8.1 7.9a2.1 2.1 0 0 1 3.9 1c0 1.4-2 1.65-2 2.85"/><circle cx="10" cy="14.2" r="0.85" fill="currentColor" stroke="none"/></svg>
             <span>Hướng dẫn &amp; Phím tắt</span>
@@ -504,6 +547,158 @@
           </div>
         </div>
       </section>
+
+      <section class="composer-studio hidden" id="composerStudio" aria-label="Sheet Studio v5">
+        <div class="composer-topbar">
+          <div class="composer-meta-group">
+            <input type="text" id="composerTitleInput" class="composer-title-input" value="Bản nhạc mới"
+              placeholder="Tên bản nhạc" aria-label="Tên bản nhạc" />
+            <label class="composer-field" for="composerBpmInput">
+              <span>BPM</span>
+              <input type="number" id="composerBpmInput" class="composer-bpm-input" min="40" max="400" step="1"
+                value="120" />
+            </label>
+            <label class="composer-field" for="composerPitchSelect">
+              <span>Tông</span>
+              <select id="composerPitchSelect" class="popover-select composer-pitch-select"></select>
+            </label>
+          </div>
+          <div class="composer-action-group">
+            <button type="button" id="composerPlayBtn" title="Nghe thử từ cột hiện tại (Space)">
+              <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M6.5 4.75l9.5 5.25-9.5 5.25z" fill="currentColor"/></svg>
+              <span>Nghe thử</span>
+            </button>
+            <button type="button" id="composerApplyBtn" class="primary" title="Áp dụng sheet đã sửa vào trình phát">
+              <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 10.5l3.75 3.75L15.5 6.5"/></svg>
+              <span>Áp dụng</span>
+            </button>
+            <button type="button" id="composerExportBtn" class="export-btn" title="Tải tệp Hybrid JSON (.json)">
+              <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5v9M6.5 9.25L10 12.75l3.5-3.5"/><path d="M4 15.5h12"/></svg>
+              <span>Xuất .json</span>
+            </button>
+            <button type="button" id="composerExitBtn" title="Đóng Sheet Studio (Esc)">
+              <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
+              <span>Thoát</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="composer-toolbar">
+          <div class="seg-group composer-seg" id="composerToolGroup" role="group" aria-label="Công cụ">
+            <button type="button" data-tool="draw" class="active" title="Vẽ nốt (kéo ngang để ngân dài)">
+              <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.75l2.75 2.75-8.9 8.9-3.6.85.85-3.6z"/><path d="M11.6 5.65l2.75 2.75"/></svg>
+              <span>Vẽ</span>
+            </button>
+            <button type="button" data-tool="erase" title="Xóa nốt (hoặc chuột phải)">
+              <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.75 4.25l4 4-6.75 6.75H5.25l-2-2z"/><path d="M8.5 7.5l4 4M9 15h7"/></svg>
+              <span>Xóa</span>
+            </button>
+            <button type="button" data-tool="select" title="Chọn vùng cột (hoặc Shift+Mũi tên)">
+              <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h3M13 4h3v3M16 13v3h-3M7 16H4v-3"/><path d="M4 10h0M16 10h0M10 4h0M10 16h0"/></svg>
+              <span>Chọn</span>
+            </button>
+          </div>
+
+          <span class="composer-toolbar-sep" aria-hidden="true"></span>
+
+          <div class="seg-group composer-seg" id="composerTempoGroup" role="group" aria-label="Chia nhịp cột">
+            <button type="button" data-tc="0" class="active" title="Nhịp cột 1x">1x</button>
+            <button type="button" data-tc="1" title="Chia đôi 1/2">1/2</button>
+            <button type="button" data-tc="2" title="Chia tư 1/4">1/4</button>
+            <button type="button" data-tc="3" title="Chia tám 1/8">1/8</button>
+          </div>
+
+          <span class="composer-toolbar-sep" aria-hidden="true"></span>
+
+          <div class="composer-toolbar-group">
+            <button type="button" id="composerInsertColBtn" title="Chèn 1 cột tại vị trí con trỏ">
+              <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>
+              <span>Chèn cột</span>
+            </button>
+            <button type="button" id="composerAppend16Btn" title="Thêm 16 cột vào cuối bài">+16 cột</button>
+            <button type="button" id="composerDeleteColBtn" title="Xóa cột hoặc vùng cột đang chọn">Xóa cột</button>
+            <button type="button" id="composerBreakpointBtn" title="Đặt / bỏ mốc phân trang tại cột hiện tại">
+              <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 16.5V3.75"/><path d="M5 4.25h9.25l-1.9 3.1 1.9 3.15H5"/></svg>
+              <span>Ngắt trang</span>
+            </button>
+          </div>
+
+          <span class="composer-toolbar-sep" aria-hidden="true"></span>
+
+          <div class="composer-toolbar-group">
+            <button type="button" id="composerCopyBtn" title="Sao chép vùng chọn (Ctrl+C)">
+              <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.5" height="9.5" rx="1.75"/><path d="M13 7V5.25A1.75 1.75 0 0 0 11.25 3.5h-6A1.75 1.75 0 0 0 3.5 5.25v6A1.75 1.75 0 0 0 5.25 13H7"/></svg>
+              <span>Chép</span>
+            </button>
+            <button type="button" id="composerPasteBtn" title="Dán tại cột hiện tại (Ctrl+V)" disabled>
+              <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="5" width="11" height="12" rx="1.75"/><path d="M7.5 5V3.75a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V5"/><path d="M7.5 10h5M7.5 13h3.5"/></svg>
+              <span>Dán</span>
+            </button>
+            <button type="button" id="composerClearSelBtn" title="Xóa toàn bộ nốt trong cột/vùng chọn (Del)">Dọn nốt</button>
+          </div>
+
+          <span class="composer-toolbar-sep" aria-hidden="true"></span>
+
+          <div class="composer-toolbar-group">
+            <button type="button" id="composerUndoBtn" class="mini-btn" title="Hoàn tác (Ctrl+Z)" disabled>
+              <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 6.5H12.5a4 4 0 1 1 0 8H8"/><path d="M9 4L5.5 6.5 9 9"/></svg>
+            </button>
+            <button type="button" id="composerRedoBtn" class="mini-btn" title="Làm lại (Ctrl+Y)" disabled>
+              <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5H7.5a4 4 0 1 0 0 8H12"/><path d="M11 4l3.5 2.5L11 9"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="composer-body">
+          <aside class="composer-panel">
+            <div class="composer-panel-head">
+              <span>Tầng nhạc cụ</span>
+              <button type="button" id="composerAddLayerBtn" class="mini-btn" title="Thêm tầng nhạc cụ mới">
+                <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>
+              </button>
+            </div>
+            <div class="composer-layer-list" id="composerLayerList"></div>
+          </aside>
+
+          <div class="composer-panel composer-grid-panel">
+            <div class="composer-grid-wrap">
+              <canvas id="composerGridCanvas"></canvas>
+            </div>
+            <div class="composer-grid-footer">
+              <span id="composerStatusText">Cột 1 / 32 · 0 nốt · 1 tầng</span>
+              <span>Kéo ngang để ngân · Chuột phải để xóa · Cuộn để dịch</span>
+            </div>
+          </div>
+
+          <aside class="composer-panel composer-pad-panel">
+            <div class="composer-panel-head">
+              <span>Bàn phím nhập nốt</span>
+            </div>
+            <div class="composer-pad-body">
+              <div class="composer-pad-canvas-wrap">
+                <canvas id="composerPadCanvas"></canvas>
+              </div>
+              <div class="composer-pad-nav">
+                <button type="button" id="composerPrevColBtn" title="Cột trước (←)">
+                  <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
+                  <span>Trước</span>
+                </button>
+                <button type="button" id="composerNextColBtn" title="Cột sau (→)">
+                  <span>Sau</span>
+                  <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5l5 5-5 5"/></svg>
+                </button>
+              </div>
+              <label class="popover-toggle">
+                <span>Tự qua cột sau khi nhập</span>
+                <input type="checkbox" id="composerAutoStepChk" />
+              </label>
+              <div class="composer-pad-hint">
+                Bấm ô hoặc gõ bàn phím <code>Y–P</code> · <code>H–;</code> · <code>N–/</code> để bật/tắt nốt tại cột đang chọn. Nhấn <code>Space</code> để nghe thử.
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
     </main>
 
     <div class="phone-lyric-line hidden" id="phoneLyricLine"></div>
@@ -528,6 +723,17 @@
             <span id="freePlayPitchLabel" class="transpose-val">0</span>
             <button type="button" id="freePlayPitchUpBtn" class="mini-btn" title="Tăng nửa cung">+</button>
           </div>
+          <div class="free-play-metro-wrap" title="Máy đánh nhịp & BPM khi ghi sheet">
+            <button type="button" id="freePlayMetroBtn" class="mini-btn" aria-pressed="false" title="Bật / tắt máy đánh nhịp">
+              <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.25 16.5l3-12.5h1.5l3 12.5z"/><path d="M5 16.5h10M10 13.25l4.25-6.5"/></svg>
+            </button>
+            <input type="number" id="freePlayBpmInput" class="free-play-bpm-input" min="40" max="320" step="1"
+              value="120" title="BPM cho bản ghi sheet" aria-label="BPM ghi sheet" />
+          </div>
+          <button type="button" id="freePlaySheetRecBtn" title="Ghi phần đánh tự do thành bản nhạc Skysheet (.json)">
+            <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5V5.2l7-1.45v9.25"/><circle cx="6.5" cy="14.75" r="2"/><circle cx="13.5" cy="13.25" r="2"/></svg>
+            <span>Ghi sheet</span>
+          </button>
           <button type="button" id="freePlayRecBtn" class="export-btn" title="Ghi màn biểu diễn thành tệp video .webm">
             <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.75"/><circle cx="10" cy="10" r="3.25" fill="currentColor" stroke="none"/></svg>
             <span>Quay video</span>
@@ -916,6 +1122,16 @@
             </div>
           </div>
         </details>
+
+        <div class="midi-progress-wrap hidden" id="midiProgressWrap" role="status" aria-live="polite">
+          <div class="midi-progress-head">
+            <span class="midi-progress-label" id="midiProgressLabel">Đang xử lý tệp MIDI...</span>
+            <span class="midi-progress-pct" id="midiProgressPct">0%</span>
+          </div>
+          <div class="midi-progress-track">
+            <div class="midi-progress-fill" id="midiProgressFill"></div>
+          </div>
+        </div>
 
         <div class="midi-audit-bar empty" id="midiAuditBadges"></div>
       </div>

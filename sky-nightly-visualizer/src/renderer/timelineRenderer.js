@@ -3,6 +3,7 @@
  */
 
 import { rgba } from '../config/palette.js';
+import { yieldToMain } from '../utils/asyncYield.js';
 import { canvasManager } from './canvasManager.js';
 
 export function buildTimelineDensityBitmap(song, globalSustainEnabled) {
@@ -41,6 +42,59 @@ export function buildTimelineDensityBitmap(song, globalSustainEnabled) {
       ctx.fillRect(x, y, 2, drawH);
     }
   }
+  return off;
+}
+
+/**
+ * Chunked async timeline density bitmap builder so huge multi-layer songs (>1,200 notes)
+ * never cause a main-thread frame hitch on load.
+ */
+export async function buildTimelineDensityBitmapAsync(song, globalSustainEnabled, isCancelled = null) {
+  if (!song || !Array.isArray(song.notes) || song.notes.length <= 1200 || song.durationMs <= 0) {
+    return buildTimelineDensityBitmap(song, globalSustainEnabled);
+  }
+
+  const w = 1200;
+  const h = 60;
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const ctx = off.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+
+  const layerCount = Math.max(1, song.layers.length);
+  const bandH = Math.max(2.5, (h - 8) / layerCount);
+  const drawH = Math.max(1.8, bandH - 1.2);
+  const notes = song.notes;
+  const chunkSize = 1500;
+
+  for (let start = 0; start < notes.length; start += chunkSize) {
+    if (isCancelled && isCancelled()) return null;
+    const end = Math.min(notes.length, start + chunkSize);
+    for (let i = start; i < end; i++) {
+      const n = notes[i];
+      const layer = song.layers[n.layer];
+      if (!layer) continue;
+      const x = Math.floor((n.time / song.durationMs) * w);
+      const y = 4 + n.layer * bandH;
+      const isRibbon = globalSustainEnabled && layer.sustainEnabled && n.isHeld && n.durationMs >= 150;
+
+      if (isRibbon) {
+        const rw = Math.max(3, Math.ceil((n.durationMs / song.durationMs) * w));
+        ctx.fillStyle = rgba(layer.rgb, 0.45);
+        ctx.fillRect(x, y, rw, drawH);
+        ctx.fillStyle = rgba(layer.rgb, 0.95);
+        ctx.fillRect(x, y, 2, drawH);
+      } else {
+        ctx.fillStyle = rgba(layer.rgb, 0.78);
+        ctx.fillRect(x, y, 2, drawH);
+      }
+    }
+    if (end < notes.length) {
+      await yieldToMain();
+    }
+  }
+  if (isCancelled && isCancelled()) return null;
   return off;
 }
 

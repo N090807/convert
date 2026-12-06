@@ -8,7 +8,7 @@
 
 import { formatTime } from '../config/skyConstants.js';
 import { canvasManager } from '../renderer/canvasManager.js';
-import { buildTimelineDensityBitmap } from '../renderer/timelineRenderer.js';
+import { buildTimelineDensityBitmap, buildTimelineDensityBitmapAsync } from '../renderer/timelineRenderer.js';
 import { store } from '../state/store.js';
 import { saveSettings } from '../state/persistence.js';
 import { showToast } from './toast.js';
@@ -70,9 +70,21 @@ export class TransportDock {
   }
 
   rebuildBitmap() {
+    const seq = (this._bitmapSeq || 0) + 1;
+    this._bitmapSeq = seq;
     const { song, globalSustainEnabled } = store.getState();
-    const bitmap = buildTimelineDensityBitmap(song, globalSustainEnabled);
-    store.setState({ timelineBitmap: bitmap }, null);
+    if (!song || !Array.isArray(song.notes) || song.notes.length <= 1200) {
+      const bitmap = buildTimelineDensityBitmap(song, globalSustainEnabled);
+      store.setState({ timelineBitmap: bitmap }, null);
+      return;
+    }
+    buildTimelineDensityBitmapAsync(song, globalSustainEnabled, () => this._bitmapSeq !== seq)
+      .then((bitmap) => {
+        if (bitmap && this._bitmapSeq === seq) {
+          store.setState({ timelineBitmap: bitmap }, null);
+        }
+      })
+      .catch(() => {});
   }
 
   syncPlayButton() {
