@@ -1,0 +1,437 @@
+/**
+ * Multi-Layer Grid View:
+ * Safe DOM construction (XSS-free), ResizeObserver Canvas registration,
+ * per-layer Sustain / Mute / Solo / Volume (0-400%) / Instrument selector & Reset.
+ */
+
+import { LAYER_VOL_MAX } from '../config/skyConstants.js';
+import { resolveBuiltinInstrument } from '../config/instruments.js';
+import { canvasManager } from '../renderer/canvasManager.js';
+import { drawLayerIconBadgeSVG } from '../renderer/skyBoardRenderer.js';
+import { store } from '../state/store.js';
+
+export function getLayerMaxVol(layer) {
+  return Math.max(LAYER_VOL_MAX, Math.ceil((layer.defaultVolume || 100) / 50) * 50);
+}
+
+export function findMatchingSelectValue(selectEl, targetName) {
+  if (!targetName) return '';
+  const selLower = targetName.trim().toLowerCase();
+  for (const opt of selectEl.options) {
+    if (opt.value.toLowerCase() === selLower) return opt.value;
+  }
+  const resolved = resolveBuiltinInstrument(targetName);
+  if (resolved) {
+    const resLower = resolved.id.toLowerCase();
+    for (const opt of selectEl.options) {
+      if (opt.value.toLowerCase() === resLower) return opt.value;
+    }
+  }
+  return '';
+}
+
+export function populateInstrumentSelect(selectEl, catalog, selectedName) {
+  const { builtin = [], custom = [], synth = [] } = catalog;
+  selectEl.innerHTML = '';
+
+  const makeOpt = (item, prefix) => {
+    const opt = document.createElement('option');
+    opt.value = item.id;
+    const susTag = item.isSustainable ? ' 〰' : '';
+    opt.textContent = `${prefix}${item.label}${susTag}`;
+    return opt;
+  };
+
+  if (custom.length > 0) {
+    const grpCustom = document.createElement('optgroup');
+    grpCustom.label = 'Sample tùy chỉnh đã nạp (● · 〰 kéo được)';
+    custom.forEach((item) => grpCustom.appendChild(makeOpt(item, '● ')));
+    selectEl.appendChild(grpCustom);
+  }
+
+  if (builtin.length > 0) {
+    const grpBuiltin = document.createElement('optgroup');
+    grpBuiltin.label = 'Nhạc cụ Sky mặc định (44 bộ mẫu · 〰 kéo được)';
+    builtin.forEach((item) => grpBuiltin.appendChild(makeOpt(item, item.isLoaded ? '● ' : '◈ ')));
+    selectEl.appendChild(grpBuiltin);
+  }
+
+  if (synth.length > 0) {
+    const grpSynth = document.createElement('optgroup');
+    grpSynth.label = 'Nhạc cụ Synth dự phòng (〰 kéo được)';
+    synth.forEach((item) => grpSynth.appendChild(makeOpt(item, '')));
+    selectEl.appendChild(grpSynth);
+  }
+
+  const matched = findMatchingSelectValue(selectEl, selectedName);
+  if (matched) selectEl.value = matched;
+}
+
+export class MultiGridView {
+  constructor(containerEl, engine, interaction, actions) {
+    this.containerEl = containerEl;
+    this.engine = engine;
+    this.interaction = interaction;
+    this.actions = actions;
+    this.cards = [];
+
+    store.on('song:loaded', (song) => this.build(song));
+    store.on('layer:updated', ({ index }) => this.syncLayer(index));
+    store.on('layers:reset', () => this.syncAll());
+    store.on('samples:updated', () => this.refreshInstrumentDropdowns());
+    store.on('focus:changed', () => this.applyFocus());
+    store.on('view:changed', ({ viewMode }) => {
+      this.containerEl.classList.toggle('hidden', viewMode !== 'multi');
+    });
+  }
+
+  destroyCards() {
+    for (const c of this.cards) {
+      canvasManager.unregister(c.canvas);
+    }
+    this.cards = [];
+    this.containerEl.innerHTML = '';
+  }
+
+  build(song) {
+    this.destroyCards();
+    if (!song) return;
+
+    this.containerEl.className = 'multi-grid';
+    if (song.layers.length === 1) this.containerEl.classList.add('cols-1');
+    else if (song.layers.length === 2) this.containerEl.classList.add('cols-2');
+    else if (song.layers.length === 3) this.containerEl.classList.add('cols-3');
+
+    const catalog = this.engine.getInstrumentCatalog();
+
+    song.layers.forEach((layer, idx) => {
+      const card = document.createElement('div');
+      card.className = 'layer-card resting';
+      card.style.setProperty('--layer-color', layer.color);
+      const maxVol = getLayerMaxVol(layer);
+
+      // Head
+      const head = document.createElement('div');
+      head.className = 'layer-head';
+      if (song.layers.length > 1) {
+        head.title = 'Bấm vào đây để xem riêng đàn này';
+      }
+
+      const idWrap = document.createElement('div');
+      idWrap.className = 'layer-id';
+
+      const iconBadge = document.createElement('span');
+      iconBadge.className = 'layer-icon-badge';
+      iconBadge.title = `Icon: ${layer.icon}`;
+      iconBadge.innerHTML = drawLayerIconBadgeSVG(layer.icon);
+
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'layer-title-wrap';
+
+      const aliasEl = document.createElement('div');
+      aliasEl.className = 'layer-alias';
+      aliasEl.textContent = layer.alias;
+      aliasEl.title = layer.alias;
+
+      const subEl = document.createElement('div');
+      subEl.className = 'layer-sub';
+
+      const idxSpan = document.createElement('span');
+      idxSpan.textContent = `#${idx + 1}`;
+
+      const instSelect = document.createElement('select');
+      instSelect.className = 'layer-inst-select';
+      instSelect.title = 'Đổi nhạc cụ cho tầng này (● = đã nạp sample · 〰 = kéo được)';
+      populateInstrumentSelect(instSelect, catalog, layer.name);
+
+      const pitchTag = document.createElement('span');
+      pitchTag.className = 'pitch-tag';
+      pitchTag.textContent = `[${layer.pitch}]`;
+
+      subEl.append(idxSpan, instSelect, pitchTag);
+      titleWrap.append(aliasEl, subEl);
+      idWrap.append(iconBadge, titleWrap);
+
+      const controls = document.createElement('div');
+      controls.className = 'layer-controls';
+
+      const muteBtn = document.createElement('button');
+      muteBtn.type = 'button';
+      muteBtn.className = 'mini-btn mute-btn';
+      muteBtn.textContent = '🔊';
+      muteBtn.title = 'Tắt / Bật tiếng cây đàn này';
+
+      const soloBtn = document.createElement('button');
+      soloBtn.type = 'button';
+      soloBtn.className = 'mini-btn solo-btn';
+      soloBtn.style.width = 'auto';
+      soloBtn.style.padding = '0 6px';
+      soloBtn.textContent = 'Solo';
+      soloBtn.title = 'Chỉ nghe riêng cây đàn này';
+
+      const mixerBtn = document.createElement('button');
+      mixerBtn.type = 'button';
+      mixerBtn.className = 'mini-btn mixer-btn';
+      mixerBtn.textContent = '🎚';
+      mixerBtn.title = 'Mở chỉnh âm lượng, chế độ ngân & vị trí loa';
+
+      const focusBtn = document.createElement('button');
+      focusBtn.type = 'button';
+      focusBtn.className = `mini-btn focus-btn${song.layers.length === 1 ? ' hidden' : ''}`;
+      focusBtn.textContent = '⤢';
+      focusBtn.title = `Xem riêng đàn này (phím ${idx < 9 ? idx + 1 : 'số'})`;
+
+      const practiceBtn = document.createElement('button');
+      practiceBtn.type = 'button';
+      practiceBtn.className = `mini-btn practice-btn${song.isFreePlay ? ' hidden' : ''}`;
+      practiceBtn.textContent = '🎯';
+      practiceBtn.title = 'Luyện tập riêng đàn này';
+
+      controls.append(muteBtn, soloBtn, mixerBtn, focusBtn, practiceBtn);
+      head.append(idWrap, controls);
+
+      // Collapsible Mixer Row (expanded automatically for single-layer / Free Play, collapsed by default for multi-layer)
+      const startExpanded = song.layers.length === 1;
+      const volRow = document.createElement('div');
+      volRow.className = `layer-vol-row${startExpanded ? '' : ' hidden'}`;
+      mixerBtn.classList.toggle('active', startExpanded);
+
+      const volIcon = document.createElement('span');
+      volIcon.className = 'layer-vol-icon';
+      volIcon.textContent = 'Vol';
+      volIcon.title = `Âm lượng đàn này (0%–${maxVol}%)`;
+
+      const volSlider = document.createElement('input');
+      volSlider.type = 'range';
+      volSlider.className = 'layer-vol-slider';
+      volSlider.min = '0';
+      volSlider.max = String(maxVol);
+      volSlider.step = '1';
+      volSlider.value = String(Math.round(layer.volume));
+      volSlider.title = `Kéo chỉnh 0%–${maxVol}% · Nhấp đúp để đặt lại (${layer.defaultVolume}%)`;
+
+      const volWrap = document.createElement('div');
+      volWrap.className = 'layer-vol-input-wrap';
+      volWrap.title = `Nhập trực tiếp giá trị 0–${maxVol}%`;
+
+      const volNum = document.createElement('input');
+      volNum.type = 'number';
+      volNum.className = 'layer-vol-num';
+      volNum.min = '0';
+      volNum.max = String(maxVol);
+      volNum.step = '1';
+      volNum.value = String(Math.round(layer.volume));
+
+      const volPct = document.createElement('span');
+      volPct.className = 'layer-vol-pct';
+      volPct.textContent = '%';
+
+      volWrap.append(volNum, volPct);
+
+      const sustainBtn = document.createElement('button');
+      sustainBtn.type = 'button';
+      sustainBtn.className = 'mini-btn h-btn sustain-btn';
+      sustainBtn.style.width = 'auto';
+      sustainBtn.style.padding = '0 6px';
+      sustainBtn.textContent = '〰 Ngân';
+      sustainBtn.title = 'Bật/tắt chế độ ngân dài nốt (Sustain)';
+
+      const volResetBtn = document.createElement('button');
+      volResetBtn.type = 'button';
+      volResetBtn.className = 'mini-btn layer-vol-reset';
+      volResetBtn.textContent = '↺';
+      volResetBtn.title = `Đặt lại đàn này về gốc (${layer.defaultName} · ${layer.defaultVolume}%)`;
+
+      const panWrap = document.createElement('div');
+      panWrap.className = 'layer-pan-wrap';
+      panWrap.title = 'Vị trí loa Trái–Giữa–Phải · Nhấp đúp để đặt lại';
+
+      const panSlider = document.createElement('input');
+      panSlider.type = 'range';
+      panSlider.className = 'layer-pan-slider';
+      panSlider.min = '-100';
+      panSlider.max = '100';
+      panSlider.step = '5';
+      panSlider.value = String(Math.round(layer.pan ?? 0));
+
+      const panVal = document.createElement('span');
+      panVal.className = 'layer-pan-val';
+      panVal.textContent = 'C';
+
+      panWrap.append(panSlider, panVal);
+
+      volRow.append(volIcon, volSlider, volWrap, sustainBtn, panWrap, volResetBtn);
+
+      // Canvas wrap
+      const canvasWrap = document.createElement('div');
+      canvasWrap.className = 'canvas-wrap';
+      const canvas = document.createElement('canvas');
+      canvasWrap.appendChild(canvas);
+      canvasManager.register(canvas);
+
+      card.append(head, volRow, canvasWrap);
+      this.containerEl.appendChild(card);
+
+      // Bind events
+      instSelect.addEventListener('change', (e) => {
+        this.actions.setLayerInstrument(idx, e.target.value);
+        e.target.blur();
+      });
+      sustainBtn.addEventListener('click', () => this.actions.toggleLayerSustain(idx));
+      muteBtn.addEventListener('click', () => this.actions.toggleMute(idx));
+      soloBtn.addEventListener('click', () => this.actions.toggleSolo(idx));
+      mixerBtn.addEventListener('click', () => {
+        const isNowHidden = volRow.classList.toggle('hidden');
+        mixerBtn.classList.toggle('active', !isNowHidden);
+      });
+      focusBtn.addEventListener('click', () => this.actions.setFocusLayer?.(idx));
+      practiceBtn.addEventListener('click', () => this.actions.openPractice?.(idx));
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('button, select, input, canvas, label')) return;
+        if (song.layers.length > 1) {
+          this.actions.setFocusLayer?.(idx);
+        }
+      });
+      volSlider.addEventListener('input', (e) => this.actions.setLayerVolume(idx, e.target.value));
+      volSlider.addEventListener('dblclick', () => this.actions.setLayerVolume(idx, layer.defaultVolume));
+      volNum.addEventListener('input', (e) => {
+        if (e.target.value !== '') this.actions.setLayerVolume(idx, e.target.value);
+      });
+      volNum.addEventListener('blur', () => this.syncLayer(idx));
+      volNum.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') volNum.blur();
+      });
+      panSlider.addEventListener('input', (e) => this.actions.setLayerPan(idx, e.target.value));
+      panSlider.addEventListener('dblclick', () => this.actions.setLayerPan(idx, layer.defaultPan ?? 0));
+      panVal.addEventListener('dblclick', () => this.actions.setLayerPan(idx, layer.defaultPan ?? 0));
+      volResetBtn.addEventListener('click', () => this.actions.resetLayerToDefault(idx));
+
+      const maps = this.interaction.getLayerMaps(idx);
+      this.interaction.bindCanvas(canvas, () => idx, maps.liveHolds, maps.manualFlashes);
+
+      this.cards.push({
+        cardEl: card,
+        aliasEl,
+        instSelect,
+        sustainBtn,
+        muteBtn,
+        soloBtn,
+        mixerBtn,
+        focusBtn,
+        practiceBtn,
+        volRow,
+        volSlider,
+        volWrap,
+        volNum,
+        panSlider,
+        panVal,
+        volResetBtn,
+        canvas
+      });
+
+      this.syncLayer(idx);
+    });
+
+    this.applyFocus();
+    this.containerEl.classList.toggle('hidden', store.getState().viewMode !== 'multi');
+  }
+
+  applyFocus() {
+    const f = store.getState().focusLayer;
+    this.containerEl.classList.toggle('focus-mode', f >= 0);
+    this.cards.forEach((cardObj, i) => {
+      const isFocused = i === f;
+      cardObj.cardEl.classList.toggle('focused', isFocused);
+      cardObj.cardEl.classList.toggle('focus-hidden', f >= 0 && !isFocused);
+      if (cardObj.focusBtn) {
+        cardObj.focusBtn.classList.toggle('active', isFocused);
+        cardObj.focusBtn.textContent = isFocused ? '⤡' : '⤢';
+        cardObj.focusBtn.title = isFocused
+          ? 'Quay lại xem tất cả các đàn (Esc / 0)'
+          : `Xem riêng đàn này (phím ${i < 9 ? i + 1 : 'số'})`;
+      }
+      if (isFocused && cardObj.volRow && cardObj.mixerBtn) {
+        cardObj.volRow.classList.remove('hidden');
+        cardObj.mixerBtn.classList.add('active');
+      }
+    });
+  }
+
+  refreshInstrumentDropdowns() {
+    const song = store.getState().song;
+    if (!song) return;
+    const catalog = this.engine.getInstrumentCatalog();
+    song.layers.forEach((layer, idx) => {
+      const cardObj = this.cards[idx];
+      if (!cardObj) return;
+      populateInstrumentSelect(cardObj.instSelect, catalog, layer.name);
+      cardObj.instSelect.classList.toggle(
+        'changed',
+        layer.name.toLowerCase() !== layer.defaultName.toLowerCase()
+      );
+    });
+  }
+
+  syncAll() {
+    const song = store.getState().song;
+    if (!song) return;
+    for (let i = 0; i < song.layers.length; i++) {
+      this.syncLayer(i);
+    }
+  }
+
+  syncLayer(idx) {
+    const song = store.getState().song;
+    if (!song) return;
+    const layer = song.layers[idx];
+    const cardObj = this.cards[idx];
+    if (!layer || !cardObj) return;
+
+    const audible = this.engine.isLayerAudible(idx);
+    cardObj.muteBtn.classList.toggle('m-on', layer.muted);
+    cardObj.muteBtn.textContent = layer.muted ? '🔇' : '🔊';
+    cardObj.muteBtn.title = layer.muted ? 'Đang tắt tiếng — Bấm để mở lại' : 'Tắt tiếng cây đàn này';
+    cardObj.soloBtn.classList.toggle('s-on', layer.solo);
+    cardObj.cardEl.classList.toggle('muted-layer', !audible);
+
+    const susOn = Boolean(layer.sustainEnabled);
+    cardObj.sustainBtn.classList.toggle('h-on', susOn);
+    cardObj.sustainBtn.title = susOn
+      ? 'Chế độ ngân dài nốt: ĐANG BẬT — Bấm để tắt'
+      : 'Chế độ ngân dài nốt: ĐANG TẮT — Bấm để bật';
+
+    const vol = Math.round(layer.volume);
+    cardObj.volSlider.value = String(vol);
+    if (document.activeElement !== cardObj.volNum) {
+      cardObj.volNum.value = String(vol);
+    }
+    cardObj.volWrap.classList.toggle('boosted', vol > 100);
+    cardObj.volWrap.classList.toggle('zero', vol === 0);
+
+    const isInstModified = layer.name.toLowerCase() !== layer.defaultName.toLowerCase();
+    const matchedVal = findMatchingSelectValue(cardObj.instSelect, layer.name);
+    if (matchedVal) cardObj.instSelect.value = matchedVal;
+    cardObj.instSelect.classList.toggle('changed', isInstModified);
+    cardObj.aliasEl.textContent = layer.alias;
+    cardObj.aliasEl.title = layer.alias;
+
+    const pan = Math.round(layer.pan ?? 0);
+    if (cardObj.panSlider) cardObj.panSlider.value = String(pan);
+    if (cardObj.panVal) {
+      cardObj.panVal.textContent = pan === 0 ? 'C' : (pan < 0 ? `L${Math.abs(pan)}` : `R${pan}`);
+    }
+
+    const anyModified =
+      vol !== Math.round(layer.defaultVolume) ||
+      pan !== Math.round(layer.defaultPan ?? 0) ||
+      isInstModified ||
+      layer.sustainEnabled !== layer.defaultSustainEnabled;
+    cardObj.volResetBtn.classList.toggle('modified', anyModified);
+    if (cardObj.mixerBtn) {
+      cardObj.mixerBtn.classList.toggle('modified', anyModified);
+    }
+    cardObj.volResetBtn.title = anyModified
+      ? `Đặt lại đàn này về gốc (${layer.defaultName} · ${layer.defaultVolume}% · ${layer.defaultSustainEnabled ? 'Ngân' : 'Ngắt'})`
+      : `Đang ở thiết lập mặc định (${layer.defaultName} · ${layer.defaultVolume}%)`;
+  }
+}

@@ -1,0 +1,247 @@
+/**
+ * Sky Music Nightly (Specy/genshin-music) conventions, timing & QWERTY keymap constants.
+ */
+
+export const PITCH_OFFSETS = {
+  C: 0,
+  Db: 1,
+  'C#': 1,
+  D: 2,
+  Eb: 3,
+  'D#': 3,
+  E: 4,
+  F: 5,
+  Gb: 6,
+  'F#': 6,
+  G: 7,
+  Ab: 8,
+  'G#': 8,
+  A: 9,
+  Bb: 10,
+  'A#': 10,
+  B: 11
+};
+
+// C-major 15-key Sky scale semitone offsets from key 0 (C)
+export const KEY_SEMITONES = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24];
+
+// Sky 15-key geometric symbols
+export const KEY_SHAPES = [
+  'root', 'diamond', 'circle', 'diamond', 'circle',
+  'diamond', 'circle', 'root', 'diamond', 'circle',
+  'diamond', 'circle', 'diamond', 'circle', 'root'
+];
+
+// Tempo changer divisors from Sky Music Nightly
+export const TEMPO_DIVISORS = [1, 2, 4, 8];
+
+// Physical 3x5 QWERTY key mapping (row-major: keys 0..14)
+export const QWERTY_CODES = [
+  'KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT',
+  'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG',
+  'KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB'
+];
+
+export const QWERTY_LABELS = [
+  'Q', 'W', 'E', 'R', 'T',
+  'A', 'S', 'D', 'F', 'G',
+  'Z', 'X', 'C', 'V', 'B'
+];
+
+export const QWERTY_CODE_TO_KEY = new Map(
+  QWERTY_CODES.map((code, idx) => [code, idx])
+);
+
+// Visualizer & Audio timing constants
+export const APPROACH_MS = 650;
+export const HIT_FADE_MS = 420;
+export const ACTIVITY_LOOKBACK_MS = 650;
+export const ACTIVITY_LOOKAHEAD_MS = 900;
+export const MIN_HELD_DURATION_MS = 150;
+export const LAYER_VOL_MAX = 400;
+export const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5];
+
+export const REVERB_PRESETS = {
+  off: { id: 'off', label: 'Tắt Reverb', duration: 1.0, decay: 3.0, damp: 0.5, defaultWet: 0 },
+  prairie: { id: 'prairie', label: 'Prairie (Thoáng sáng)', duration: 1.5, decay: 3.1, damp: 0.35, defaultWet: 24 },
+  forest: { id: 'forest', label: 'Hidden Forest (Ấm dịu)', duration: 2.2, decay: 2.6, damp: 0.62, defaultWet: 30 },
+  valley: { id: 'valley', label: 'Valley Temple (Đại sảnh 3.8s)', duration: 3.8, decay: 1.85, damp: 0.50, defaultWet: 44 },
+  vault: { id: 'vault', label: 'Vault (Huyền ảo 4.8s)', duration: 4.8, decay: 1.45, damp: 0.45, defaultWet: 52 }
+};
+
+export const SKY_THEMES = {
+  night: {
+    id: 'night',
+    label: 'Starlight Night (Mặc định)',
+    bgTop: '#132044',
+    bgMid: '#0c1429',
+    bgDeep: '#050814',
+    showStars: true,
+    fireflyRgb: '253, 224, 71',
+    starRgb: '186, 230, 253'
+  },
+  sunset: {
+    id: 'sunset',
+    label: 'Valley Sunset (Hoàng hôn)',
+    bgTop: '#4c1d4b',
+    bgMid: '#2a1333',
+    bgDeep: '#12081c',
+    showStars: true,
+    fireflyRgb: '251, 146, 60',
+    starRgb: '253, 186, 116'
+  },
+  forest: {
+    id: 'forest',
+    label: 'Hidden Forest (Rừng đêm)',
+    bgTop: '#0f3338',
+    bgMid: '#091f26',
+    bgDeep: '#040e14',
+    showStars: true,
+    fireflyRgb: '110, 231, 183',
+    starRgb: '167, 243, 208'
+  },
+  eden: {
+    id: 'eden',
+    label: 'Eden Dusk (Đỏ thẫm)',
+    bgTop: '#3f1525',
+    bgMid: '#1f0b18',
+    bgDeep: '#09040a',
+    showStars: true,
+    fireflyRgb: '251, 113, 133',
+    starRgb: '254, 205, 211'
+  },
+  'chroma-green': {
+    id: 'chroma-green',
+    label: 'Chroma Key (Phông xanh)',
+    bgTop: '#00b140',
+    bgMid: '#00b140',
+    bgDeep: '#00b140',
+    showStars: false,
+    fireflyRgb: '253, 224, 71',
+    starRgb: '186, 230, 253'
+  },
+  'oled-black': {
+    id: 'oled-black',
+    label: 'OLED Pure Black (Đen tuyền)',
+    bgTop: '#000000',
+    bgMid: '#000000',
+    bgDeep: '#000000',
+    showStars: false,
+    fireflyRgb: '253, 224, 71',
+    starRgb: '186, 230, 253'
+  }
+};
+
+export const VIDEO_RESOLUTIONS = {
+  '720p': { id: '720p', label: '720p HD', shortSide: 720, bitrate: 5_000_000 },
+  '1080p': { id: '1080p', label: '1080p FHD', shortSide: 1080, bitrate: 8_000_000 },
+  '1440p': { id: '1440p', label: '1440p 2K', shortSide: 1440, bitrate: 14_000_000 }
+};
+
+/**
+ * Format milliseconds as m:ss.
+ * @param {number} ms
+ * @returns {string}
+ */
+export function formatTime(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m}:${s < 10 ? '0' : ''}${s}`;
+}
+
+/**
+ * Create a built-in hybrid v5 demo skysheet showcasing multi-layer sustain notes.
+ * @returns {object[]}
+ */
+export function createDemoSkysheet() {
+  const bpm = 120;
+  const beatMs = 60000 / bpm; // 500ms per column
+  const startOffset = 200;
+
+  // Helper: map Sky key 0..14 to MIDI in C4 (60)
+  const toMidi = (base, k) => base + KEY_SEMITONES[k];
+
+  const violinCols = [
+    [0, 7, 4], [4, 9, 2], [6, 11, 2], [8, 12, 4],
+    [12, 11, 2], [14, 9, 2], [16, 7, 6], [22, 6, 2], [24, 4, 6]
+  ];
+  const celloCols = [
+    [0, 0, 8], [8, 3, 8], [16, 4, 8], [24, 0, 8]
+  ];
+  const fluteCols = [
+    [8, 14, 4], [12, 12, 4], [16, 11, 4], [20, 12, 4], [24, 7, 6]
+  ];
+  const harpCols = [
+    [0, 0, 1], [1, 2, 1], [2, 4, 1], [3, 7, 1],
+    [4, 4, 1], [5, 7, 1], [6, 9, 1], [7, 7, 1],
+    [8, 3, 1], [9, 5, 1], [10, 7, 1], [11, 10, 1],
+    [12, 7, 1], [13, 10, 1], [14, 12, 1], [15, 10, 1],
+    [16, 4, 1], [17, 6, 1], [18, 8, 1], [19, 11, 1],
+    [20, 8, 1], [21, 11, 1], [22, 13, 1], [23, 11, 1],
+    [24, 0, 1], [25, 2, 1], [26, 4, 1], [27, 7, 1], [28, 14, 2]
+  ];
+
+  const songNotes = [];
+  const appendNotes = (layerNum, entries) => {
+    const prefix = layerNum === 1 ? '1' : String(layerNum);
+    for (const [col, key] of entries) {
+      songNotes.push({
+        time: Math.round(startOffset + col * beatMs),
+        key: `${prefix}Key${key}`
+      });
+    }
+  };
+  appendNotes(1, violinCols);
+  appendNotes(2, celloCols);
+  appendNotes(3, fluteCols);
+  appendNotes(4, harpCols);
+  songNotes.sort((a, b) => a.time - b.time);
+
+  return [{
+    name: 'Nocturne of Sustain (Demo v5)',
+    bpm,
+    pitch: 'C',
+    reverb: true,
+    instruments: [
+      { name: 'Violin', volume: 100, pitch: 'C', visible: true, icon: 'border', alias: 'Violin Lead', muted: false },
+      { name: 'Cello', volume: 95, pitch: 'C', visible: true, icon: 'line', alias: 'Cello Bass', muted: false },
+      { name: 'Flute', volume: 85, pitch: 'C', visible: true, icon: 'circle', alias: 'Flute Echo', muted: false },
+      { name: 'Harp', volume: 80, pitch: 'C', visible: true, icon: 'border', alias: 'Harp Arpeggio', muted: false }
+    ],
+    tracks: [
+      { instrument: { name: 'Violin' }, notes: violinCols.map(([c, k, d]) => [c, toMidi(60, k), d]) },
+      { instrument: { name: 'Cello' }, notes: celloCols.map(([c, k, d]) => [c, toMidi(36, k), d]) },
+      { instrument: { name: 'Flute' }, notes: fluteCols.map(([c, k, d]) => [c, toMidi(60, k), d]) },
+      { instrument: { name: 'Harp' }, notes: harpCols.map(([c, k, d]) => [c, toMidi(48, k), d]) }
+    ],
+    songNotes
+  }];
+}
+
+/**
+ * Create a 1-layer interactive Free Play skysheet so beginners can play immediately without loading a file.
+ * @param {string} instrumentName
+ * @returns {object[]}
+ */
+export function createFreePlaySkysheet(instrumentName = 'GrandPiano') {
+  return [{
+    name: 'Đánh đàn tự do',
+    bpm: 120,
+    pitch: 'C',
+    reverb: true,
+    isFreePlay: true,
+    instruments: [
+      {
+        name: instrumentName,
+        volume: 100,
+        pitch: 'C',
+        visible: true,
+        icon: 'border',
+        alias: 'Đàn tự do — Chọn nhạc cụ bên dưới',
+        muted: false
+      }
+    ],
+    songNotes: []
+  }];
+}

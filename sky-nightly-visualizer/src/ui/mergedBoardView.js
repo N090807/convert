@@ -1,0 +1,227 @@
+/**
+ * Merged Sky Nightly Board View + 2-way synced Legend Chips.
+ */
+
+import { canvasManager } from '../renderer/canvasManager.js';
+import { drawLayerIconBadgeSVG } from '../renderer/skyBoardRenderer.js';
+import { store } from '../state/store.js';
+import { getLayerMaxVol, populateInstrumentSelect, findMatchingSelectValue } from './multiGridView.js';
+
+export class MergedBoardView {
+  constructor(viewEl, canvasEl, legendEl, engine, interaction, actions) {
+    this.viewEl = viewEl;
+    this.canvasEl = canvasEl;
+    this.legendEl = legendEl;
+    this.engine = engine;
+    this.interaction = interaction;
+    this.actions = actions;
+    this.chips = [];
+
+    canvasManager.register(this.canvasEl);
+    this.interaction.bindCanvas(
+      this.canvasEl,
+      () => {
+        const song = store.getState().song;
+        if (!song) return -1;
+        const idx = song.layers.findIndex((_, i) => this.engine.isLayerAudible(i));
+        return idx >= 0 ? idx : 0;
+      },
+      this.interaction.mergedLiveHolds,
+      this.interaction.mergedManualFlashes
+    );
+
+    store.on('song:loaded', (song) => this.build(song));
+    store.on('layer:updated', ({ index }) => this.syncChip(index));
+    store.on('layers:reset', () => this.syncAll());
+    store.on('samples:updated', () => this.refreshInstrumentDropdowns());
+    store.on('view:changed', ({ viewMode }) => {
+      this.viewEl.classList.toggle('hidden', viewMode !== 'merged');
+    });
+  }
+
+  build(song) {
+    this.legendEl.innerHTML = '';
+    this.chips = [];
+    if (!song) return;
+
+    const catalog = this.engine.getInstrumentCatalog();
+
+    song.layers.forEach((layer, idx) => {
+      const maxVol = getLayerMaxVol(layer);
+      const chip = document.createElement('div');
+      chip.className = 'legend-chip';
+      chip.style.setProperty('--layer-color', layer.color);
+
+      const badge = document.createElement('span');
+      badge.className = 'layer-icon-badge';
+      badge.style.width = '18px';
+      badge.style.height = '18px';
+      badge.innerHTML = drawLayerIconBadgeSVG(layer.icon);
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'chip-name';
+      nameEl.textContent = layer.alias;
+      nameEl.style.cursor = 'pointer';
+      nameEl.title = `${layer.alias} — Bấm để xem riêng đàn này`;
+      nameEl.addEventListener('click', () => this.actions.setFocusLayer?.(idx));
+
+      const instSelect = document.createElement('select');
+      instSelect.className = 'chip-inst-select';
+      instSelect.title = 'Đổi nhạc cụ cho tầng này (● = sample · 〰 = kéo được)';
+      populateInstrumentSelect(instSelect, catalog, layer.name);
+
+      const pitchTag = document.createElement('span');
+      pitchTag.className = 'pitch-tag';
+      pitchTag.style.fontFamily = 'var(--font-mono)';
+      pitchTag.style.fontSize = '10px';
+      pitchTag.textContent = layer.pitch;
+
+      const muteBtn = document.createElement('button');
+      muteBtn.type = 'button';
+      muteBtn.className = 'mini-btn mute-btn';
+      muteBtn.style.width = '22px';
+      muteBtn.style.height = '19px';
+      muteBtn.textContent = '🔊';
+      muteBtn.title = 'Tắt / Bật tiếng đàn này';
+
+      const soloBtn = document.createElement('button');
+      soloBtn.type = 'button';
+      soloBtn.className = 'mini-btn solo-btn';
+      soloBtn.style.width = 'auto';
+      soloBtn.style.padding = '0 5px';
+      soloBtn.style.height = '19px';
+      soloBtn.textContent = 'Solo';
+      soloBtn.title = 'Chỉ nghe riêng đàn này';
+
+      const startExpanded = song.layers.length === 1;
+      const mixerBtn = document.createElement('button');
+      mixerBtn.type = 'button';
+      mixerBtn.className = `mini-btn mixer-btn${startExpanded ? ' active' : ''}`;
+      mixerBtn.style.width = '22px';
+      mixerBtn.style.height = '19px';
+      mixerBtn.textContent = '🎚';
+      mixerBtn.title = 'Chỉnh âm lượng & chế độ ngân';
+
+      const volWrap = document.createElement('span');
+      volWrap.className = `chip-vol-wrap${startExpanded ? '' : ' hidden'}`;
+
+      const sustainBtn = document.createElement('button');
+      sustainBtn.type = 'button';
+      sustainBtn.className = 'mini-btn h-btn sustain-btn';
+      sustainBtn.style.width = '20px';
+      sustainBtn.style.height = '19px';
+      sustainBtn.textContent = '〰';
+      sustainBtn.title = 'Bật/tắt ngân dài nốt';
+
+      const volSlider = document.createElement('input');
+      volSlider.type = 'range';
+      volSlider.className = 'chip-vol-slider';
+      volSlider.min = '0';
+      volSlider.max = String(maxVol);
+      volSlider.step = '1';
+      volSlider.value = String(Math.round(layer.volume));
+      volSlider.title = `Chỉnh âm lượng 0%–${maxVol}% · Nhấp đúp để đặt lại (${layer.defaultVolume}%)`;
+
+      const volVal = document.createElement('span');
+      volVal.className = 'chip-vol-val';
+      volVal.textContent = `${Math.round(layer.volume)}%`;
+      volVal.title = `Nhấp đúp để đặt lại (${layer.defaultVolume}%)`;
+
+      volWrap.append(sustainBtn, volSlider, volVal);
+      chip.append(badge, nameEl, instSelect, pitchTag, muteBtn, soloBtn, mixerBtn, volWrap);
+      this.legendEl.appendChild(chip);
+
+      instSelect.addEventListener('change', (e) => {
+        this.actions.setLayerInstrument(idx, e.target.value);
+        e.target.blur();
+      });
+      sustainBtn.addEventListener('click', () => this.actions.toggleLayerSustain(idx));
+      muteBtn.addEventListener('click', () => this.actions.toggleMute(idx));
+      soloBtn.addEventListener('click', () => this.actions.toggleSolo(idx));
+      mixerBtn.addEventListener('click', () => {
+        const isNowHidden = volWrap.classList.toggle('hidden');
+        mixerBtn.classList.toggle('active', !isNowHidden);
+      });
+      volSlider.addEventListener('input', (e) => this.actions.setLayerVolume(idx, e.target.value));
+      volSlider.addEventListener('dblclick', () => this.actions.setLayerVolume(idx, layer.defaultVolume));
+      volVal.addEventListener('dblclick', () => this.actions.setLayerVolume(idx, layer.defaultVolume));
+
+      this.chips.push({
+        chipEl: chip,
+        nameEl,
+        instSelect,
+        sustainBtn,
+        muteBtn,
+        soloBtn,
+        mixerBtn,
+        volWrap,
+        volSlider,
+        volVal
+      });
+
+      this.syncChip(idx);
+    });
+
+    this.viewEl.classList.toggle('hidden', store.getState().viewMode !== 'merged');
+  }
+
+  refreshInstrumentDropdowns() {
+    const song = store.getState().song;
+    if (!song) return;
+    const catalog = this.engine.getInstrumentCatalog();
+    song.layers.forEach((layer, idx) => {
+      const chipObj = this.chips[idx];
+      if (!chipObj) return;
+      populateInstrumentSelect(chipObj.instSelect, catalog, layer.name);
+      chipObj.instSelect.classList.toggle(
+        'changed',
+        layer.name.toLowerCase() !== layer.defaultName.toLowerCase()
+      );
+    });
+  }
+
+  syncAll() {
+    const song = store.getState().song;
+    if (!song) return;
+    for (let i = 0; i < song.layers.length; i++) {
+      this.syncChip(i);
+    }
+  }
+
+  syncChip(idx) {
+    const song = store.getState().song;
+    if (!song) return;
+    const layer = song.layers[idx];
+    const chipObj = this.chips[idx];
+    if (!layer || !chipObj) return;
+
+    const audible = this.engine.isLayerAudible(idx);
+    chipObj.muteBtn.classList.toggle('m-on', layer.muted);
+    chipObj.muteBtn.textContent = layer.muted ? '🔇' : '🔊';
+    chipObj.muteBtn.title = layer.muted ? 'Đang tắt tiếng — Bấm để mở lại' : 'Tắt tiếng đàn này';
+    chipObj.soloBtn.classList.toggle('s-on', layer.solo);
+    chipObj.chipEl.classList.toggle('muted-layer', !audible);
+
+    const susOn = Boolean(layer.sustainEnabled);
+    chipObj.sustainBtn.classList.toggle('h-on', susOn);
+    chipObj.sustainBtn.title = susOn ? 'Ngân dài nốt: Bật' : 'Ngân dài nốt: Tắt';
+
+    const vol = Math.round(layer.volume);
+    chipObj.volSlider.value = String(vol);
+    chipObj.volVal.textContent = `${vol}%`;
+    chipObj.volVal.classList.toggle('boosted', vol > 100);
+    chipObj.volVal.classList.toggle('zero', vol === 0);
+
+    const isInstModified = layer.name.toLowerCase() !== layer.defaultName.toLowerCase();
+    const anyModified =
+      vol !== Math.round(layer.defaultVolume) ||
+      isInstModified ||
+      layer.sustainEnabled !== layer.defaultSustainEnabled;
+    if (chipObj.mixerBtn) chipObj.mixerBtn.classList.toggle('modified', anyModified);
+    const matchedVal = findMatchingSelectValue(chipObj.instSelect, layer.name);
+    if (matchedVal) chipObj.instSelect.value = matchedVal;
+    chipObj.instSelect.classList.toggle('changed', isInstModified);
+    chipObj.nameEl.textContent = layer.alias;
+    chipObj.nameEl.title = layer.alias;
+  }
+}

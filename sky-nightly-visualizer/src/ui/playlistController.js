@@ -1,0 +1,187 @@
+/**
+ * Song Library & Playlist Controller backed by IndexedDB ('sky-nightly-song-library').
+ */
+
+import { store } from '../state/store.js';
+import {
+  loadSongLibrary,
+  saveSongToLibrary,
+  deleteSongFromLibrary,
+  clearSongLibrary,
+  saveSettings
+} from '../state/persistence.js';
+import { showToast } from './toast.js';
+
+export class PlaylistController {
+  constructor(el, actions) {
+    this.el = el;
+    this.actions = actions;
+    this.bindEvents();
+  }
+
+  async init() {
+    const items = await loadSongLibrary();
+    store.setState({ playlist: items }, 'playlist:changed');
+    this.render();
+  }
+
+  hasOpenPopover() {
+    return Boolean(this.el.playlistPopover && !this.el.playlistPopover.classList.contains('hidden'));
+  }
+
+  closePopover() {
+    if (!this.el.playlistPopover) return;
+    this.el.playlistPopover.classList.add('hidden');
+    if (this.el.playlistMenuBtn) this.el.playlistMenuBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  bindEvents() {
+    if (this.el.playlistMenuBtn) {
+      this.el.playlistMenuBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = this.el.playlistPopover.classList.contains('hidden');
+        this.actions.closeHeaderMenus?.();
+        if (willOpen) {
+          this.el.playlistPopover.classList.remove('hidden');
+          this.el.playlistMenuBtn.setAttribute('aria-expanded', 'true');
+          this.render();
+        }
+      });
+    }
+
+    if (this.el.playlistPopover) {
+      this.el.playlistPopover.addEventListener('click', (e) => e.stopPropagation());
+    }
+
+    document.addEventListener('click', (e) => {
+      if (this.el.playlistMenuAnchor && !this.el.playlistMenuAnchor.contains(e.target)) {
+        this.closePopover();
+      }
+    });
+
+    if (this.el.playlistAutoNextChk) {
+      this.el.playlistAutoNextChk.checked = store.getState().playlistAutoNext;
+      this.el.playlistAutoNextChk.addEventListener('change', () => {
+        const val = this.el.playlistAutoNextChk.checked;
+        store.setState({ playlistAutoNext: val }, null);
+        saveSettings({ playlistAutoNext: val });
+      });
+    }
+
+    if (this.el.playlistClearBtn) {
+      this.el.playlistClearBtn.addEventListener('click', () => this.clearAll());
+    }
+  }
+
+  async addOrUpdateSong({ name, fileName, rawJson, lyrics = [] }) {
+    const id = `${name}::${fileName}`.toLowerCase().replace(/\s+/g, '_');
+    const entry = {
+      id,
+      name,
+      fileName: fileName || name,
+      rawJson,
+      lyrics,
+      updatedAt: Date.now()
+    };
+    await saveSongToLibrary(entry);
+    const updated = await loadSongLibrary();
+    store.setState({ playlist: updated, currentSongId: id }, 'playlist:changed');
+    this.render();
+    return id;
+  }
+
+  async attachLyricsToCurrent(lyrics) {
+    const { currentSongId, playlist } = store.getState();
+    store.setState({ lyrics }, 'lyrics:changed');
+    if (!currentSongId) return;
+    const item = playlist.find((p) => p.id === currentSongId);
+    if (!item) return;
+    await saveSongToLibrary({ ...item, lyrics, updatedAt: Date.now() });
+    const updated = await loadSongLibrary();
+    store.setState({ playlist: updated }, 'playlist:changed');
+  }
+
+  async selectSong(id, autoPlay = false) {
+    const item = store.getState().playlist.find((p) => p.id === id);
+    if (!item) return;
+    this.closePopover();
+    store.setState({ currentSongId: item.id, lyrics: item.lyrics || [] }, null);
+    await this.actions.loadSkysheetData(item.rawJson, item.fileName || item.name, { skipLibrarySave: true });
+    this.render();
+    if (autoPlay) {
+      this.actions.togglePlayPause(true);
+    }
+  }
+
+  async playNext(autoPlay = true) {
+    const { playlist, currentSongId } = store.getState();
+    if (playlist.length <= 1) return false;
+    const idx = playlist.findIndex((p) => p.id === currentSongId);
+    const nextIdx = idx >= 0 ? (idx + 1) % playlist.length : 0;
+    await this.selectSong(playlist[nextIdx].id, autoPlay);
+    return true;
+  }
+
+  async removeSong(id) {
+    await deleteSongFromLibrary(id);
+    const updated = await loadSongLibrary();
+    const s = store.getState();
+    store.setState({
+      playlist: updated,
+      currentSongId: s.currentSongId === id ? null : s.currentSongId
+    }, 'playlist:changed');
+    this.render();
+  }
+
+  async clearAll() {
+    await clearSongLibrary();
+    store.setState({ playlist: [], currentSongId: null }, 'playlist:changed');
+    this.render();
+    showToast('Đã xóa toàn bộ thư viện Playlist');
+  }
+
+  render() {
+    const { playlist, currentSongId, playlistAutoNext } = store.getState();
+    if (this.el.playlistMenuBtn) {
+      this.el.playlistMenuBtn.textContent = `🎵 Danh sách (${playlist.length}) ▾`;
+    }
+    if (this.el.playlistAutoNextChk) {
+      this.el.playlistAutoNextChk.checked = playlistAutoNext;
+    }
+    if (!this.el.playlistList) return;
+    this.el.playlistList.innerHTML = '';
+
+    if (playlist.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'playlist-empty';
+      empty.textContent = 'Chưa có bài nào. Kéo-thả nhiều tệp .json hoặc .mid để tạo danh sách phát.';
+      this.el.playlistList.appendChild(empty);
+      return;
+    }
+
+    for (const item of playlist) {
+      const row = document.createElement('div');
+      row.className = `playlist-item${item.id === currentSongId ? ' active' : ''}`;
+
+      const playBtn = document.createElement('button');
+      playBtn.type = 'button';
+      playBtn.className = 'playlist-item-name';
+      playBtn.textContent = item.name;
+      playBtn.title = `${item.name} (${item.fileName || 'Skysheet'})`;
+      playBtn.addEventListener('click', () => this.selectSong(item.id, true));
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'mini-btn playlist-del-btn';
+      delBtn.textContent = '✕';
+      delBtn.title = 'Xóa khỏi danh sách';
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.removeSong(item.id);
+      });
+
+      row.append(playBtn, delBtn);
+      this.el.playlistList.appendChild(row);
+    }
+  }
+}

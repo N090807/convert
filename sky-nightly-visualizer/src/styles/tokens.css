@@ -1,0 +1,43 @@
+:root {
+  /* Colors */
+  --bg-top: #132044;
+  --bg-deep: #050814;
+  --bg-mid: #0c1429;
+  --bg-card: rgba(15, 23, 44, 0.78);
+  --bg-card-active: rgba(20, 31, 58, 0.92);
+  --border-subtle: rgba(148, 163, 184, 0.16);
+  --border-bright: rgba(186, 230, 253, 0.35);
+  --text-main: #f1f5f9;
+  --text-muted: #94a3b8;
+  --accent: #7dd3fc;
+  --accent-glow: rgba(125, 211, 252, 0.35);
+  --danger: #fb7185;
+  --gold: #fde047;
+  --emerald: #34d399;
+
+  /* Spacing & Radii */
+  --radius: 14px;
+  --radius-sm: 9px;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+
+  /* Typography */
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace;
+
+  /* Z-index scale */
+  --z-bg: 0;
+  --z-app: 1;
+  --z-safe-zone: 15;
+  --z-clean-exit: 50;
+  --z-menu: 65;
+  --z-studio-panel: 75;
+  --z-yt-hud: 80;
+  --z-flash: 95;
+  --z-drop: 100;
+  --z-countdown: 110;
+  --z-rec: 115;
+  --z-toast: 120;
+}

@@ -1,0 +1,527 @@
+/**
+ * Header Controller:
+ * - Song metadata & audio status badges
+ * - Grouped File & Export dropdown menu (.json / .mid / .lrc / samples / export)
+ * - Expanded Settings popover (Audio Studio, Sky Themes, Visual FX, Practice Wait-for-Note, QWERTY, Web MIDI, Loop Step)
+ */
+
+import { REVERB_PRESETS, SKY_THEMES } from '../config/skyConstants.js';
+import { BUILTIN_FOLDER_COUNT, resolveBuiltinInstrument } from '../config/instruments.js';
+import { store } from '../state/store.js';
+import { getCachedSampleStats, saveSettings } from '../state/persistence.js';
+import { showToast } from './toast.js';
+
+export class HeaderController {
+  constructor(el, engine, actions) {
+    this.el = el;
+    this.engine = engine;
+    this.actions = actions;
+
+    this.populateStaticSelects();
+    this.bindMenuToggles();
+    this.bindControls();
+
+    store.on('song:loaded', (song) => this.syncSongMeta(song));
+    store.on('samples:updated', () => {
+      this.updateAudioStatusBadge();
+      this.refreshCacheStats();
+    });
+    store.on('view:changed', ({ viewMode }) => {
+      this.el.viewToggleBtn.textContent = viewMode === 'multi' ? 'Nhiều đàn' : 'Gộp 1 đàn';
+      this.el.viewToggleBtn.classList.add('active');
+    });
+    store.on('settings:changed', () => this.syncSettingsUI());
+    store.on('midi:status', () => this.syncMidiStatus());
+    store.on('layer:updated', () => this.updateAudioStatusBadge());
+
+    this.syncSettingsUI();
+    this.syncMidiStatus();
+    this.updateAudioStatusBadge();
+    this.refreshCacheStats();
+  }
+
+  populateStaticSelects() {
+    if (this.el.reverbPresetSelect) {
+      this.el.reverbPresetSelect.innerHTML = '';
+      for (const preset of Object.values(REVERB_PRESETS)) {
+        const opt = document.createElement('option');
+        opt.value = preset.id;
+        opt.textContent = preset.label;
+        this.el.reverbPresetSelect.appendChild(opt);
+      }
+    }
+    if (this.el.themeSelect) {
+      this.el.themeSelect.innerHTML = '';
+      for (const theme of Object.values(SKY_THEMES)) {
+        const opt = document.createElement('option');
+        opt.value = theme.id;
+        opt.textContent = theme.label;
+        this.el.themeSelect.appendChild(opt);
+      }
+    }
+  }
+
+  closeAllMenus() {
+    this.el.fileMenuDropdown.classList.add('hidden');
+    this.el.fileMenuBtn.setAttribute('aria-expanded', 'false');
+    if (this.el.presentMenuDropdown) {
+      this.el.presentMenuDropdown.classList.add('hidden');
+      this.el.presentMenuBtn?.setAttribute('aria-expanded', 'false');
+    }
+    this.el.settingsPopover.classList.add('hidden');
+    this.el.settingsMenuBtn.setAttribute('aria-expanded', 'false');
+    this.actions.closePlaylistPopover?.();
+  }
+
+  hasOpenMenu() {
+    return (
+      !this.el.fileMenuDropdown.classList.contains('hidden') ||
+      (this.el.presentMenuDropdown && !this.el.presentMenuDropdown.classList.contains('hidden')) ||
+      !this.el.settingsPopover.classList.contains('hidden') ||
+      Boolean(this.actions.hasOpenPlaylistPopover?.())
+    );
+  }
+
+  isHelpOpen() {
+    return Boolean(this.el.helpModal && !this.el.helpModal.classList.contains('hidden'));
+  }
+
+  openHelpModal() {
+    if (!this.el.helpModal) return;
+    this.closeAllMenus();
+    this.el.helpModal.classList.remove('hidden');
+  }
+
+  closeHelpModal() {
+    this.el.helpModal?.classList.add('hidden');
+  }
+
+  toggleHelpModal() {
+    if (this.isHelpOpen()) this.closeHelpModal();
+    else this.openHelpModal();
+  }
+
+  switchSettingsTab(tabId) {
+    const isBasic = tabId !== 'advanced';
+    if (this.el.settingsTabBasic) {
+      this.el.settingsTabBasic.classList.toggle('hidden', !isBasic);
+    }
+    if (this.el.settingsTabAdvanced) {
+      this.el.settingsTabAdvanced.classList.toggle('hidden', isBasic);
+    }
+    if (this.el.settingsTabs) {
+      this.el.settingsTabs.querySelectorAll('button[data-settings-tab]').forEach((btn) => {
+        const active = btn.dataset.settingsTab === (isBasic ? 'basic' : 'advanced');
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+    }
+    if (!isBasic) {
+      this.refreshCacheStats();
+    }
+  }
+
+  bindMenuToggles() {
+    this.el.fileMenuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = this.el.fileMenuDropdown.classList.contains('hidden');
+      this.closeAllMenus();
+      if (willOpen) {
+        this.el.fileMenuDropdown.classList.remove('hidden');
+        this.el.fileMenuBtn.setAttribute('aria-expanded', 'true');
+      }
+    });
+
+    if (this.el.presentMenuBtn && this.el.presentMenuDropdown) {
+      this.el.presentMenuBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = this.el.presentMenuDropdown.classList.contains('hidden');
+        this.closeAllMenus();
+        if (willOpen) {
+          this.el.presentMenuDropdown.classList.remove('hidden');
+          this.el.presentMenuBtn.setAttribute('aria-expanded', 'true');
+        }
+      });
+
+      this.el.presentMenuDropdown.addEventListener('click', (e) => {
+        if (e.target.closest('button.menu-item')) {
+          this.closeAllMenus();
+        }
+      });
+    }
+
+    this.el.settingsMenuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = this.el.settingsPopover.classList.contains('hidden');
+      this.closeAllMenus();
+      if (willOpen) {
+        this.el.settingsPopover.classList.remove('hidden');
+        this.el.settingsMenuBtn.setAttribute('aria-expanded', 'true');
+        this.refreshCacheStats();
+      }
+    });
+
+    if (this.el.settingsTabs) {
+      this.el.settingsTabs.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-settings-tab]');
+        if (!btn) return;
+        this.switchSettingsTab(btn.dataset.settingsTab);
+      });
+    }
+
+    this.el.fileMenuDropdown.addEventListener('click', (e) => {
+      if (e.target.closest('button.menu-item') || e.target.closest('label.menu-item')) {
+        this.closeAllMenus();
+      }
+    });
+
+    this.el.settingsPopover.addEventListener('click', (e) => e.stopPropagation());
+
+    document.addEventListener('click', (e) => {
+      const insideFile = this.el.fileMenuAnchor.contains(e.target);
+      const insideSettings = this.el.settingsMenuAnchor.contains(e.target);
+      const insidePresent = this.el.presentMenuAnchor?.contains(e.target);
+      if (!insideFile && !insideSettings && !insidePresent) {
+        this.el.fileMenuDropdown.classList.add('hidden');
+        this.el.fileMenuBtn.setAttribute('aria-expanded', 'false');
+        if (this.el.presentMenuDropdown) {
+          this.el.presentMenuDropdown.classList.add('hidden');
+          this.el.presentMenuBtn?.setAttribute('aria-expanded', 'false');
+        }
+        this.el.settingsPopover.classList.add('hidden');
+        this.el.settingsMenuBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+
+  bindControls() {
+    this.el.jsonInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files.length > 0) {
+        this.actions.handleMultipleFiles(e.target.files);
+      }
+      e.target.value = '';
+    });
+
+    if (this.el.lrcInput) {
+      this.el.lrcInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          this.actions.handleLrcFile(e.target.files[0]);
+        }
+        e.target.value = '';
+      });
+    }
+
+    this.el.sampleDirInput.addEventListener('change', async (e) => {
+      if (!e.target.files || e.target.files.length === 0) return;
+      await this.actions.loadSampleFiles(e.target.files);
+      e.target.value = '';
+    });
+
+    this.el.loadDemoMenuBtn.addEventListener('click', () => this.actions.loadDemoSong());
+    this.el.emptyDemoBtn.addEventListener('click', () => this.actions.loadDemoSong());
+
+    this.el.freePlayHeaderBtn?.addEventListener('click', () => this.actions.startFreePlay?.());
+    this.el.emptyFreePlayBtn?.addEventListener('click', () => this.actions.startFreePlay?.());
+
+    this.el.helpModalBtn?.addEventListener('click', () => this.toggleHelpModal());
+    this.el.emptyHelpBtn?.addEventListener('click', () => this.openHelpModal());
+    this.el.footerHelpBtn?.addEventListener('click', () => this.openHelpModal());
+    this.el.helpModalCloseBtn?.addEventListener('click', () => this.closeHelpModal());
+    this.el.helpModalOkBtn?.addEventListener('click', () => this.closeHelpModal());
+    this.el.helpModal?.addEventListener('click', (e) => {
+      if (e.target === this.el.helpModal) this.closeHelpModal();
+    });
+
+    this.el.openMidiStudioBtn?.addEventListener('click', () => this.actions.openMidiStudio?.());
+    this.el.openMidiStudioMenuBtn?.addEventListener('click', () => this.actions.openMidiStudio?.());
+    this.el.emptyMidiStudioBtn?.addEventListener('click', () => this.actions.openMidiStudio?.());
+
+    this.el.clearCacheMenuBtn.addEventListener('click', async () => {
+      await this.engine.clearSampleCache();
+      store.emit('samples:updated');
+      showToast('Đã xóa toàn bộ Audio Samples cache trong IndexedDB', { type: 'info' });
+    });
+
+    this.el.exportJsonBtn.addEventListener('click', () => this.actions.exportJson());
+    this.el.exportV5Btn?.addEventListener('click', () => this.actions.exportV5?.());
+    this.el.exportLayersZipBtn?.addEventListener('click', () => this.actions.exportLayersZip?.());
+    this.el.exportWavBtn.addEventListener('click', () => this.actions.exportWav(this.el.exportWavBtn));
+
+    this.el.viewToggleBtn.addEventListener('click', () => this.actions.toggleViewMode());
+
+    this.el.sustainToggleChk.addEventListener('change', () => {
+      this.actions.setGlobalSustain(this.el.sustainToggleChk.checked);
+    });
+    this.el.approachToggleChk.addEventListener('change', () => {
+      this.actions.setShowApproach(this.el.approachToggleChk.checked);
+    });
+
+    if (this.el.stereoStageChk) {
+      this.el.stereoStageChk.addEventListener('change', () => {
+        const enabled = this.el.stereoStageChk.checked;
+        this.engine.setStereoAutoStage(enabled);
+        store.setState({ stereoAutoStage: enabled }, 'settings:changed');
+        saveSettings({ stereoAutoStage: enabled });
+      });
+    }
+
+    if (this.el.reverbPresetSelect) {
+      this.el.reverbPresetSelect.addEventListener('change', (e) => {
+        this.actions.setReverbPreset(e.target.value);
+        e.target.blur();
+      });
+    }
+
+    if (this.el.reverbWetSlider) {
+      this.el.reverbWetSlider.addEventListener('input', (e) => {
+        const wet = Number(e.target.value);
+        const curPreset = store.getState().reverbPreset;
+        const nextPreset = wet > 0 && curPreset === 'off' ? 'forest' : curPreset;
+        this.actions.setReverbPreset(nextPreset, wet);
+      });
+    }
+
+    if (this.el.transposeDownBtn) {
+      this.el.transposeDownBtn.addEventListener('click', () => {
+        this.actions.setTranspose(store.getState().transposeSemitones - 1);
+      });
+    }
+    if (this.el.transposeUpBtn) {
+      this.el.transposeUpBtn.addEventListener('click', () => {
+        this.actions.setTranspose(store.getState().transposeSemitones + 1);
+      });
+    }
+
+    if (this.el.themeSelect) {
+      this.el.themeSelect.addEventListener('change', (e) => {
+        this.actions.setTheme(e.target.value);
+        e.target.blur();
+      });
+    }
+
+    if (this.el.particlesChk) {
+      this.el.particlesChk.addEventListener('change', () => {
+        const particlesEnabled = this.el.particlesChk.checked;
+        store.setState({ particlesEnabled }, 'settings:changed');
+        saveSettings({ particlesEnabled });
+      });
+    }
+
+    if (this.el.spectrumChk) {
+      this.el.spectrumChk.addEventListener('change', () => {
+        const spectrumEnabled = this.el.spectrumChk.checked;
+        store.setState({ spectrumEnabled }, 'settings:changed');
+        saveSettings({ spectrumEnabled });
+      });
+    }
+
+    if (this.el.adaptShapeChk) {
+      this.el.adaptShapeChk.addEventListener('change', () => {
+        const adaptBoardShape = this.el.adaptShapeChk.checked;
+        store.setState({ adaptBoardShape }, 'settings:changed');
+        saveSettings({ adaptBoardShape });
+      });
+    }
+
+    this.el.qwertyToggleChk.addEventListener('change', () => {
+      const enabled = this.el.qwertyToggleChk.checked;
+      store.setState({ qwertyEnabled: enabled }, 'qwerty:changed', { enabled });
+      saveSettings({ qwertyEnabled: enabled });
+      showToast(
+        enabled
+          ? 'Đã bật chơi phím QWERTY (Q..T / A..G / Z..B)'
+          : 'Đã tắt chơi phím QWERTY (khôi phục phím tắt V/A/C/F/R)'
+      );
+    });
+
+    this.el.showKeyLabelsChk.addEventListener('change', () => {
+      const showKeyLabels = this.el.showKeyLabelsChk.checked;
+      store.setState({ showKeyLabels }, 'settings:changed');
+      saveSettings({ showKeyLabels });
+    });
+
+    if (this.el.practiceWaitChk) {
+      this.el.practiceWaitChk.addEventListener('change', () => {
+        const enabled = this.el.practiceWaitChk.checked;
+        this.actions.setPracticeWaitMode(enabled);
+      });
+    }
+
+    this.el.qwertyLayerSelect.addEventListener('change', (e) => {
+      const idx = parseInt(e.target.value, 10);
+      const safeIdx = Number.isFinite(idx) ? idx : -1;
+      store.setState({ qwertyTargetLayer: safeIdx }, 'settings:changed');
+      this.engine.setPracticeWaitMode(store.getState().practiceWaitMode, safeIdx);
+      e.target.blur();
+    });
+
+    if (this.el.connectMidiBtn) {
+      this.el.connectMidiBtn.addEventListener('click', () => this.actions.connectWebMidi());
+    }
+
+    if (this.el.loopStepGroup) {
+      this.el.loopStepGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-step]');
+        if (!btn) return;
+        const step = parseFloat(btn.dataset.step);
+        store.setState({ loopSpeedStep: step }, 'settings:changed');
+        saveSettings({ loopSpeedStep: step });
+      });
+    }
+
+    this.el.countdownSegGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-sec]');
+      if (!btn) return;
+      const sec = parseInt(btn.dataset.sec, 10);
+      this.actions.setCountdownSec(sec);
+    });
+  }
+
+  async refreshCacheStats() {
+    if (!this.el.cacheStatsLabel) return;
+    const { instrumentCount, fileCount } = await getCachedSampleStats();
+    this.el.cacheStatsLabel.textContent = instrumentCount > 0
+      ? `${instrumentCount} nhạc cụ · ${fileCount} tệp`
+      : 'Trống';
+  }
+
+  syncMidiStatus() {
+    if (!this.el.midiStatusLabel) return;
+    const { midiConnected, midiDeviceName } = store.getState();
+    this.el.midiStatusLabel.textContent = midiConnected
+      ? `Đàn MIDI: ${midiDeviceName}`
+      : 'Đàn MIDI USB: Chưa kết nối';
+    if (this.el.connectMidiBtn) {
+      this.el.connectMidiBtn.classList.toggle('active', midiConnected);
+    }
+  }
+
+  syncSongMeta(song) {
+    if (!song) return;
+    this.el.emptyState.classList.add('hidden');
+    this.el.songWelcomeHint?.classList.add('hidden');
+    this.el.songBadges?.classList.remove('hidden');
+    this.el.freePlayHeaderBtn?.classList.toggle('active', Boolean(song.isFreePlay));
+    this.el.practiceHeaderBtn?.classList.toggle('hidden', Boolean(song.isFreePlay));
+
+    this.el.songTitle.textContent = song.name;
+    if (song.isFreePlay) {
+      this.el.metaBpm.classList.add('hidden');
+      this.el.metaNotes.classList.add('hidden');
+      this.el.metaPitch.textContent = `Tông ${song.pitch}`;
+      this.el.metaLayers.textContent = 'Đánh tự do · 15 phím';
+    } else {
+      this.el.metaBpm.classList.remove('hidden');
+      this.el.metaNotes.classList.remove('hidden');
+      this.el.metaBpm.textContent = `♩ ${song.bpm} BPM`;
+      this.el.metaPitch.textContent = `Tông ${song.pitch}`;
+      this.el.metaLayers.textContent = `${song.layers.length} nhạc cụ`;
+      this.el.metaNotes.textContent = song.heldNoteCount > 0
+        ? `${song.notes.length.toLocaleString()} nốt · ${song.heldNoteCount.toLocaleString()} ngân`
+        : `${song.notes.length.toLocaleString()} nốt`;
+    }
+
+    const sel = this.el.qwertyLayerSelect;
+    sel.innerHTML = '';
+    const autoOpt = document.createElement('option');
+    autoOpt.value = '-1';
+    autoOpt.textContent = 'Tự động (đàn đầu tiên)';
+    sel.appendChild(autoOpt);
+
+    song.layers.forEach((layer, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      opt.textContent = `#${idx + 1} · ${layer.alias}`;
+      sel.appendChild(opt);
+    });
+    sel.value = '-1';
+    store.setState({ qwertyTargetLayer: -1 }, null);
+
+    this.syncSettingsUI();
+    this.updateAudioStatusBadge();
+  }
+
+  syncSettingsUI() {
+    const s = store.getState();
+    this.el.sustainToggleChk.checked = s.globalSustainEnabled;
+    this.el.approachToggleChk.checked = s.showApproach;
+    if (this.el.stereoStageChk) this.el.stereoStageChk.checked = s.stereoAutoStage;
+    if (this.el.reverbPresetSelect) this.el.reverbPresetSelect.value = s.reverbPreset;
+    if (this.el.reverbWetSlider) this.el.reverbWetSlider.value = String(s.reverbWet);
+    if (this.el.reverbWetVal) this.el.reverbWetVal.textContent = `${s.reverbWet}%`;
+    if (this.el.transposeLabel) {
+      this.el.transposeLabel.textContent = s.transposeSemitones > 0
+        ? `+${s.transposeSemitones}`
+        : String(s.transposeSemitones);
+    }
+    if (this.el.themeSelect) this.el.themeSelect.value = s.themeId;
+    if (this.el.particlesChk) this.el.particlesChk.checked = s.particlesEnabled;
+    if (this.el.spectrumChk) this.el.spectrumChk.checked = s.spectrumEnabled;
+    if (this.el.adaptShapeChk) this.el.adaptShapeChk.checked = s.adaptBoardShape;
+    this.el.qwertyToggleChk.checked = s.qwertyEnabled;
+    this.el.showKeyLabelsChk.checked = s.showKeyLabels;
+    if (this.el.practiceWaitChk) this.el.practiceWaitChk.checked = s.practiceWaitMode;
+    if (this.el.qwertyLayerSelect) {
+      const v = String(s.qwertyTargetLayer ?? -1);
+      if ([...this.el.qwertyLayerSelect.options].some((o) => o.value === v)) {
+        this.el.qwertyLayerSelect.value = v;
+      }
+    }
+
+    this.el.viewToggleBtn.textContent = s.viewMode === 'multi' ? 'Nhiều đàn' : 'Gộp 1 đàn';
+
+    if (this.el.loopStepGroup) {
+      this.el.loopStepGroup.querySelectorAll('button[data-step]').forEach((btn) => {
+        btn.classList.toggle('active', parseFloat(btn.dataset.step) === s.loopSpeedStep);
+      });
+    }
+
+    if (this.el.countdownSegGroup) {
+      this.el.countdownSegGroup.querySelectorAll('button[data-sec]').forEach((btn) => {
+        btn.classList.toggle('active', parseInt(btn.dataset.sec, 10) === s.countdownSec);
+      });
+    }
+  }
+
+  updateAudioStatusBadge() {
+    const song = store.getState().song;
+    const isFileProto = typeof location !== 'undefined' && location.protocol === 'file:';
+
+    if (!song) {
+      const n = this.engine.loadedInstruments.size;
+      if (!isFileProto) {
+        this.el.audioStatus.textContent = n > 0
+          ? `✔ Đủ ${BUILTIN_FOLDER_COUNT} nhạc cụ (${n} đã tải)`
+          : `✔ Đủ ${BUILTIN_FOLDER_COUNT} nhạc cụ sẵn sàng`;
+        this.el.audioStatus.className = 'pill ok';
+      } else if (n > 0) {
+        this.el.audioStatus.textContent = `✔ ${n} nhạc cụ đã tải`;
+        this.el.audioStatus.className = 'pill ok';
+      } else {
+        this.el.audioStatus.textContent = 'Âm thanh tổng hợp';
+        this.el.audioStatus.className = 'pill warn';
+      }
+      return;
+    }
+
+    const needed = [...new Set(song.layers.map((l) => l.name))];
+    const ready = needed.filter((name) => this.engine.hasSampleForInstrument(name)).length;
+    const pendingBuiltin = needed.filter(
+      (name) => !this.engine.hasSampleForInstrument(name) && Boolean(resolveBuiltinInstrument(name))
+    ).length;
+
+    if (ready === needed.length && needed.length > 0) {
+      this.el.audioStatus.textContent = `✔ Âm thanh chuẩn (${ready}/${needed.length})`;
+      this.el.audioStatus.className = 'pill ok';
+    } else if (pendingBuiltin > 0 && !isFileProto) {
+      this.el.audioStatus.textContent = `⏳ Đang tải âm thanh (${ready}/${needed.length})...`;
+      this.el.audioStatus.className = 'pill warn';
+    } else if (ready > 0) {
+      this.el.audioStatus.textContent = `Âm thanh: ${ready}/${needed.length} chuẩn`;
+      this.el.audioStatus.className = 'pill warn';
+    } else {
+      this.el.audioStatus.textContent = 'Âm thanh tổng hợp';
+      this.el.audioStatus.className = 'pill warn';
+    }
+  }
+}
