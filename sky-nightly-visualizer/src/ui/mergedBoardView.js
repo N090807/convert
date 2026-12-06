@@ -13,6 +13,7 @@ import {
   findMatchingSelectValue
 } from './multiGridView.js';
 import { svgIcon } from './icons.js';
+import { openLayerInfoPopover } from './layerInfoPopover.js';
 
 export class MergedBoardView {
   constructor(viewEl, canvasEl, legendEl, engine, interaction, actions) {
@@ -100,6 +101,14 @@ export class MergedBoardView {
       soloBtn.textContent = 'Solo';
       soloBtn.title = 'Chỉ nghe riêng đàn này';
 
+      const infoBtn = document.createElement('button');
+      infoBtn.type = 'button';
+      infoBtn.className = 'mini-btn info-btn';
+      infoBtn.style.width = '22px';
+      infoBtn.style.height = '19px';
+      infoBtn.innerHTML = svgIcon('info', 13);
+      infoBtn.title = 'Thông tin layer';
+
       const startExpanded = song.layers.length === 1;
       const mixerBtn = document.createElement('button');
       mixerBtn.type = 'button';
@@ -107,7 +116,7 @@ export class MergedBoardView {
       mixerBtn.style.width = '22px';
       mixerBtn.style.height = '19px';
       mixerBtn.innerHTML = svgIcon('sliders', 13);
-      mixerBtn.title = 'Chỉnh âm lượng & chế độ ngân';
+      mixerBtn.title = 'Mix & Sustain';
 
       const volWrap = document.createElement('span');
       volWrap.className = `chip-vol-wrap${startExpanded ? '' : ' hidden'}`;
@@ -135,7 +144,7 @@ export class MergedBoardView {
       volVal.title = `Nhấp đúp để đặt lại (${layer.defaultVolume}%)`;
 
       volWrap.append(sustainBtn, volSlider, volVal);
-      chip.append(badge, nameEl, instSelect, pitchSelect, muteBtn, soloBtn, mixerBtn, volWrap);
+      chip.append(badge, nameEl, instSelect, pitchSelect, muteBtn, soloBtn, infoBtn, mixerBtn, volWrap);
       this.legendEl.appendChild(chip);
 
       instSelect.addEventListener('change', (e) => {
@@ -149,6 +158,14 @@ export class MergedBoardView {
       sustainBtn.addEventListener('click', () => this.actions.toggleLayerSustain(idx));
       muteBtn.addEventListener('click', () => this.actions.toggleMute(idx));
       soloBtn.addEventListener('click', () => this.actions.toggleSolo(idx));
+      infoBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const curSong = store.getState().song;
+        const curLayer = curSong?.layers?.[idx];
+        if (curLayer) {
+          openLayerInfoPopover(infoBtn, { layer: curLayer, index: idx, songPitch: curSong.pitch });
+        }
+      });
       mixerBtn.addEventListener('click', () => {
         const isNowHidden = volWrap.classList.toggle('hidden');
         mixerBtn.classList.toggle('active', !isNowHidden);

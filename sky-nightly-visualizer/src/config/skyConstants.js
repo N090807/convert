@@ -286,10 +286,10 @@ export function createDemoSkysheet() {
     pitch: 'C',
     reverb: true,
     instruments: [
-      { name: 'Violin', volume: 100, pitch: 'C', visible: true, icon: 'border', alias: 'Violin Lead', muted: false },
-      { name: 'Cello', volume: 95, pitch: 'C', visible: true, icon: 'line', alias: 'Cello Bass', muted: false },
-      { name: 'Flute', volume: 85, pitch: 'C', visible: true, icon: 'circle', alias: 'Flute Echo', muted: false },
-      { name: 'Harp', volume: 80, pitch: 'C', visible: true, icon: 'border', alias: 'Harp Arpeggio', muted: false }
+      { name: 'Violin', volume: 100, pitch: 'C', visible: true, icon: 'border', alias: 'Violin', muted: false },
+      { name: 'Cello', volume: 95, pitch: 'C', visible: true, icon: 'line', alias: 'Cello', muted: false },
+      { name: 'Flute', volume: 85, pitch: 'C', visible: true, icon: 'circle', alias: 'Flute', muted: false },
+      { name: 'Harp', volume: 80, pitch: 'C', visible: true, icon: 'border', alias: 'Harp', muted: false }
     ],
     tracks: [
       { instrument: { name: 'Violin' }, notes: violinCols.map(([c, k, d]) => [c, toMidi(60, k), d]) },
@@ -320,7 +320,7 @@ export function createFreePlaySkysheet(instrumentName = 'GrandPiano') {
         pitch: 'C',
         visible: true,
         icon: 'border',
-        alias: 'Đàn tự do — Chọn nhạc cụ bên dưới',
+        alias: instrumentName,
         muted: false
       }
     ],

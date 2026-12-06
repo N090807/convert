@@ -17,6 +17,7 @@ import {
   hitTestPracticeStrip,
   getPracticeStripScrollBounds
 } from '../renderer/practiceStripRenderer.js';
+import { WaterfallFxPool, dampScroll } from '../renderer/waterfallFx.js';
 import {
   buildChordFrames,
   findFrameIndexAtOrAfter,
@@ -24,6 +25,7 @@ import {
 } from './practiceSession.js';
 import { syncRangeSliderFill } from '../ui/formControls.js';
 import { setButtonIconText } from '../ui/icons.js';
+import { openLayerInfoPopover } from '../ui/layerInfoPopover.js';
 import { showToast } from '../ui/toast.js';
 
 export class PracticeStudioController {
@@ -48,12 +50,19 @@ export class PracticeStudioController {
     this.completedShown = false;
     this.frameCountCache = { song: null, counts: [] };
 
-    // Continuous pan-scroll & momentum state for chord strip
+    // Continuous pan-scroll, spring damping & momentum state for chord strip
     this.stripManualScrollPx = null;
+    this.stripVisualScrollPx = null;
     this.stripVelocityPx = 0;
     this.stripLastFramePerf = 0;
     this.stripLastTargetIdx = -1;
     this.stripDrag = null;
+    this.fxPool = new WaterfallFxPool();
+
+    // Practice A-B phrase loop (works in both Wait & Rhythm modes)
+    this.practiceLoopA = null;
+    this.practiceLoopB = null;
+    this.practiceLoopEnabled = false;
 
     // Time slider scrub & rhythm pause state
     this.scrubbingTime = false;
@@ -102,6 +111,23 @@ export class PracticeStudioController {
 
     this.el.practiceLayerPrevBtn?.addEventListener('click', () => this.cycleLayer(-1));
     this.el.practiceLayerNextBtn?.addEventListener('click', () => this.cycleLayer(1));
+    this.el.practiceLayerInfoBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const song = store.getState().song;
+      const layer = song?.layers?.[this.layerIdx];
+      if (layer) {
+        openLayerInfoPopover(this.el.practiceLayerInfoBtn, {
+          layer,
+          index: this.layerIdx,
+          songPitch: song.pitch
+        });
+      }
+    });
+
+    this.el.practiceLoopABtn?.addEventListener('click', () => this.setPracticeLoopPoint('A'));
+    this.el.practiceLoopBBtn?.addEventListener('click', () => this.setPracticeLoopPoint('B'));
+    this.el.practiceLoopToggleBtn?.addEventListener('click', () => this.togglePracticeLoop());
+    this.el.practiceLoopClearBtn?.addEventListener('click', () => this.clearPracticeLoop());
 
     this.el.practiceModeGroup?.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-pmode]');
@@ -113,10 +139,7 @@ export class PracticeStudioController {
       this.showHints = Boolean(this.el.practiceHintChk.checked);
       store.setState({ practiceShowHints: this.showHints }, null);
       saveSettings({ practiceShowHints: this.showHints });
-      this.setFeedback(
-        this.showHints ? this.getDefaultFeedbackText() : 'Đã ẩn gợi ý phím — tập theo trí nhớ',
-        ''
-      );
+      this.setFeedback(this.showHints ? '' : 'Ẩn gợi ý phím', '');
     });
 
     this.el.practiceSelfPlayChk?.addEventListener('change', () => {
@@ -344,10 +367,65 @@ export class PracticeStudioController {
       const next = (this.layerIdx + dir * step + n * 4) % n;
       if (counts[next] > 0) {
         this.setLayer(next, { silent: false, autoStart: true });
-        const layer = song.layers[next];
-        showToast(`Chuyển đàn luyện tập: #${next + 1} · ${layer.alias}`, { duration: 1800 });
         return;
       }
+    }
+  }
+
+  setPracticeLoopPoint(which) {
+    if (!this.active) return;
+    const nowMs = this.engine.getCurrentTimeMs();
+    if (which === 'A') {
+      this.practiceLoopA = nowMs;
+      if (this.practiceLoopB !== null && this.practiceLoopB <= nowMs + 200) {
+        this.practiceLoopB = null;
+        this.practiceLoopEnabled = false;
+      }
+    } else {
+      this.practiceLoopB = nowMs;
+      if (this.practiceLoopA === null) this.practiceLoopA = 0;
+      if (this.practiceLoopB > this.practiceLoopA + 200) {
+        this.practiceLoopEnabled = true;
+      }
+    }
+    this.syncPracticeLoopUI();
+  }
+
+  togglePracticeLoop() {
+    if (!this.active) return;
+    if (this.practiceLoopA === null || this.practiceLoopB === null || this.practiceLoopB <= this.practiceLoopA + 200) {
+      const song = store.getState().song;
+      if (!song) return;
+      const nowMs = this.engine.getCurrentTimeMs();
+      this.practiceLoopA = Math.max(0, nowMs - 2000);
+      this.practiceLoopB = Math.min(song.durationMs, nowMs + 6000);
+      this.practiceLoopEnabled = true;
+    } else {
+      this.practiceLoopEnabled = !this.practiceLoopEnabled;
+    }
+    this.syncPracticeLoopUI();
+  }
+
+  clearPracticeLoop() {
+    this.practiceLoopA = null;
+    this.practiceLoopB = null;
+    this.practiceLoopEnabled = false;
+    this.syncPracticeLoopUI();
+  }
+
+  syncPracticeLoopUI() {
+    const hasA = this.practiceLoopA !== null;
+    const hasB = this.practiceLoopB !== null;
+    const hasRange = hasA && hasB && this.practiceLoopB > this.practiceLoopA + 200;
+    this.el.practiceLoopABtn?.classList.toggle('active', hasA);
+    this.el.practiceLoopBBtn?.classList.toggle('active', hasB);
+    this.el.practiceLoopToggleBtn?.classList.toggle('active', Boolean(this.practiceLoopEnabled && hasRange));
+    this.el.practiceLoopClearBtn?.classList.toggle('hidden', !hasA && !hasB);
+    if (this.el.practiceLoopABtn) {
+      this.el.practiceLoopABtn.textContent = hasA ? `A ${formatTime(this.practiceLoopA)}` : 'A [';
+    }
+    if (this.el.practiceLoopBBtn) {
+      this.el.practiceLoopBBtn.textContent = hasB ? `${formatTime(this.practiceLoopB)} B` : '] B';
     }
   }
 
@@ -396,7 +474,10 @@ export class PracticeStudioController {
     this.active = true;
     this.userPausedRhythm = false;
     this.stripManualScrollPx = null;
+    this.stripVisualScrollPx = null;
     this.stripVelocityPx = 0;
+    this.fxPool.reset();
+    this.clearPracticeLoop();
 
     document.body.classList.add('practice-active');
     this.el.practiceStudio?.classList.remove('hidden');
@@ -423,14 +504,10 @@ export class PracticeStudioController {
     this.populateLayerSelect();
     this.setLayer(target, { silent: true, autoStart: true });
     this.setFeedback(this.getDefaultFeedbackText(), '');
-    const hint = getKeyboardLayout(store.getState().keyboardLayout).shortHint;
-    showToast(`Luyện tập sẵn sàng: đánh trực tiếp phím (${hint}) hoặc chạm mặt đàn`, { duration: 3000 });
   }
 
   getDefaultFeedbackText() {
-    if (!this.showHints) return 'Chế độ không gợi ý — đánh theo nhịp hoặc trí nhớ';
-    const hint = getKeyboardLayout(store.getState().keyboardLayout).shortHint;
-    return `Đánh phím đang sáng (${hint} hoặc chạm mặt đàn)`;
+    return this.showHints ? '' : 'Ẩn gợi ý';
   }
 
   startImmediatePracticeSession({ resetPosition = false } = {}) {
@@ -620,7 +697,9 @@ export class PracticeStudioController {
     this.completedShown = false;
     this.lastInfoKey = '';
     this.stripManualScrollPx = null;
+    this.stripVisualScrollPx = null;
     this.stripVelocityPx = 0;
+    this.fxPool.reset();
 
     this.interaction.practiceLiveHolds.clear();
     this.interaction.practiceManualFlashes.clear();
@@ -738,7 +817,10 @@ export class PracticeStudioController {
     this.snapshot = null;
     this.lastInfoKey = '';
     this.stripManualScrollPx = null;
+    this.stripVisualScrollPx = null;
     this.stripVelocityPx = 0;
+    this.fxPool.reset();
+    this.clearPracticeLoop();
   }
 
   getTargetIndex(nowMs) {
@@ -776,7 +858,9 @@ export class PracticeStudioController {
   setFeedback(text, kind = '') {
     const el = this.el.practiceFeedback;
     if (!el) return;
-    el.textContent = text;
+    const clean = String(text || '').trim();
+    el.textContent = clean;
+    el.classList.toggle('empty', clean.length === 0);
     el.classList.toggle('ok', kind === 'ok');
     el.classList.toggle('bad', kind === 'bad');
 
@@ -784,8 +868,10 @@ export class PracticeStudioController {
     if (kind) {
       this.feedbackTimer = setTimeout(() => {
         if (!this.active) return;
+        const idle = this.getDefaultFeedbackText();
         el.classList.remove('ok', 'bad');
-        el.textContent = this.getDefaultFeedbackText();
+        el.textContent = idle;
+        el.classList.toggle('empty', idle.length === 0);
       }, 1400);
     }
   }
@@ -812,11 +898,16 @@ export class PracticeStudioController {
     if (res.result === 'correct') {
       let msg = 'Chính xác';
       if (this.mode === 'rhythm' && res.offsetMs !== null) {
-        if (Math.abs(res.offsetMs) < 35) msg = 'Chính xác · Đúng nhịp';
-        else if (res.offsetMs < 0) msg = `Chính xác · Sớm ${Math.abs(res.offsetMs)}ms`;
-        else msg = `Chính xác · Trễ ${res.offsetMs}ms`;
+        if (Math.abs(res.offsetMs) < 35) msg = 'Đúng nhịp';
+        else if (res.offsetMs < 0) msg = `Sớm ${Math.abs(res.offsetMs)}ms`;
+        else msg = `Trễ ${res.offsetMs}ms`;
       }
       this.setFeedback(msg, 'ok');
+      if (this.el.practiceStripCanvas) {
+        const bounds = getPracticeStripScrollBounds(this.el.practiceStripCanvas, this.frames.length);
+        const layer = store.getState().song?.layers?.[this.layerIdx];
+        this.fxPool.spawnStrike(bounds.anchorX, bounds.height * 0.44, layer?.rgb || [52, 211, 153], 5, 24);
+      }
       this.updateInfo(true);
     } else if (res.result === 'wrong') {
       if (this.showHints && res.expectedKeys.length > 0) {
@@ -846,6 +937,35 @@ export class PracticeStudioController {
       this.session.sweepMisses(nowMs);
     }
 
+    const dtMs = this.fxPool.step(perfNow);
+
+    // Practice A-B Phrase Loop enforcement (both Wait & Rhythm modes)
+    if (
+      this.practiceLoopEnabled &&
+      this.practiceLoopA !== null &&
+      this.practiceLoopB !== null &&
+      this.practiceLoopB > this.practiceLoopA + 200 &&
+      this.engine.isPlaying &&
+      nowMs >= this.practiceLoopB - 15
+    ) {
+      const targetA = Math.max(0, this.practiceLoopA);
+      this.engine.seek(targetA);
+      this.session.resync(targetA);
+      this.lastNowMs = targetA;
+      if (this.mode === 'rhythm') {
+        const { loopSpeedStep, playbackRate } = store.getState();
+        if (loopSpeedStep > 0 && playbackRate < 1.0) {
+          const nextRate = Math.min(1.0, Math.round((playbackRate + loopSpeedStep) * 100) / 100);
+          if (nextRate !== playbackRate) {
+            this.engine.setPlaybackRate(nextRate);
+            store.setState({ playbackRate: nextRate }, 'settings:changed');
+            if (this.el.practiceSpeedSelect) this.el.practiceSpeedSelect.value = String(nextRate);
+          }
+        }
+      }
+      return;
+    }
+
     const layout = resolveBoardGridLayout(
       layer.boardShape,
       s.adaptBoardShape,
@@ -854,25 +974,58 @@ export class PracticeStudioController {
     );
     const targetIdx = this.getTargetIndex(nowMs);
 
+    // Continuous sub-ms fractional chord index in Rhythm mode so the highway flows smoothly
+    let floatIdx = targetIdx;
+    if (this.mode === 'rhythm' && this.frames.length > 0) {
+      if (targetIdx <= 0) {
+        const t0 = this.frames[0].time;
+        floatIdx = t0 > 0 ? Math.max(0, Math.min(0, (nowMs - t0) / Math.max(200, t0))) : 0;
+      } else if (targetIdx >= this.frames.length) {
+        floatIdx = this.frames.length - 1;
+      } else {
+        const prevT = this.frames[targetIdx - 1].time;
+        const nextT = this.frames[targetIdx].time;
+        const span = Math.max(40, nextT - prevT);
+        floatIdx = (targetIdx - 1) + Math.max(0, Math.min(1, (nowMs - prevT) / span));
+      }
+    }
+
     // Release manual strip pan automatically when active chord advances during play
     if (this.stripLastTargetIdx >= 0 && targetIdx !== this.stripLastTargetIdx && !this.stripDrag) {
       this.stripManualScrollPx = null;
       this.stripVelocityPx = 0;
+      if (this.mode === 'rhythm' && this.engine.isPlaying && this.el.practiceStripCanvas) {
+        const b = getPracticeStripScrollBounds(this.el.practiceStripCanvas, this.frames.length);
+        this.fxPool.spawnStrike(b.anchorX, b.height * 0.44, layer.rgb, 3, 18);
+      }
     }
     this.stripLastTargetIdx = targetIdx;
 
-    // Smooth inertial momentum after flicking the chord strip
-    if (this.el.practiceStripCanvas && this.stripManualScrollPx !== null && !this.stripDrag && Math.abs(this.stripVelocityPx) > 0.25) {
-      const dtScale = this.stripLastFramePerf > 0
-        ? Math.min(2.5, Math.max(0.4, (perfNow - this.stripLastFramePerf) / 16.67))
-        : 1;
+    // Smooth inertial momentum after flicking OR exponential spring-glide when auto-following
+    let renderScrollPx = this.stripManualScrollPx;
+    if (this.el.practiceStripCanvas) {
       const bounds = getPracticeStripScrollBounds(this.el.practiceStripCanvas, this.frames.length);
-      this.stripManualScrollPx = Math.max(
-        0,
-        Math.min(bounds.maxScrollPx, this.stripManualScrollPx + this.stripVelocityPx * dtScale)
-      );
-      this.stripVelocityPx *= Math.pow(0.91, dtScale);
-      if (Math.abs(this.stripVelocityPx) <= 0.25) this.stripVelocityPx = 0;
+      if (this.stripManualScrollPx !== null) {
+        if (!this.stripDrag && Math.abs(this.stripVelocityPx) > 0.25) {
+          const dtScale = Math.min(2.5, Math.max(0.4, dtMs / 16.67));
+          this.stripManualScrollPx = Math.max(
+            0,
+            Math.min(bounds.maxScrollPx, this.stripManualScrollPx + this.stripVelocityPx * dtScale)
+          );
+          this.stripVelocityPx *= Math.pow(0.91, dtScale);
+          if (Math.abs(this.stripVelocityPx) <= 0.25) this.stripVelocityPx = 0;
+        }
+        this.stripVisualScrollPx = this.stripManualScrollPx;
+        renderScrollPx = this.stripManualScrollPx;
+      } else {
+        const targetScroll = bounds.autoScrollForIndex(this.mode === 'rhythm' ? floatIdx : targetIdx);
+        if (this.stripVisualScrollPx === null || this.mode === 'rhythm') {
+          this.stripVisualScrollPx = targetScroll;
+        } else {
+          this.stripVisualScrollPx = dampScroll(this.stripVisualScrollPx, targetScroll, dtMs, 0.02);
+        }
+        renderScrollPx = this.stripVisualScrollPx;
+      }
     }
     this.stripLastFramePerf = perfNow;
 
@@ -880,22 +1033,34 @@ export class PracticeStudioController {
       renderPracticeStrip(this.el.practiceStripCanvas, {
         frames: this.frames,
         targetIdx,
+        floatIdx,
         rgb: layer.rgb,
         cols: layout.cols,
         rows: layout.rows,
         keyCount: layout.keyCount,
-        scrollPx: this.stripManualScrollPx,
-        hideHints: !this.showHints
+        scrollPx: renderScrollPx,
+        hideHints: !this.showHints,
+        isPlaying: Boolean(this.engine.isPlaying),
+        loopA: this.practiceLoopA,
+        loopB: this.practiceLoopB,
+        loopEnabled: this.practiceLoopEnabled,
+        fxPool: this.fxPool,
+        perfNow
       });
     }
 
     let hintKeys = null;
+    let nextHintKeys = null;
     if (this.showHints) {
       const targetFrame = targetIdx < this.frames.length ? this.frames[targetIdx] : null;
+      const nextFrame = targetIdx + 1 < this.frames.length ? this.frames[targetIdx + 1] : null;
       if (this.mode === 'wait') {
         hintKeys = (s.waitingKeys && s.waitingKeys.length > 0)
           ? s.waitingKeys
           : (!this.engine.isPlaying && targetFrame ? targetFrame.keys : null);
+        if (nextFrame && targetFrame && (nextFrame.time - targetFrame.time) <= 2200) {
+          nextHintKeys = nextFrame.keys;
+        }
       } else {
         hintKeys = !this.engine.isPlaying && targetFrame ? targetFrame.keys : null;
       }
@@ -919,6 +1084,7 @@ export class PracticeStudioController {
         adaptBoardShape: s.adaptBoardShape,
         maxKeyUsed: layer.maxKeyUsed,
         waitingKeys: hintKeys,
+        nextWaitingKeys: nextHintKeys,
         practiceMode: true,
         particlesEnabled: s.particlesEnabled,
         nowPerf: perfNow

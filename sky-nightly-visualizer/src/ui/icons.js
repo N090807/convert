@@ -80,6 +80,15 @@ export const ICONS = {
   waterfall: `<path d="M4 4.5h12M4 9.5h12M4 14.5h12" opacity="0.35"/><path d="M7 3v14" stroke-width="2"/><rect x="10" y="5.5" width="5" height="2.5" rx="1" fill="currentColor" stroke="none"/><rect x="8.5" y="10.5" width="6.5" height="2.5" rx="1" fill="currentColor" stroke="none"/>`,
   skyPad: `<rect x="3" y="4.5" width="14" height="11" rx="2"/><circle cx="6.75" cy="8.25" r="1" fill="currentColor" stroke="none"/><circle cx="10" cy="8.25" r="1" fill="currentColor" stroke="none"/><circle cx="13.25" cy="8.25" r="1" fill="currentColor" stroke="none"/><circle cx="6.75" cy="11.75" r="1" fill="currentColor" stroke="none"/><circle cx="10" cy="11.75" r="1" fill="currentColor" stroke="none"/><circle cx="13.25" cy="11.75" r="1" fill="currentColor" stroke="none"/>`,
   swipe: `<path d="M6.5 7l-3 3 3 3M13.5 7l3 3-3 3M4 10h12"/>`,
+  info: `<circle cx="10" cy="10" r="7.25"/><path d="M10 9v4.5"/><circle cx="10" cy="6.4" r="0.9" fill="currentColor" stroke="none"/>`,
+  sidebar: `<rect x="3" y="3.5" width="14" height="13" rx="2"/><path d="M7.75 3.5v13"/>`,
+  sidebarClose: `<rect x="3" y="3.5" width="14" height="13" rx="2"/><path d="M7.75 3.5v13M13 8l-2 2 2 2"/>`,
+  home: `<path d="M3.5 9.25L10 3.75l6.5 5.5"/><path d="M5.5 8.5v7.25a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V8.5"/>`,
+  duplicate: `<rect x="6.5" y="6.5" width="10" height="10" rx="1.75"/><path d="M13.5 6.5V5A1.5 1.5 0 0 0 12 3.5H5A1.5 1.5 0 0 0 3.5 5v7A1.5 1.5 0 0 0 5 13.5h1.5"/><path d="M11.5 9.25v4.5M9.25 11.5h4.5"/>`,
+  plusCol: `<rect x="3.5" y="4" width="6" height="12" rx="1.25"/><path d="M13.5 7v6M10.5 10h6"/>`,
+  shiftUp: `<path d="M10 15.5V4.5M5.5 9L10 4.5 14.5 9"/>`,
+  shiftDown: `<path d="M10 4.5v11M5.5 11L10 15.5 14.5 11"/>`,
+  recordDot: `<circle cx="10" cy="10" r="5" fill="currentColor" stroke="none"/>`,
 };
 
 /**

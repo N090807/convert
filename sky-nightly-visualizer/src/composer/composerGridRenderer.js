@@ -9,6 +9,7 @@
 import { KEY_SHAPES, QWERTY_LABELS } from '../config/skyConstants.js';
 import { getLayerColorEntry, rgba } from '../config/palette.js';
 import { canvasManager } from '../renderer/canvasManager.js';
+import { drawLivingStrikeBar } from '../renderer/waterfallFx.js';
 
 export const COMPOSER_LEGEND_W = 50;
 export const COMPOSER_RULER_H = 22;
@@ -151,7 +152,9 @@ export function renderComposerGrid(canvas, state) {
     playheadCol = null,
     playheadAnchorRatio = 0.26,
     isPlaying = false,
-    hoverCell = null
+    hoverCell = null,
+    fxPool = null,
+    perfNow = performance.now()
   } = state;
 
   const numCols = Math.max(1, doc?.columnTempos?.length || 1);
@@ -261,8 +264,11 @@ export function renderComposerGrid(canvas, state) {
     }
   }
 
-  // Active layer notes & sustain spans (with piano-waterfall strike glow at anchorX!)
+  // Active layer notes & sustain spans (with living waterfall energy drain across anchorX!)
   const activeLayer = layers[activeLayerIdx];
+  const strikingKeyFlags = new Uint8Array(keyCount);
+  let activeStrikeCount = 0;
+
   if (activeLayer && Array.isArray(activeLayer.notes)) {
     const rgb = getLayerColorEntry(activeLayerIdx).rgb;
     const notePadX = 3;
@@ -283,25 +289,42 @@ export function renderComposerGrid(canvas, state) {
       const nw = span * COMPOSER_COL_W - notePadX * 2;
       const rad = Math.min(6, noteH * 0.35);
       const isStriking = isPlaying && playheadCol !== null && playheadCol >= n.col && playheadCol <= n.col + span;
+      const isPassed = isPlaying && playheadCol !== null && playheadCol > n.col + span;
       const isAtCursor = !isPlaying && cursorCol >= n.col && cursorCol <= endCol;
 
       if (isStriking) {
+        strikingKeyFlags[n.key] = 1;
+        activeStrikeCount++;
+      }
+
+      if (isStriking) {
         ctx.save();
-        ctx.shadowColor = rgba(rgb, 0.9);
-        ctx.shadowBlur = 14;
+        ctx.shadowColor = rgba(rgb, 0.92);
+        ctx.shadowBlur = 16;
       }
 
       if (span >= 2) {
         roundRect(ctx, nx, ny, nw, noteH, rad);
-        ctx.fillStyle = rgba(rgb, isStriking ? 0.64 : (isAtCursor ? 0.38 : 0.28));
+        if (isStriking && anchorX > nx && anchorX < nx + nw) {
+          // Progressive sustain drain: played portion left of anchorX dims, remaining tail glows vibrantly
+          const splitRatio = Math.max(0.02, Math.min(0.98, (anchorX - nx) / nw));
+          const drainGrad = ctx.createLinearGradient(nx, 0, nx + nw, 0);
+          drainGrad.addColorStop(0, rgba(rgb, 0.16));
+          drainGrad.addColorStop(Math.max(0.01, splitRatio - 0.02), rgba(rgb, 0.3));
+          drainGrad.addColorStop(splitRatio, rgba(rgb, 0.92));
+          drainGrad.addColorStop(1, rgba(rgb, 0.56));
+          ctx.fillStyle = drainGrad;
+        } else {
+          ctx.fillStyle = rgba(rgb, isPassed ? 0.16 : (isStriking ? 0.68 : (isAtCursor ? 0.38 : 0.28)));
+        }
         ctx.fill();
-        ctx.strokeStyle = isStriking ? '#f8fafc' : rgba(rgb, isAtCursor ? 0.92 : 0.68);
-        ctx.lineWidth = isStriking ? 1.8 : 1.25;
+        ctx.strokeStyle = isStriking ? '#f8fafc' : rgba(rgb, isPassed ? 0.36 : (isAtCursor ? 0.92 : 0.68));
+        ctx.lineWidth = isStriking ? 1.85 : 1.25;
         ctx.stroke();
 
         const headW = COMPOSER_COL_W - notePadX * 2;
         roundRect(ctx, nx, ny, headW, noteH, rad);
-        ctx.fillStyle = rgba(rgb, isStriking ? 0.85 : (isAtCursor ? 0.56 : 0.42));
+        ctx.fillStyle = rgba(rgb, isPassed ? 0.22 : (isStriking ? 0.85 : (isAtCursor ? 0.56 : 0.42)));
         ctx.fill();
 
         const handleX = nx + nw - 5;
@@ -311,7 +334,7 @@ export function renderComposerGrid(canvas, state) {
         ctx.fill();
 
         if (noteH >= 15) {
-          ctx.fillStyle = 'rgba(248, 250, 252, 0.82)';
+          ctx.fillStyle = 'rgba(248, 250, 252, 0.85)';
           ctx.font = '600 9.5px var(--font-mono), monospace';
           ctx.textAlign = 'right';
           ctx.textBaseline = 'middle';
@@ -319,25 +342,30 @@ export function renderComposerGrid(canvas, state) {
         }
       } else {
         roundRect(ctx, nx, ny, nw, noteH, rad);
-        ctx.fillStyle = rgba(rgb, isStriking ? 0.82 : (isAtCursor ? 0.54 : 0.34));
+        ctx.fillStyle = rgba(rgb, isPassed ? 0.18 : (isStriking ? 0.86 : (isAtCursor ? 0.54 : 0.34)));
         ctx.fill();
-        ctx.strokeStyle = isStriking ? '#f8fafc' : rgba(rgb, isAtCursor ? 0.96 : 0.78);
-        ctx.lineWidth = isStriking ? 1.8 : (isAtCursor ? 1.5 : 1.2);
+        ctx.strokeStyle = isStriking ? '#f8fafc' : rgba(rgb, isPassed ? 0.38 : (isAtCursor ? 0.96 : 0.78));
+        ctx.lineWidth = isStriking ? 1.85 : (isAtCursor ? 1.5 : 1.2);
         ctx.stroke();
       }
 
       if (isStriking) {
         ctx.restore();
-        // Waterfall strike flare right on the fixed bar intersection
-        ctx.fillStyle = 'rgba(248, 250, 252, 0.95)';
-        roundRect(ctx, anchorX - 2, ny - 1, 4, noteH + 2, 2);
+        // Luminous waterfall contact flare orb right on anchorX intersection
+        const flarePulse = 0.82 + 0.18 * Math.sin(perfNow * 0.018);
+        ctx.save();
+        ctx.fillStyle = `rgba(248, 250, 252, ${(0.95 * flarePulse).toFixed(3)})`;
+        ctx.shadowColor = rgba(rgb, 0.95);
+        ctx.shadowBlur = 12;
+        roundRect(ctx, anchorX - 2.4, ny - 1.5, 4.8, noteH + 3, 2.4);
         ctx.fill();
+        ctx.restore();
       }
 
       const symCx = nx + (COMPOSER_COL_W - notePadX * 2) * 0.5;
       const symCy = ny + noteH * 0.5;
       const shape = getShapeForKey(n.key, keyCount);
-      drawMiniSkySymbol(ctx, shape, symCx, symCy, symR, 'rgba(248, 250, 252, 0.96)', null, 1.35);
+      drawMiniSkySymbol(ctx, shape, symCx, symCy, symR, isPassed ? 'rgba(226, 232, 240, 0.5)' : 'rgba(248, 250, 252, 0.96)', null, 1.35);
     }
   }
 
@@ -360,15 +388,11 @@ export function renderComposerGrid(canvas, state) {
     ctx.setLineDash([]);
   }
 
-  // Fixed Playhead Strike Line (anchored at anchorX; notes flow into it!)
-  ctx.save();
-  ctx.fillStyle = rgba(PLAYHEAD_RGB, isPlaying ? 0.96 : 0.72);
-  if (isPlaying) {
-    ctx.shadowColor = rgba(PLAYHEAD_RGB, 0.9);
-    ctx.shadowBlur = 10;
+  // Living Fixed Playhead Strike Beam + Strike Sparks
+  drawLivingStrikeBar(ctx, anchorX, bodyY, bodyY + bodyH, PLAYHEAD_RGB, perfNow, isPlaying, activeStrikeCount);
+  if (fxPool) {
+    fxPool.render(ctx);
   }
-  ctx.fillRect(anchorX - 1, bodyY, 2, bodyH);
-  ctx.restore();
 
   ctx.restore();
 
@@ -474,12 +498,17 @@ export function renderComposerGrid(canvas, state) {
   ctx.fillText('Nhịp', COMPOSER_LEGEND_W * 0.5, COMPOSER_RULER_H + COMPOSER_TEMPO_H * 0.5);
 
   const legendSymR = Math.max(4, Math.min(7.5, rowH * 0.3));
+  const activeLayerRgb = getLayerColorEntry(activeLayerIdx).rgb;
   for (let r = 0; r < keyCount; r++) {
     const keyIdx = keyCount - 1 - r;
     const ry = bodyY + r * rowH;
     const isHovered = hoverCell && hoverCell.key === keyIdx;
+    const isStrikingRow = Boolean(strikingKeyFlags[keyIdx]);
     const isRoot = keyCount === 15 ? (keyIdx === 0 || keyIdx === 7 || keyIdx === 14) : keyIdx === 0;
-    if (isHovered) {
+    if (isStrikingRow) {
+      ctx.fillStyle = rgba(activeLayerRgb, 0.34);
+      ctx.fillRect(0, ry, COMPOSER_LEGEND_W, rowH);
+    } else if (isHovered) {
       ctx.fillStyle = rgba(ACCENT_RGB, 0.16);
       ctx.fillRect(0, ry, COMPOSER_LEGEND_W, rowH);
     } else if (isRoot) {
@@ -494,9 +523,9 @@ export function renderComposerGrid(canvas, state) {
       15,
       ry + rowH * 0.5,
       legendSymR,
-      isRoot ? rgba(ACCENT_RGB, 0.9) : 'rgba(203, 213, 225, 0.62)',
-      null,
-      1.25
+      isStrikingRow ? '#ffffff' : (isRoot ? rgba(ACCENT_RGB, 0.9) : 'rgba(203, 213, 225, 0.62)'),
+      isStrikingRow ? rgba(activeLayerRgb, 0.45) : null,
+      isStrikingRow ? 1.55 : 1.25
     );
 
     const lbl = keyLabels[keyIdx] ?? String(keyIdx + 1);

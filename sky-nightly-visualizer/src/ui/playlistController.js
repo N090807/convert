@@ -138,12 +138,13 @@ export class PlaylistController {
     await clearSongLibrary();
     store.setState({ playlist: [], currentSongId: null }, 'playlist:changed');
     this.render();
-    showToast('Đã xóa toàn bộ thư viện Playlist');
   }
 
   render() {
     const { playlist, currentSongId, playlistAutoNext } = store.getState();
-    if (this.el.playlistMenuBtn) {
+    if (this.el.sidebarPlaylistCount) {
+      this.el.sidebarPlaylistCount.textContent = String(playlist.length);
+    } else if (this.el.playlistMenuBtn) {
       setButtonIconText(this.el.playlistMenuBtn, 'list', `Danh sách (${playlist.length})`, 'chevronDown', 14);
     }
     if (this.el.playlistAutoNextChk) {

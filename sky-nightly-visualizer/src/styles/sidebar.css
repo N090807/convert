@@ -1,0 +1,399 @@
+/* =========================================================================
+   MODERN STUDIO NAVIGATION SIDEBAR (Expandable Rail + Mobile Slide Drawer)
+   ========================================================================= */
+
+.workspace-shell {
+  position: relative;
+  z-index: var(--z-app);
+  display: flex;
+  flex-direction: row;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.app-sidebar {
+  position: relative;
+  z-index: var(--z-menu);
+  width: 220px;
+  flex-shrink: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: max(10px, env(safe-area-inset-top)) 8px max(10px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  gap: 8px;
+  background: var(--bg-card);
+  border-right: 1px solid var(--border-subtle);
+  backdrop-filter: blur(var(--card-blur, 14px));
+  transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  user-select: none;
+}
+
+.sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 6px;
+  min-height: 36px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.sidebar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sidebar-brand-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: var(--accent);
+}
+
+.sidebar-brand-name {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-collapse-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  flex-shrink: 0;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.sidebar-collapse-btn:hover {
+  background: rgba(148, 163, 184, 0.12);
+  border-color: var(--border-subtle);
+  color: #f8fafc;
+}
+
+.sidebar-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: visible;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 1px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.2) transparent;
+}
+.sidebar-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 999px;
+}
+
+.sidebar-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar-section-label {
+  padding: 2px 9px 4px;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(148, 163, 184, 0.7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-footer {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.sidebar-nav-item {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #cbd5e1;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 520;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.sidebar-nav-item:hover {
+  background: rgba(148, 163, 184, 0.11);
+  border-color: transparent;
+  color: #f8fafc;
+}
+
+.sidebar-nav-item.active {
+  background: rgba(125, 211, 252, 0.13);
+  border-color: rgba(125, 211, 252, 0.28);
+  color: #f8fafc;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.sidebar-nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent, #7dd3fc);
+}
+
+.sidebar-nav-item.hidden {
+  display: none;
+}
+
+.sidebar-nav-item .ui-icon {
+  flex-shrink: 0;
+  opacity: 0.86;
+}
+.sidebar-nav-item:hover .ui-icon,
+.sidebar-nav-item.active .ui-icon {
+  opacity: 1;
+  color: var(--accent, #7dd3fc);
+}
+
+.sidebar-nav-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-nav-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  font-weight: 600;
+  color: #cbd5e1;
+  background: rgba(148, 163, 184, 0.16);
+}
+
+.sidebar-nav-kbd {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: rgba(148, 163, 184, 0.65);
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+/* Menu Anchors inside Sidebar: fly out cleanly to the right of sidebar */
+.app-sidebar .menu-anchor {
+  position: relative;
+  width: 100%;
+}
+
+.app-sidebar .dropdown-menu,
+.app-sidebar .popover-panel {
+  left: calc(100% + 10px);
+  right: auto;
+  top: 0;
+  bottom: auto;
+  transform-origin: top left;
+}
+
+.app-sidebar .sidebar-footer .popover-panel,
+.app-sidebar .sidebar-footer .dropdown-menu {
+  top: auto;
+  bottom: 0;
+  transform-origin: bottom left;
+}
+
+/* Collapsed Desktop Icon Rail (56px) */
+@media (min-width: 861px) {
+  body.sidebar-collapsed .app-sidebar {
+    width: 58px;
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+
+  body.sidebar-collapsed .sidebar-head {
+    justify-content: center;
+    padding: 2px 0 6px;
+  }
+
+  body.sidebar-collapsed .sidebar-brand {
+    display: none;
+  }
+
+  body.sidebar-collapsed .sidebar-section-label {
+    height: 1px;
+    padding: 0;
+    margin: 4px 6px;
+    font-size: 0;
+    background: var(--border-subtle);
+  }
+
+  body.sidebar-collapsed .sidebar-nav-item {
+    justify-content: center;
+    padding: 8px 0;
+  }
+
+  body.sidebar-collapsed .sidebar-nav-label,
+  body.sidebar-collapsed .sidebar-nav-kbd {
+    display: none;
+  }
+
+  body.sidebar-collapsed .sidebar-nav-badge {
+    position: absolute;
+    top: 3px;
+    right: 4px;
+    padding: 0 4px;
+    font-size: 9px;
+    line-height: 13px;
+    min-width: 14px;
+    text-align: center;
+    background: rgba(15, 23, 44, 0.92);
+    border: 1px solid rgba(125, 211, 252, 0.35);
+  }
+
+  body.sidebar-collapsed .sidebar-nav-item.active::before {
+    left: -7px;
+  }
+
+  /* Pure-CSS Right-Side Hover Tooltip in Rail Mode */
+  body.sidebar-collapsed .sidebar-nav-item[data-tip]:hover::after {
+    content: attr(data-tip);
+    position: absolute;
+    left: calc(100% + 10px);
+    top: 50%;
+    transform: translateY(-50%);
+    padding: 5px 9px;
+    border-radius: 7px;
+    background: rgba(9, 15, 30, 0.96);
+    border: 1px solid var(--border-bright);
+    color: #f8fafc;
+    font-size: 11.5px;
+    font-weight: 550;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: calc(var(--z-menu, 65) + 12);
+    box-shadow: 0 8px 24px rgba(2, 6, 23, 0.6);
+  }
+
+  body.sidebar-collapsed .sidebar-scroll {
+    overflow: visible;
+  }
+}
+
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-menu, 65) + 2);
+  background: rgba(2, 6, 23, 0.56);
+  backdrop-filter: blur(4px);
+}
+.sidebar-backdrop.hidden {
+  display: none;
+}
+
+/* Mobile / Narrow Tablet Slide-Over Drawer (<= 860px) */
+@media (max-width: 860px) {
+  .app-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(264px, 82vw);
+    z-index: calc(var(--z-menu, 65) + 5);
+    transform: translateX(-105%);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    background: rgba(10, 17, 34, 0.94);
+    box-shadow: 16px 0 48px rgba(2, 6, 23, 0.72);
+  }
+
+  body.sidebar-mobile-open .app-sidebar {
+    transform: translateX(0);
+  }
+
+  .app-sidebar .dropdown-menu,
+  .app-sidebar .popover-panel {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    top: 56px;
+    bottom: auto;
+    width: auto;
+    min-width: 0;
+    max-height: calc(100dvh - 68px);
+    transform-origin: top center;
+  }
+
+  .app-sidebar .sidebar-footer .popover-panel,
+  .app-sidebar .sidebar-footer .dropdown-menu {
+    top: 56px;
+    bottom: auto;
+  }
+}
+
+/* Hide Sidebar completely in Phone Studio, Clean Mode, Fullscreen & Video Capture */
+body.phone-studio .app-sidebar,
+body.phone-studio .sidebar-backdrop,
+body.clean-mode .app-sidebar,
+body.clean-mode .sidebar-backdrop,
+body.yt-fullscreen .app-sidebar,
+body.yt-fullscreen .sidebar-backdrop,
+body.recording-active .app-sidebar,
+body.recording-active .sidebar-backdrop {
+  display: none !important;
+}
+
+body.phone-studio .workspace-shell {
+  align-items: center;
+  justify-content: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-sidebar {
+    transition: none;
+  }
+}

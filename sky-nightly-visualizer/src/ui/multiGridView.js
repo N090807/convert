@@ -10,6 +10,7 @@ import { canvasManager } from '../renderer/canvasManager.js';
 import { drawLayerIconBadgeSVG } from '../renderer/skyBoardRenderer.js';
 import { store } from '../state/store.js';
 import { svgIcon, setButtonIconText } from './icons.js';
+import { openLayerInfoPopover } from './layerInfoPopover.js';
 
 export const PITCH_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
@@ -52,8 +53,7 @@ export function populateInstrumentSelect(selectEl, catalog, selectedName) {
   const makeOpt = (item, prefix) => {
     const opt = document.createElement('option');
     opt.value = item.id;
-    const susTag = item.isSustainable ? ' · ngân' : '';
-    opt.textContent = `${prefix}${item.label}${susTag}`;
+    opt.textContent = `${prefix}${item.label}`;
     return opt;
   };
 
@@ -128,9 +128,6 @@ export class MultiGridView {
       // Head
       const head = document.createElement('div');
       head.className = 'layer-head';
-      if (song.layers.length > 1) {
-        head.title = 'Bấm vào đây để xem riêng đàn này';
-      }
 
       const idWrap = document.createElement('div');
       idWrap.className = 'layer-id';
@@ -186,25 +183,31 @@ export class MultiGridView {
       soloBtn.textContent = 'Solo';
       soloBtn.title = 'Chỉ nghe riêng đàn này';
 
+      const infoBtn = document.createElement('button');
+      infoBtn.type = 'button';
+      infoBtn.className = 'mini-btn info-btn';
+      infoBtn.innerHTML = svgIcon('info', 14);
+      infoBtn.title = 'Thông tin layer';
+
       const mixerBtn = document.createElement('button');
       mixerBtn.type = 'button';
       mixerBtn.className = 'mini-btn mixer-btn';
       mixerBtn.innerHTML = svgIcon('sliders', 14);
-      mixerBtn.title = 'Chỉnh âm lượng, ngân nốt & vị trí loa';
+      mixerBtn.title = 'Mix & Sustain';
 
       const focusBtn = document.createElement('button');
       focusBtn.type = 'button';
       focusBtn.className = `mini-btn focus-btn${song.layers.length === 1 ? ' hidden' : ''}`;
       focusBtn.innerHTML = svgIcon('expand', 14);
-      focusBtn.title = `Xem riêng đàn này (phím ${idx < 9 ? idx + 1 : 'số'})`;
+      focusBtn.title = `Xem riêng (${idx < 9 ? idx + 1 : 'số'})`;
 
       const practiceBtn = document.createElement('button');
       practiceBtn.type = 'button';
       practiceBtn.className = `mini-btn practice-btn${song.isFreePlay ? ' hidden' : ''}`;
       practiceBtn.innerHTML = svgIcon('target', 14);
-      practiceBtn.title = 'Luyện tập đàn này';
+      practiceBtn.title = 'Luyện tập';
 
-      controls.append(muteBtn, soloBtn, mixerBtn, focusBtn, practiceBtn);
+      controls.append(muteBtn, soloBtn, infoBtn, mixerBtn, focusBtn, practiceBtn);
       head.append(idWrap, controls);
 
       // Collapsible Mixer Row (expanded automatically for single-layer / Free Play, collapsed by default for multi-layer)
@@ -284,12 +287,6 @@ export class MultiGridView {
       canvasWrap.className = 'canvas-wrap';
       const canvas = document.createElement('canvas');
       canvasWrap.appendChild(canvas);
-      if (song.layers.length > 1) {
-        const expandHint = document.createElement('span');
-        expandHint.className = 'layer-expand-hint';
-        expandHint.innerHTML = `${svgIcon('expand', 12)}<span>Xem riêng</span>`;
-        canvasWrap.appendChild(expandHint);
-      }
       canvasManager.register(canvas);
 
       card.append(head, volRow, canvasWrap);
@@ -307,6 +304,14 @@ export class MultiGridView {
       sustainBtn.addEventListener('click', () => this.actions.toggleLayerSustain(idx));
       muteBtn.addEventListener('click', () => this.actions.toggleMute(idx));
       soloBtn.addEventListener('click', () => this.actions.toggleSolo(idx));
+      infoBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const curSong = store.getState().song;
+        const curLayer = curSong?.layers?.[idx];
+        if (curLayer) {
+          openLayerInfoPopover(infoBtn, { layer: curLayer, index: idx, songPitch: curSong.pitch });
+        }
+      });
       mixerBtn.addEventListener('click', () => {
         const isNowHidden = volRow.classList.toggle('hidden');
         mixerBtn.classList.toggle('active', !isNowHidden);

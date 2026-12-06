@@ -7,6 +7,7 @@ import { getKeyboardLayout } from '../config/skyConstants.js';
 import { store } from '../state/store.js';
 import { saveSettings } from '../state/persistence.js';
 import { showToast } from './toast.js';
+import { closeLayerInfoPopover, isLayerInfoOpen } from './layerInfoPopover.js';
 
 export class ShortcutsManager {
   constructor(deps) {
@@ -21,6 +22,7 @@ export class ShortcutsManager {
     this.practice = deps.practice || null;
     this.composer = deps.composer || null;
     this.appearance = deps.appearance || null;
+    this.sidebar = deps.sidebar || null;
     this.actions = deps.actions;
 
     this.onKeyDown = this.onKeyDown.bind(this);
@@ -52,8 +54,19 @@ export class ShortcutsManager {
 
     const state = store.getState();
 
-    // Global Escape priority: close Help -> close MIDI Studio -> cancel countdown -> close menus -> exit Phone Studio -> exit Clean Mode
+    // Global Ctrl+B / Cmd+B toggles navigation sidebar collapse
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'b') {
+      e.preventDefault();
+      this.sidebar?.toggleCollapse();
+      return;
+    }
+
+    // Global Escape priority: Layer Info -> Help -> MIDI Studio -> countdown -> Appearance -> Mobile Sidebar -> menus -> Composer -> Practice -> Focus -> Phone -> Clean
     if (e.key === 'Escape') {
+      if (isLayerInfoOpen()) {
+        closeLayerInfoPopover();
+        return;
+      }
       if (this.header.isHelpOpen?.()) {
         this.header.closeHelpModal();
         return;
@@ -68,6 +81,10 @@ export class ShortcutsManager {
       }
       if (this.appearance?.isOpen()) {
         this.appearance.close();
+        return;
+      }
+      if (this.sidebar?.isMobileOpen()) {
+        this.sidebar.closeMobile();
         return;
       }
       if (this.header.hasOpenMenu()) {

@@ -1,20 +1,25 @@
 /**
- * Practice Chord-Frame Strip Canvas Renderer:
- * - Continuous horizontal pixel panning (touch & mouse drag + flick momentum)
- * - Auto-follow alignment to targetIdx when playing/stepping
+ * Practice Chord-Frame Highway / Waterfall Strip Canvas Renderer:
+ * - Fixed strike playhead beam with living glow & strike sparks
+ * - Smooth continuous time-interpolated flow in Rhythm mode & exponential spring glide in Wait mode
+ * - Touch/mouse horizontal pan-scrolling & flick momentum
+ * - Visual A-B practice phrase loop bracket highlight
+ * - Sustain tail indicator bar on held chord cards
  * - 60fps visibility culling (zero getBoundingClientRect() during render)
- * - Translucent airy cards so Sky background shines through
- * - Optional blind-memory `hideHints` mode hiding upcoming key prompts
  */
 
 import { canvasManager } from './canvasManager.js';
 import { DEFAULT_ACCENT_RGB, rgba } from '../config/palette.js';
+import { drawLivingStrikeBar } from './waterfallFx.js';
 
 const layoutCache = new WeakMap();
 
 const LABEL_H = 16;
 const GAP = 10;
 const PAD = 6;
+const STRIKE_ANCHOR_RATIO = 0.24;
+const LOOP_GOLD_RGB = [253, 224, 71];
+const PLAYHEAD_RGB = [52, 211, 153];
 
 function roundRectPath(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w / 2, h / 2);
@@ -35,15 +40,16 @@ export function computeStripMetrics(width, height, frameCount) {
   const stride = cellW + GAP;
   const count = Math.max(0, Number(frameCount) || 0);
   const totalContentW = count > 0 ? (count * stride - GAP) : 0;
+  const anchorX = Math.max(PAD + cellW * 0.5, Math.round(safeW * STRIKE_ANCHOR_RATIO));
   const maxScrollPx = Math.max(0, totalContentW - (safeW - PAD * 2));
   const centeredOffsetX = totalContentW < (safeW - PAD * 2)
     ? Math.max(PAD, (safeW - totalContentW) * 0.5)
     : PAD;
 
-  const autoScrollForIndex = (idx) => {
+  const autoScrollForIndex = (idxFloat) => {
     if (maxScrollPx <= 0) return 0;
-    const safeIdx = Math.max(0, Math.min(Math.max(0, count - 1), Number(idx) || 0));
-    const leadOffset = Math.max(16, (safeW - cellW) * 0.28);
+    const safeIdx = Math.max(0, Math.min(Math.max(0, count - 1), Number(idxFloat) || 0));
+    const leadOffset = Math.max(16, anchorX - cellW * 0.5 - PAD);
     const raw = safeIdx * stride - leadOffset;
     return Math.max(0, Math.min(maxScrollPx, raw));
   };
@@ -54,6 +60,7 @@ export function computeStripMetrics(width, height, frameCount) {
     cellW,
     cellH,
     stride,
+    anchorX,
     totalContentW,
     maxScrollPx,
     centeredOffsetX,
@@ -74,12 +81,19 @@ export function getPracticeStripScrollBounds(canvas, frameCount) {
 export function renderPracticeStrip(canvas, {
   frames = [],
   targetIdx = 0,
+  floatIdx = null,
   rgb = DEFAULT_ACCENT_RGB,
   cols = 5,
   rows = 3,
   keyCount = 15,
   scrollPx = null,
-  hideHints = false
+  hideHints = false,
+  isPlaying = false,
+  loopA = null,
+  loopB = null,
+  loopEnabled = false,
+  fxPool = null,
+  perfNow = performance.now()
 }) {
   const prep = canvasManager.prepareCanvas(canvas);
   if (!prep) return;
@@ -99,14 +113,22 @@ export function renderPracticeStrip(canvas, {
   }
 
   const m = computeStripMetrics(width, height, frames.length);
+  const focusPos = (floatIdx !== null && Number.isFinite(floatIdx)) ? floatIdx : targetIdx;
   const effScrollPx = (scrollPx !== null && Number.isFinite(scrollPx))
     ? Math.max(0, Math.min(m.maxScrollPx, scrollPx))
-    : m.autoScrollForIndex(targetIdx);
+    : m.autoScrollForIndex(focusPos);
+
+  const y = PAD;
+  const hasLoop = Boolean(loopEnabled && loopA !== null && loopB !== null && loopB > loopA);
+
+  // Subtle strike zone beam behind cards
+  const strikeCardX = m.centeredOffsetX + focusPos * m.stride - effScrollPx + m.cellW * 0.5;
+  const clampedStrikeX = Math.max(12, Math.min(width - 12, strikeCardX));
+  drawLivingStrikeBar(ctx, clampedStrikeX, y - 2, y + m.cellH + 2, isPlaying ? PLAYHEAD_RGB : rgb, perfNow, isPlaying, isPlaying ? 1 : 0);
 
   const firstVis = Math.max(0, Math.floor((effScrollPx - m.centeredOffsetX - m.cellW) / m.stride));
   const lastVis = Math.min(frames.length - 1, Math.ceil((effScrollPx - m.centeredOffsetX + width + m.cellW) / m.stride));
 
-  const y = PAD;
   const rects = [];
   const safeCols = Math.max(2, cols);
   const safeRows = Math.max(2, rows);
@@ -118,16 +140,26 @@ export function renderPracticeStrip(canvas, {
 
     const isTarget = fi === targetIdx;
     const isPast = fi < targetIdx;
+    const inLoop = hasLoop && frame.time >= loopA - 25 && frame.time <= loopB + 25;
     const maskKeys = Boolean(hideHints && !isPast);
+
+    // Subtle A-B loop region backdrop strip
+    if (inLoop) {
+      ctx.fillStyle = rgba(LOOP_GOLD_RGB, 0.08);
+      ctx.fillRect(x - GAP * 0.5, y - 3, m.stride, m.cellH + 6);
+      ctx.fillStyle = rgba(LOOP_GOLD_RGB, 0.72);
+      ctx.fillRect(x - GAP * 0.5, y - 3, m.stride, 2);
+    }
 
     // Airy translucent frame card
     ctx.save();
     roundRectPath(ctx, x, y, m.cellW, m.cellH, 10);
     if (isTarget) {
-      ctx.fillStyle = rgba(rgb, 0.22);
+      const pulse = 0.2 + 0.06 * Math.sin(perfNow * 0.007);
+      ctx.fillStyle = rgba(rgb, pulse);
       ctx.fill();
-      ctx.strokeStyle = rgba(rgb, 0.9);
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = rgba(rgb, 0.94);
+      ctx.lineWidth = 1.9;
       ctx.stroke();
     } else if (isPast) {
       ctx.fillStyle = 'rgba(15, 23, 44, 0.18)';
@@ -138,7 +170,7 @@ export function renderPracticeStrip(canvas, {
     } else {
       ctx.fillStyle = 'rgba(15, 23, 44, 0.44)';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+      ctx.strokeStyle = inLoop ? rgba(LOOP_GOLD_RGB, 0.36) : 'rgba(148, 163, 184, 0.22)';
       ctx.lineWidth = 1;
       ctx.stroke();
     }
@@ -163,10 +195,10 @@ export function renderPracticeStrip(canvas, {
       ctx.save();
       if (isHit) {
         roundRectPath(ctx, gx - sqSize / 2, gy - sqSize / 2, sqSize, sqSize, Math.max(2, sqSize * 0.26));
-        ctx.fillStyle = rgba(rgb, isPast ? 0.35 : 0.95);
+        ctx.fillStyle = rgba(rgb, isPast ? 0.35 : 0.96);
         if (isTarget) {
-          ctx.shadowColor = rgba(rgb, 0.78);
-          ctx.shadowBlur = 8;
+          ctx.shadowColor = rgba(rgb, 0.82);
+          ctx.shadowBlur = 9;
         }
         ctx.fill();
       } else {
@@ -180,31 +212,23 @@ export function renderPracticeStrip(canvas, {
       ctx.restore();
     }
 
-    // Sustain indicator (vector wave + duration badge)
+    // Sustain indicator bar + duration badge
     if (frame.isHeld && !maskKeys) {
       ctx.save();
       const col = isPast ? 'rgba(148, 163, 184, 0.45)' : rgba(rgb, 0.95);
+      const durRatio = Math.min(1, Math.max(0.22, (frame.maxDurationMs || 400) / 1800));
+      const barW = Math.max(16, (m.cellW - 14) * durRatio);
+      roundRectPath(ctx, x + 7, y + m.cellH - 5, barW, 2.5, 1.25);
       ctx.fillStyle = col;
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 1.3;
-      ctx.lineCap = 'round';
-      const hasDur = frame.maxDurationMs >= 150;
-      const durText = hasDur ? `${(frame.maxDurationMs / 1000).toFixed(1)}s` : '';
-      let waveRight = x + m.cellW - 6;
-      if (hasDur) {
-        ctx.font = '600 9.5px "JetBrains Mono", system-ui, sans-serif';
+      ctx.fill();
+
+      if (frame.maxDurationMs >= 150) {
+        ctx.fillStyle = col;
+        ctx.font = '600 9px "JetBrains Mono", system-ui, sans-serif';
         ctx.textAlign = 'right';
         ctx.textBaseline = 'top';
-        ctx.fillText(durText, x + m.cellW - 6, y + 4);
-        waveRight -= ctx.measureText(durText).width + 4;
+        ctx.fillText(`${(frame.maxDurationMs / 1000).toFixed(1)}s`, x + m.cellW - 6, y + 4);
       }
-      const wx = waveRight - 11;
-      const wy = y + 8;
-      ctx.beginPath();
-      ctx.moveTo(wx, wy);
-      ctx.quadraticCurveTo(wx + 2.75, wy - 3, wx + 5.5, wy);
-      ctx.quadraticCurveTo(wx + 8.25, wy + 3, wx + 11, wy);
-      ctx.stroke();
       ctx.restore();
     }
 
@@ -218,6 +242,11 @@ export function renderPracticeStrip(canvas, {
     ctx.restore();
 
     rects.push({ fi, x, y, w: m.cellW, h: m.cellH + LABEL_H });
+  }
+
+  // Render strike sparks / shockwaves
+  if (fxPool) {
+    fxPool.render(ctx);
   }
 
   // Subtle horizontal scroll indicator bar at very bottom if scrollable

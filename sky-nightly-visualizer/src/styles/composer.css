@@ -180,12 +180,95 @@ body.composer-active .controls-dock {
 .composer-studio.sky-view-mode .composer-pad-body {
   padding: 6px 0 0;
   align-items: center;
+  gap: 8px;
+}
+
+.composer-sky-stage {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 8px;
+}
+
+.composer-sky-rail {
+  display: none;
+}
+
+.composer-sky-status-pill {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.composer-studio.sky-view-mode .composer-sky-stage {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) 124px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 1020px;
+}
+
+.composer-studio.sky-view-mode .composer-sky-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(var(--card-blur, 12px));
+}
+
+.composer-studio.sky-view-mode .composer-sky-rail button {
+  width: 100%;
+  justify-content: center;
+  padding: 7px 6px;
+  font-size: 11.5px;
+}
+
+.composer-rail-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.composer-step-btn {
+  min-height: 36px;
+  font-weight: 600;
+}
+
+.composer-sky-tempo-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-top: 2px;
+}
+.composer-sky-tempo-grid button {
+  padding: 5px 4px !important;
+  font-family: var(--font-mono);
+  font-size: 11px !important;
+}
+.composer-sky-tempo-grid button.active {
+  background: rgba(125, 211, 252, 0.22);
+  border-color: rgba(125, 211, 252, 0.6);
+  color: #f0f9ff;
+}
+
+.composer-live-rec-toggle {
+  margin-top: 2px;
+  padding: 4px 2px;
+  font-size: 11px;
 }
 
 .composer-studio.sky-view-mode .composer-pad-canvas-wrap {
-  flex: 1 1 auto;
-  min-height: 180px;
-  max-width: 820px;
+  width: 100%;
+  height: 100%;
+  min-height: 190px;
+  max-width: none;
   aspect-ratio: auto;
   background: transparent;
   border: none;
@@ -193,7 +276,7 @@ body.composer-active .controls-dock {
 
 .composer-studio.sky-view-mode .composer-pad-controls-row {
   width: 100%;
-  max-width: 820px;
+  max-width: 1020px;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
@@ -205,8 +288,40 @@ body.composer-active .controls-dock {
   backdrop-filter: blur(var(--card-blur, 12px));
 }
 
-.composer-studio.sky-view-mode .composer-pad-hint {
+.composer-studio.sky-view-mode .composer-pad-nav {
   display: none;
+}
+
+@media (max-width: 900px) {
+  .composer-studio.sky-view-mode .composer-sky-stage {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(170px, 1fr) auto auto;
+    gap: 6px;
+  }
+  .composer-studio.sky-view-mode .composer-pad-canvas-wrap {
+    order: 1;
+    min-height: 170px;
+  }
+  .composer-studio.sky-view-mode .composer-sky-rail-right {
+    order: 2;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .composer-studio.sky-view-mode .composer-sky-rail-right button,
+  .composer-studio.sky-view-mode .composer-sky-rail-left button {
+    width: auto;
+    flex: 1 1 auto;
+  }
+  .composer-studio.sky-view-mode .composer-sky-rail-left {
+    order: 3;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .composer-sky-tempo-grid {
+    display: inline-flex;
+    margin-top: 0;
+  }
 }
 
 .composer-panel {

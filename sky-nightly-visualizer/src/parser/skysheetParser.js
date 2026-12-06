@@ -8,6 +8,7 @@ import { PITCH_OFFSETS, KEY_SEMITONES, TEMPO_DIVISORS, MIN_HELD_DURATION_MS } fr
 import {
   INSTRUMENT_BASE_MIDI,
   computeAutoStagePan,
+  getInstrumentDisplayName,
   isInstrumentSustainable,
   resolveBuiltinInstrument
 } from '../config/instruments.js';
@@ -116,7 +117,9 @@ export function parseSkysheet(raw) {
     const semitone = PITCH_OFFSETS[effectivePitch] ?? 0;
     const icon = ['border', 'line', 'circle'].includes(inst.icon) ? inst.icon : 'border';
     const instName = resolveInstrumentWithSettings(inst);
-    const aliasText = (inst.alias && inst.alias.trim()) ? inst.alias.trim() : `${instName} [${effectivePitch}]`;
+    const displayName = getInstrumentDisplayName(instName);
+    const sourceAlias = (inst.alias && inst.alias.trim()) ? inst.alias.trim() : '';
+    const midiSource = (inst.midiSource && typeof inst.midiSource === 'object') ? { ...inst.midiSource } : null;
     const canSustain = isInstrumentSustainable(instName);
     const colorEntry = getLayerColorEntry(idx);
     const vol = typeof inst.volume === 'number' ? inst.volume : 100;
@@ -126,8 +129,11 @@ export function parseSkysheet(raw) {
       index: idx,
       name: instName,
       defaultName: instName,
-      alias: aliasText,
-      defaultAlias: aliasText,
+      displayName,
+      alias: displayName,
+      defaultAlias: displayName,
+      sourceAlias,
+      midiSource,
       pitch: effectivePitch,
       defaultPitch: effectivePitch,
       semitone,
@@ -138,6 +144,10 @@ export function parseSkysheet(raw) {
       pan: typeof inst.pan === 'number' ? Math.max(-100, Math.min(100, inst.pan)) : null,
       defaultPan: 0,
       maxKeyUsed: 0,
+      noteCount: 0,
+      heldCount: 0,
+      firstNoteMs: null,
+      lastNoteMs: null,
       boardShape: builtin ? builtin.shape : '3x5',
       icon,
       visible: inst.visible !== false,
@@ -156,12 +166,16 @@ export function parseSkysheet(raw) {
       const defaultInst = 'GrandPiano';
       const colorEntry = getLayerColorEntry(idx);
       const canSustain = isInstrumentSustainable(defaultInst);
+      const defaultDisp = getInstrumentDisplayName(defaultInst);
       layers.push({
         index: idx,
         name: defaultInst,
         defaultName: defaultInst,
-        alias: `Layer ${idx + 1} [${rootPitch}]`,
-        defaultAlias: `Layer ${idx + 1} [${rootPitch}]`,
+        displayName: defaultDisp,
+        alias: defaultDisp,
+        defaultAlias: defaultDisp,
+        sourceAlias: '',
+        midiSource: null,
         pitch: rootPitch,
         defaultPitch: rootPitch,
         semitone: PITCH_OFFSETS[rootPitch] ?? 0,
@@ -172,6 +186,10 @@ export function parseSkysheet(raw) {
         pan: null,
         defaultPan: 0,
         maxKeyUsed: 0,
+        noteCount: 0,
+        heldCount: 0,
+        firstNoteMs: null,
+        lastNoteMs: null,
         boardShape: '3x5',
         icon: ['border', 'line', 'circle'][idx % 3],
         visible: true,
@@ -419,8 +437,14 @@ export function parseSkysheet(raw) {
 
   for (let i = 0; i < notes.length; i++) {
     const n = notes[i];
-    if (layers[n.layer] && n.key > layers[n.layer].maxKeyUsed) {
-      layers[n.layer].maxKeyUsed = n.key;
+    const ly = layers[n.layer];
+    if (ly) {
+      if (n.key > ly.maxKeyUsed) ly.maxKeyUsed = n.key;
+      ly.noteCount++;
+      if (n.isHeld) ly.heldCount++;
+      if (ly.firstNoteMs === null || n.time < ly.firstNoteMs) ly.firstNoteMs = n.time;
+      const nEnd = n.time + (n.durationMs || 0);
+      if (ly.lastNoteMs === null || nEnd > ly.lastNoteMs) ly.lastNoteMs = nEnd;
     }
     if (n.durationMs > maxNoteDurationMs) maxNoteDurationMs = n.durationMs;
     const endMs = n.time + (n.durationMs || 0);

@@ -76,22 +76,17 @@ export class HeaderController {
   }
 
   closeAllMenus() {
-    this.el.fileMenuDropdown.classList.add('hidden');
-    this.el.fileMenuBtn.setAttribute('aria-expanded', 'false');
-    if (this.el.presentMenuDropdown) {
-      this.el.presentMenuDropdown.classList.add('hidden');
-      this.el.presentMenuBtn?.setAttribute('aria-expanded', 'false');
-    }
-    this.el.settingsPopover.classList.add('hidden');
-    this.el.settingsMenuBtn.setAttribute('aria-expanded', 'false');
+    this.el.fileMenuDropdown?.classList.add('hidden');
+    this.el.fileMenuBtn?.setAttribute('aria-expanded', 'false');
+    this.el.settingsPopover?.classList.add('hidden');
+    this.el.settingsMenuBtn?.setAttribute('aria-expanded', 'false');
     this.actions.closePlaylistPopover?.();
   }
 
   hasOpenMenu() {
     return (
-      !this.el.fileMenuDropdown.classList.contains('hidden') ||
-      (this.el.presentMenuDropdown && !this.el.presentMenuDropdown.classList.contains('hidden')) ||
-      !this.el.settingsPopover.classList.contains('hidden') ||
+      Boolean(this.el.fileMenuDropdown && !this.el.fileMenuDropdown.classList.contains('hidden')) ||
+      Boolean(this.el.settingsPopover && !this.el.settingsPopover.classList.contains('hidden')) ||
       Boolean(this.actions.hasOpenPlaylistPopover?.())
     );
   }
@@ -192,18 +187,13 @@ export class HeaderController {
     this.el.settingsPopover.addEventListener('click', (e) => e.stopPropagation());
 
     document.addEventListener('click', (e) => {
-      const insideFile = this.el.fileMenuAnchor.contains(e.target);
-      const insideSettings = this.el.settingsMenuAnchor.contains(e.target);
-      const insidePresent = this.el.presentMenuAnchor?.contains(e.target);
-      if (!insideFile && !insideSettings && !insidePresent) {
-        this.el.fileMenuDropdown.classList.add('hidden');
-        this.el.fileMenuBtn.setAttribute('aria-expanded', 'false');
-        if (this.el.presentMenuDropdown) {
-          this.el.presentMenuDropdown.classList.add('hidden');
-          this.el.presentMenuBtn?.setAttribute('aria-expanded', 'false');
-        }
-        this.el.settingsPopover.classList.add('hidden');
-        this.el.settingsMenuBtn.setAttribute('aria-expanded', 'false');
+      const insideFile = this.el.fileMenuAnchor?.contains(e.target);
+      const insideSettings = this.el.settingsMenuAnchor?.contains(e.target);
+      if (!insideFile && !insideSettings) {
+        this.el.fileMenuDropdown?.classList.add('hidden');
+        this.el.fileMenuBtn?.setAttribute('aria-expanded', 'false');
+        this.el.settingsPopover?.classList.add('hidden');
+        this.el.settingsMenuBtn?.setAttribute('aria-expanded', 'false');
       }
     });
   }
@@ -354,14 +344,8 @@ export class HeaderController {
 
     this.el.qwertyToggleChk.addEventListener('change', () => {
       const enabled = this.el.qwertyToggleChk.checked;
-      const hint = getKeyboardLayout(store.getState().keyboardLayout).shortHint;
       store.setState({ qwertyEnabled: enabled }, 'qwerty:changed', { enabled });
       saveSettings({ qwertyEnabled: enabled });
-      showToast(
-        enabled
-          ? `Đã bật chơi phím máy tính (${hint}) · Nhấn F2 hoặc \` để tắt`
-          : 'Đã tắt chơi phím máy tính'
-      );
     });
 
     if (this.el.keyboardLayoutSelect) {
@@ -369,7 +353,6 @@ export class HeaderController {
         const layout = getKeyboardLayout(e.target.value);
         store.setState({ keyboardLayout: layout.id }, 'settings:changed');
         saveSettings({ keyboardLayout: layout.id });
-        showToast(`Đã đổi bàn phím sang: ${layout.shortHint}`);
         e.target.blur();
       });
     }
@@ -444,7 +427,6 @@ export class HeaderController {
     document.body.classList.toggle('single-layer-song', isSingleLayer);
 
     this.el.emptyState.classList.add('hidden');
-    this.el.songWelcomeHint?.classList.add('hidden');
     this.el.songBadges?.classList.remove('hidden');
     this.el.freePlayHeaderBtn?.classList.toggle('active', isFree);
     this.el.practiceHeaderBtn?.classList.toggle('hidden', isFree);

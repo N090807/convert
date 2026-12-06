@@ -161,6 +161,8 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
     adaptBoardShape = false,
     maxKeyUsed = 0,
     waitingKeys = null,
+    nextWaitingKeys = null,
+    composerOverlay = null,
     practiceMode = false,
     particlesEnabled = false,
     nowPerf = performance.now()
@@ -250,6 +252,7 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
   const defaultColor = singleLayerColor || '#7dd3fc';
   const defaultRgb = singleLayerRgb || DEFAULT_ACCENT_RGB;
   const waitingSet = waitingKeys && waitingKeys.length > 0 ? new Set(waitingKeys) : null;
+  const nextWaitSet = nextWaitingKeys && nextWaitingKeys.length > 0 ? new Set(nextWaitingKeys) : null;
 
   let chordCount = 0;
   let chordRgb = defaultRgb;
@@ -266,6 +269,11 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
     const keyHolds = holds[k];
     const keyApproaches = approaches[k];
     const isWaitingTarget = Boolean(waitingSet && waitingSet.has(k));
+    const isNextPreview = Boolean(!isWaitingTarget && nextWaitSet && nextWaitSet.has(k));
+    const compOnsetHold = composerOverlay?.onsetHolds?.get(k) || 0;
+    const isCompOnset = compOnsetHold > 0;
+    const isCompSustained = Boolean(!isCompOnset && composerOverlay?.sustainedKeys?.has(k));
+    const compOtherColors = composerOverlay?.otherLayerColors?.get(k) || null;
     const shapeIdx = k < KEY_SHAPES.length ? k : (k % KEY_SHAPES.length);
     const keyShape = KEY_SHAPES[shapeIdx];
 
@@ -349,9 +357,21 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
       grad.addColorStop(1, rgba(primaryRgb, (isHolding ? 0.2 : 0.12) * maxIntensity));
       ctx.fillStyle = grad;
       ctx.fill();
+    } else if (isCompOnset) {
+      const grad = ctx.createRadialGradient(cx, cy, cell * 0.08, cx, cy, cell * 0.72);
+      grad.addColorStop(0, rgba(defaultRgb, 0.34));
+      grad.addColorStop(1, rgba(defaultRgb, 0.14));
+      ctx.fillStyle = grad;
+      ctx.fill();
+    } else if (isCompSustained) {
+      ctx.fillStyle = rgba(defaultRgb, 0.12);
+      ctx.fill();
     } else if (isWaitingTarget) {
       const waitBreath = 0.55 + 0.45 * Math.sin(nowPerf * 0.0055);
       ctx.fillStyle = `rgba(253, 224, 71, ${(0.12 + 0.1 * waitBreath).toFixed(3)})`;
+      ctx.fill();
+    } else if (isNextPreview) {
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.08)';
       ctx.fill();
     } else {
       ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
@@ -379,17 +399,36 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
 
     // Tile border
     roundRectPath(ctx, x, y, cell, cell, radius);
-    if (isWaitingTarget && maxIntensity <= 0.05) {
+    if (isCompOnset && maxIntensity <= 0.05) {
+      ctx.lineWidth = Math.max(2, cell * 0.045);
+      ctx.strokeStyle = rgba(defaultRgb, 0.92);
+      ctx.stroke();
+    } else if (isCompSustained && maxIntensity <= 0.05) {
+      ctx.save();
+      ctx.setLineDash([Math.max(4, cell * 0.08), Math.max(3, cell * 0.06)]);
+      ctx.lineWidth = Math.max(1.6, cell * 0.036);
+      ctx.strokeStyle = rgba(defaultRgb, 0.74);
+      ctx.stroke();
+      ctx.restore();
+    } else if (isWaitingTarget && maxIntensity <= 0.05) {
       const waitPulse = 0.62 + 0.36 * Math.sin(nowPerf * 0.0055);
       ctx.lineWidth = Math.max(2.1, cell * 0.048);
       ctx.strokeStyle = `rgba(253, 224, 71, ${waitPulse.toFixed(3)})`;
+      ctx.stroke();
+    } else if (isNextPreview && maxIntensity <= 0.05) {
+      ctx.save();
+      ctx.setLineDash([Math.max(3, cell * 0.06), Math.max(3, cell * 0.06)]);
+      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.42)';
+      ctx.stroke();
+      ctx.restore();
     } else {
       ctx.lineWidth = maxIntensity > 0.05 ? Math.max(1.6, cell * 0.042) : 1.1;
       ctx.strokeStyle = maxIntensity > 0.05
         ? rgba(primaryRgb, 0.42 + 0.58 * maxIntensity)
         : 'rgba(148, 163, 184, 0.2)';
+      ctx.stroke();
     }
-    ctx.stroke();
 
     // Subtle dashed hold hint on waiting sustain targets in Practice Mode
     if (practiceMode && isWaitingTarget && maxIntensity <= 0.05 && waitingHeldFlags && waitingHeldFlags[k]) {
@@ -405,12 +444,16 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
 
     // Authentic Sky geometric symbol (with vertical-axis flip on hit)
     const symRadius = cell * 0.32;
-    const symColor = maxIntensity > 0.08
+    const symColor = (maxIntensity > 0.08 || isCompOnset)
       ? '#f8fafc'
       : isWaitingTarget
         ? '#fde047'
-        : (keyShape === 'root' ? 'rgba(241, 245, 249, 0.88)' : 'rgba(226, 232, 240, 0.68)');
-    const fillRgba = maxIntensity > 0.08 ? rgba(primaryRgb, 0.28 * maxIntensity) : null;
+        : isCompSustained
+          ? rgba(defaultRgb, 0.88)
+          : (keyShape === 'root' ? 'rgba(241, 245, 249, 0.88)' : 'rgba(226, 232, 240, 0.68)');
+    const fillRgba = maxIntensity > 0.08
+      ? rgba(primaryRgb, 0.28 * maxIntensity)
+      : (isCompOnset ? rgba(defaultRgb, 0.2) : null);
     drawSkySymbol(
       ctx,
       keyShape,
@@ -485,6 +528,29 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
         ctx.restore();
         badgeIdx++;
       }
+    }
+
+    // Composer Sky Nightly overlays: sustain xN badge + multi-layer harmony corner dots
+    if (isCompOnset && compOnsetHold >= 2 && cell >= 36) {
+      ctx.save();
+      ctx.fillStyle = rgba(defaultRgb, 0.96);
+      ctx.font = `700 ${Math.max(9.5, Math.round(cell * 0.16))}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'top';
+      ctx.fillText(`x${compOnsetHold}`, x + cell - 6, y + 5);
+      ctx.restore();
+    }
+    if (compOtherColors && compOtherColors.length > 0 && cell >= 32) {
+      ctx.save();
+      const dotR = Math.max(2.6, cell * 0.048);
+      const maxDots = Math.min(4, compOtherColors.length);
+      for (let di = 0; di < maxDots; di++) {
+        ctx.beginPath();
+        ctx.arc(x + 8 + di * (dotR * 2.5), y + cell - 8, dotR, 0, Math.PI * 2);
+        ctx.fillStyle = rgba(compOtherColors[di], 0.92);
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     ctx.restore();

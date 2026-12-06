@@ -15,6 +15,7 @@
 import { KEY_SEMITONES, PITCH_OFFSETS, TEMPO_DIVISORS } from '../config/skyConstants.js';
 import {
   INSTRUMENT_BASE_MIDI,
+  getInstrumentDisplayName,
   recommendInstrumentVolume,
   resolveBuiltinInstrument
 } from '../config/instruments.js';
@@ -867,18 +868,22 @@ function resolveAccidental(shiftedMidi, spec, pitchSemi, role, durMs, refMidis, 
   return { keyIdx: bestChoice, actualMidi: chosenMidi, wasAccidental: true, clashAvoided };
 }
 
-function makeInstrumentEntry(instId, pitchStr, alias, icon, volume) {
+function makeInstrumentEntry(instId, pitchStr, alias, icon, volume, midiSource = null) {
+  const displayAlias = alias || getInstrumentDisplayName(instId);
   const entry = {
     name: instId,
     volume: Math.max(25, Math.min(100, Math.round(volume))),
     pitch: pitchStr,
     visible: true,
     icon,
-    alias,
+    alias: displayAlias,
     muted: false,
     reverbOverride: false,
     solo: false
   };
+  if (midiSource && (midiSource.trackName || midiSource.channel > 0 || midiSource.role)) {
+    entry.midiSource = { ...midiSource };
+  }
   if (instId === 'Aurora_Eh') {
     entry.name = 'Aurora';
     entry.settings = { variant: 'eh' };
@@ -889,6 +894,19 @@ function makeInstrumentEntry(instId, pitchStr, alias, icon, volume) {
     entry.settings = { variant: 'ah' };
   }
   return entry;
+}
+
+function summarizeTrackRole(notes, channel) {
+  if (channel === 9) return 'percussion';
+  let mel = 0;
+  let bass = 0;
+  for (let i = 0; i < notes.length; i++) {
+    if (notes[i].role === 'melody') mel++;
+    else if (notes[i].role === 'bass') bass++;
+  }
+  if (mel >= bass && mel >= notes.length * 0.25) return 'melody';
+  if (bass > mel && bass >= notes.length * 0.25) return 'bass';
+  return 'inner';
 }
 
 function dedupAndTrimOverlaps(rawEntries, sustainable) {
@@ -925,7 +943,7 @@ function dedupAndTrimOverlaps(rawEntries, sustainable) {
   return out;
 }
 
-function solveFreePitchForGroup(groupNotes, preferredInstId, aliasBase, volScale, autoBalance, budget) {
+function solveFreePitchForGroup(groupNotes, preferredInstId, midiSourceBase, volScale, autoBalance, budget) {
   const prefSpec = getInstrumentSpec(preferredInstId);
   const candInsts = [prefSpec.id];
   for (const id of REGISTER_FALLBACK_LADDER) {
@@ -1001,9 +1019,9 @@ function solveFreePitchForGroup(groupNotes, preferredInstId, aliasBase, volScale
     const rawEntries = assigned.map((a) => [a.n.col, a.m, a.n.holdCols]);
     const cleanNotes = dedupAndTrimOverlaps(rawEntries, spec.sustain);
     if (cleanNotes.length === 0) continue;
-    const alias = chosenLayers.length > 1 ? `${aliasBase} [${pitchName}]` : aliasBase;
+    const instAlias = getInstrumentDisplayName(spec.id);
     builtTracks.push({
-      instrument: makeInstrumentEntry(spec.id, pitchName, alias, ICONS[li % 3], vol),
+      instrument: makeInstrumentEntry(spec.id, pitchName, instAlias, ICONS[li % 3], vol, midiSourceBase),
       spec,
       pitchSemi: p,
       notes: cleanNotes
@@ -1288,7 +1306,13 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
     const cleanNotes = dedupAndTrimOverlaps(rawEntries, spec.sustain);
     const vol = autoBalance ? recommendInstrumentVolume(spec.id) : 95;
     builtTracks.push({
-      instrument: makeInstrumentEntry(spec.id, '', `${spec.id} Solo`, 'border', vol),
+      instrument: makeInstrumentEntry(spec.id, '', getInstrumentDisplayName(spec.id), 'border', vol, {
+        trackName: 'Solo 15-Key',
+        program: 0,
+        channel: 0,
+        role: 'solo',
+        split: ''
+      }),
       spec,
       pitchSemi: rootSemi,
       notes: cleanNotes
@@ -1310,14 +1334,21 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
         const meta = trackMeta.get(tid) || {};
         const instId = overrides[tid] || meta.suggestedInstrument || 'GrandPiano';
         const spec = getInstrumentSpec(instId);
-        const aliasBase = meta.name || spec.id;
+        const instAlias = getInstrumentDisplayName(spec.id);
+        const baseSource = {
+          trackName: meta.name || '',
+          program: meta.program ?? 0,
+          channel: (meta.channel ?? 0) + 1,
+          role: summarizeTrackRole(tnotes, meta.channel),
+          split: ''
+        };
 
         if (!spec.pitched || meta.channel === 9) {
           const rawEntries = tnotes.map((n) => [n.col, skyKeyToMidi(n.midi % spec.keyCount, spec, 0), 1]);
           const cleanNotes = dedupAndTrimOverlaps(rawEntries, false);
           const vol = autoBalance ? recommendInstrumentVolume(spec.id) : 85;
           builtTracks.push({
-            instrument: makeInstrumentEntry(spec.id, '', aliasBase, ICONS[builtTracks.length % 3], vol),
+            instrument: makeInstrumentEntry(spec.id, '', instAlias, ICONS[builtTracks.length % 3], vol, baseSource),
             spec,
             pitchSemi: 0,
             notes: cleanNotes
@@ -1328,14 +1359,14 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
 
         const buckets = softForte
           ? [
-              { alias: `${aliasBase} (Forte)`, notes: tnotes.filter((n) => n.velocity >= velocitySplit), scale: 1.0 },
-              { alias: `${aliasBase} (Soft)`, notes: tnotes.filter((n) => n.velocity < velocitySplit), scale: 0.72 }
+              { source: { ...baseSource, split: 'Forte' }, notes: tnotes.filter((n) => n.velocity >= velocitySplit), scale: 1.0 },
+              { source: { ...baseSource, split: 'Soft' }, notes: tnotes.filter((n) => n.velocity < velocitySplit), scale: 0.72 }
             ].filter((b) => b.notes.length > 0)
-          : [{ alias: aliasBase, notes: tnotes, scale: 1.0 }];
+          : [{ source: baseSource, notes: tnotes, scale: 1.0 }];
 
         for (let bi = 0; bi < buckets.length && budget > 0; bi++) {
           const b = buckets[bi];
-          const built = solveFreePitchForGroup(b.notes, spec.id, b.alias, b.scale, autoBalance, budget);
+          const built = solveFreePitchForGroup(b.notes, spec.id, b.source, b.scale, autoBalance, budget);
           builtTracks.push(...built);
           budget -= built.length;
         }
@@ -1355,14 +1386,21 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
         const meta = trackMeta.get(tid) || {};
         const instId = overrides[tid] || meta.suggestedInstrument || 'GrandPiano';
         const spec = getInstrumentSpec(instId);
-        const aliasBase = meta.name || spec.id;
+        const instAlias = getInstrumentDisplayName(spec.id);
+        const baseSource = {
+          trackName: meta.name || '',
+          program: meta.program ?? 0,
+          channel: (meta.channel ?? 0) + 1,
+          role: summarizeTrackRole(tnotes, meta.channel),
+          split: ''
+        };
 
         if (!spec.pitched || meta.channel === 9) {
           const rawEntries = tnotes.map((n) => [n.col, skyKeyToMidi(n.midi % spec.keyCount, spec, 0), 1]);
           const cleanNotes = dedupAndTrimOverlaps(rawEntries, false);
           const vol = autoBalance ? recommendInstrumentVolume(spec.id) : 85;
           builtTracks.push({
-            instrument: makeInstrumentEntry(spec.id, '', aliasBase, ICONS[builtTracks.length % 3], vol),
+            instrument: makeInstrumentEntry(spec.id, '', instAlias, ICONS[builtTracks.length % 3], vol, baseSource),
             spec,
             pitchSemi: 0,
             notes: cleanNotes
@@ -1378,10 +1416,10 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
         const indexedAll = tnotes.map((n, i) => ({ i, n }));
         const subBuckets = (softForte && selectedTids.length * 2 <= maxLayers)
           ? [
-              { alias: `${aliasBase} (Forte)`, items: indexedAll.filter((x) => x.n.velocity >= velocitySplit), scale: 1.0 },
-              { alias: `${aliasBase} (Soft)`, items: indexedAll.filter((x) => x.n.velocity < velocitySplit), scale: 0.72 }
+              { source: { ...baseSource, split: 'Forte' }, items: indexedAll.filter((x) => x.n.velocity >= velocitySplit), scale: 1.0 },
+              { source: { ...baseSource, split: 'Soft' }, items: indexedAll.filter((x) => x.n.velocity < velocitySplit), scale: 0.72 }
             ].filter((b) => b.items.length > 0)
-          : [{ alias: aliasBase, items: indexedAll, scale: 1.0 }];
+          : [{ source: baseSource, items: indexedAll, scale: 1.0 }];
 
         for (let bi = 0; bi < subBuckets.length; bi++) {
           const sb = subBuckets[bi];
@@ -1426,7 +1464,7 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
           const baseVol = autoBalance ? recommendInstrumentVolume(spec.id) : 90;
           const vol = Math.round((baseVol + (hasMel ? 6 : 0)) * sb.scale);
           builtTracks.push({
-            instrument: makeInstrumentEntry(spec.id, '', sb.alias, ICONS[builtTracks.length % 3], vol),
+            instrument: makeInstrumentEntry(spec.id, '', instAlias, ICONS[builtTracks.length % 3], vol, sb.source),
             spec,
             pitchSemi: rootSemi,
             notes: cleanNotes

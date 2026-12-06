@@ -81,6 +81,7 @@ export const store = createStore({
   practiceActive: false,
   practiceLayer: -1,
   practiceShowHints: true,
+  sidebarCollapsed: false,
   composerActive: false,
   showApproach: true,
   themeId: 'night',

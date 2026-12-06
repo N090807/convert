@@ -232,6 +232,42 @@ export function resolveBuiltinInstrument(name) {
 }
 
 /**
+ * Return the canonical untranslated English Sky display name for an instrument ID/alias.
+ */
+export function getInstrumentDisplayName(name) {
+  const builtin = resolveBuiltinInstrument(name);
+  if (builtin) return builtin.displayName;
+  const clean = String(name || 'Grand Piano').trim();
+  return clean || 'Grand Piano';
+}
+
+const RANGE_NOTE_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+const RANGE_PITCH_OFFSETS = {
+  C: 0, Db: 1, 'C#': 1, D: 2, Eb: 3, 'D#': 3, E: 4, F: 5,
+  Gb: 6, 'F#': 6, G: 7, Ab: 8, 'G#': 8, A: 9, Bb: 10, 'A#': 10, B: 11
+};
+
+function formatMidiNote(midi) {
+  const m = Math.max(0, Math.min(127, Math.round(midi)));
+  const oct = Math.floor(m / 12) - 1;
+  return `${RANGE_NOTE_NAMES[m % 12]}${oct}`;
+}
+
+/**
+ * Compute playable note range label (e.g. "C4 – C6") for a Sky instrument at a given pitch.
+ */
+export function getLayerPitchRangeLabel(instName, pitchName = 'C') {
+  const builtin = resolveBuiltinInstrument(instName);
+  if (builtin && !builtin.pitched) return 'Percussion / Unpitched';
+  const baseMidi = builtin ? builtin.baseMidi : (INSTRUMENT_BASE_MIDI[String(instName || '').toLowerCase()] ?? 60);
+  const scale = builtin?.keySemitones || KEY_SEMITONES_15;
+  const semi = RANGE_PITCH_OFFSETS[pitchName] ?? 0;
+  const low = baseMidi + semi + (scale[0] || 0);
+  const high = baseMidi + semi + (scale[scale.length - 1] || 24);
+  return `${formatMidiNote(low)} – ${formatMidiNote(high)}`;
+}
+
+/**
  * Compute gentle symmetrical stereo pan (-65..+65) for orchestral ensemble separation.
  */
 export function computeAutoStagePan(layerIndex, totalLayers) {

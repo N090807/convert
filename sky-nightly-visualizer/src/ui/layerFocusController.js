@@ -6,6 +6,7 @@
 
 import { store } from '../state/store.js';
 import { setButtonIconText } from './icons.js';
+import { openLayerInfoPopover } from './layerInfoPopover.js';
 
 export class LayerFocusController {
   constructor(el, engine, actions) {
@@ -31,6 +32,14 @@ export class LayerFocusController {
     this.el.focusSoloBtn?.addEventListener('click', () => {
       const f = store.getState().focusLayer;
       if (f >= 0) this.actions.toggleSolo?.(f);
+    });
+    this.el.focusInfoBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const s = store.getState();
+      const layer = s.song?.layers?.[s.focusLayer];
+      if (layer) {
+        openLayerInfoPopover(this.el.focusInfoBtn, { layer, index: s.focusLayer, songPitch: s.song.pitch });
+      }
     });
     this.el.focusPracticeBtn?.addEventListener('click', () => {
       const f = store.getState().focusLayer;

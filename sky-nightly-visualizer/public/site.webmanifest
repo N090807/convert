@@ -1,14 +1,11 @@
 {
   "name": "Sky Nightly Visualizer",
-  "short_name": "Sky Visualizer",
-  "description": "Trực quan hóa Skysheet đa tầng, chuyển đổi MIDI, luyện tập và chỉnh sửa bản nhạc chuẩn Sky: Children of the Light với 44 nhạc cụ.",
+  "short_name": "Sky Studio",
+  "description": "Multi-layer Skysheet player, MIDI converter, Practice Studio & Sheet Editor v5 with 44 Sky instruments.",
   "start_url": "./",
-  "scope": "./",
   "display": "standalone",
-  "orientation": "any",
-  "background_color": "#050814",
-  "theme_color": "#0c1429",
-  "lang": "vi",
+  "background_color": "#090e1a",
+  "theme_color": "#0b111e",
   "icons": [
     {
       "src": "./icon-192.png",

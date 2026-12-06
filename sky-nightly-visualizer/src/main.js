@@ -6,6 +6,7 @@
 
 import './styles/tokens.css';
 import './styles/base.css';
+import './styles/sidebar.css';
 import './styles/layout.css';
 import './styles/components.css';
 import './styles/phone-studio.css';
@@ -28,7 +29,7 @@ import {
   createFreePlaySkysheet,
   getKeyboardLayout
 } from './config/skyConstants.js';
-import { isInstrumentSustainable, resolveBuiltinInstrument } from './config/instruments.js';
+import { getInstrumentDisplayName, isInstrumentSustainable, resolveBuiltinInstrument } from './config/instruments.js';
 import { DEFAULT_ACCENT_RGB } from './config/palette.js';
 import { store } from './state/store.js';
 import { loadSettings, saveSettings } from './state/persistence.js';
@@ -61,7 +62,9 @@ import { BoardInteractionManager } from './ui/boardInteraction.js';
 import { MultiGridView } from './ui/multiGridView.js';
 import { MergedBoardView } from './ui/mergedBoardView.js';
 import { HeaderController } from './ui/headerController.js';
+import { SidebarController } from './ui/sidebarController.js';
 import { PlaylistController } from './ui/playlistController.js';
+import { closeLayerInfoPopover } from './ui/layerInfoPopover.js';
 import { TransportDock } from './ui/transportDock.js';
 import { ShortcutsManager } from './ui/shortcutsManager.js';
 import { MidiStudioModal } from './ui/midiStudioModal.js';
@@ -98,8 +101,15 @@ function gatherElements() {
     recStopBtn: byId('recStopBtn'),
     exitCleanBtn: byId('exitCleanBtn'),
 
+    workspaceShell: byId('workspaceShell'),
+    appSidebar: byId('appSidebar'),
+    sidebarBackdrop: byId('sidebarBackdrop'),
+    sidebarCollapseBtn: byId('sidebarCollapseBtn'),
+    mobileSidebarBtn: byId('mobileSidebarBtn'),
+    navVisualizerBtn: byId('navVisualizerBtn'),
+    sidebarPlaylistCount: byId('sidebarPlaylistCount'),
+
     songTitle: byId('songTitle'),
-    songWelcomeHint: byId('songWelcomeHint'),
     songBadges: byId('songBadges'),
     metaBpm: byId('metaBpm'),
     metaPitch: byId('metaPitch'),
@@ -171,9 +181,6 @@ function gatherElements() {
     playlistList: byId('playlistList'),
 
     viewToggleBtn: byId('viewToggleBtn'),
-    presentMenuAnchor: byId('presentMenuAnchor'),
-    presentMenuBtn: byId('presentMenuBtn'),
-    presentMenuDropdown: byId('presentMenuDropdown'),
     settingsMenuAnchor: byId('settingsMenuAnchor'),
     settingsMenuBtn: byId('settingsMenuBtn'),
     settingsPopover: byId('settingsPopover'),
@@ -248,6 +255,7 @@ function gatherElements() {
     focusPrevBtn: byId('focusPrevBtn'),
     focusLabel: byId('focusLabel'),
     focusNextBtn: byId('focusNextBtn'),
+    focusInfoBtn: byId('focusInfoBtn'),
     focusSoloBtn: byId('focusSoloBtn'),
     focusPracticeBtn: byId('focusPracticeBtn'),
     focusExitBtn: byId('focusExitBtn'),
@@ -259,6 +267,7 @@ function gatherElements() {
     practiceLayerPrevBtn: byId('practiceLayerPrevBtn'),
     practiceLayerSelect: byId('practiceLayerSelect'),
     practiceLayerNextBtn: byId('practiceLayerNextBtn'),
+    practiceLayerInfoBtn: byId('practiceLayerInfoBtn'),
     practiceLayerPills: byId('practiceLayerPills'),
     practiceModeGroup: byId('practiceModeGroup'),
     practiceHintWrap: byId('practiceHintWrap'),
@@ -286,6 +295,10 @@ function gatherElements() {
     practiceCurrentTime: byId('practiceCurrentTime'),
     practiceTimeSlider: byId('practiceTimeSlider'),
     practiceTotalTime: byId('practiceTotalTime'),
+    practiceLoopABtn: byId('practiceLoopABtn'),
+    practiceLoopBBtn: byId('practiceLoopBBtn'),
+    practiceLoopToggleBtn: byId('practiceLoopToggleBtn'),
+    practiceLoopClearBtn: byId('practiceLoopClearBtn'),
     practiceResetStatsBtn: byId('practiceResetStatsBtn'),
     practiceStageArea: byId('practiceStageArea'),
     practiceBoardCanvas: byId('practiceBoardCanvas'),
@@ -325,6 +338,19 @@ function gatherElements() {
     composerPadCanvas: byId('composerPadCanvas'),
     composerPrevColBtn: byId('composerPrevColBtn'),
     composerNextColBtn: byId('composerNextColBtn'),
+    composerSkyColBadge: byId('composerSkyColBadge'),
+    composerSkyLeftRail: byId('composerSkyLeftRail'),
+    composerSkyRightRail: byId('composerSkyRightRail'),
+    composerSkyInsertBtn: byId('composerSkyInsertBtn'),
+    composerSkyDupBtn: byId('composerSkyDupBtn'),
+    composerSkyShiftUpBtn: byId('composerSkyShiftUpBtn'),
+    composerSkyShiftDownBtn: byId('composerSkyShiftDownBtn'),
+    composerSkyClearColBtn: byId('composerSkyClearColBtn'),
+    composerSkyDelColBtn: byId('composerSkyDelColBtn'),
+    composerSkyPrevBtn: byId('composerSkyPrevBtn'),
+    composerSkyNextBtn: byId('composerSkyNextBtn'),
+    composerSkyTempoGroup: byId('composerSkyTempoGroup'),
+    composerLiveRecChk: byId('composerLiveRecChk'),
 
     controlsDock: byId('controlsDock'),
     freePlayBar: byId('freePlayBar'),
@@ -452,6 +478,7 @@ function bootstrap() {
     showKeyLabels: saved.showKeyLabels,
     practiceWaitMode: saved.practiceWaitMode,
     practiceShowHints: saved.practiceShowHints !== false,
+    sidebarCollapsed: Boolean(saved.sidebarCollapsed),
     loopSpeedStep: saved.loopSpeedStep,
     playlistAutoNext: saved.playlistAutoNext,
     phoneRatio: saved.phoneRatio,
@@ -497,7 +524,6 @@ function bootstrap() {
         if (prog) prog.done();
         if (res.decodedCount > 0) {
           store.emit('samples:updated');
-          showToast(`Đã khôi phục ${res.decodedCount} audio sample từ bộ nhớ đệm (${res.instrumentsFound.length} nhạc cụ)`);
         }
       } catch (_) {
         if (prog) prog.fail();
@@ -507,6 +533,7 @@ function bootstrap() {
   };
 
   let header = null;
+  let sidebar = null;
   let playlist = null;
   let midiStudio = null;
   let practice = null;
@@ -518,6 +545,34 @@ function bootstrap() {
     closeHeaderMenus() {
       header?.closeAllMenus();
       appearance?.close();
+      closeLayerInfoPopover();
+    },
+
+    returnToVisualizer() {
+      if (composer?.active) composer.close({ applied: false });
+      if (practice?.active) practice.close();
+      if (store.getState().phoneStudio) phoneStudio.setActive(false);
+      if (store.getState().song?.isFreePlay) {
+        if (engine.isPlaying) {
+          engine.pause();
+          store.emit('playback:state', { isPlaying: false });
+        }
+        const list = store.getState().playlist;
+        if (list && list.length > 0) {
+          playlist?.selectSong(list[0].id, false);
+        } else {
+          engine.stop();
+          engine.song = null;
+          document.body.classList.remove('free-play-active', 'single-layer-song');
+          el.emptyState?.classList.remove('hidden');
+          el.multiGrid?.classList.add('hidden');
+          el.mergedView?.classList.add('hidden');
+          el.songBadges?.classList.add('hidden');
+          el.viewToggleBtn?.classList.add('hidden');
+          if (el.songTitle) el.songTitle.textContent = 'Sky Visualizer';
+          store.setState({ song: null, rawJson: null, focusLayer: -1 }, 'song:loaded', null);
+        }
+      }
     },
 
     closePlaylistPopover() {
@@ -574,11 +629,6 @@ function bootstrap() {
 
         store.emit('settings:changed', store.getState());
 
-        if (!opts.silentToast) {
-          const heldInfo = parsed.heldNoteCount > 0 ? ` · ${parsed.heldNoteCount} nốt ngân` : '';
-          showToast(`Đã mở: ${parsed.name} (${parsed.layers.length} nhạc cụ · ${parsed.notes.length} nốt${heldInfo})`);
-        }
-
         if (location.protocol !== 'file:') {
           const instNames = parsed.layers.map((l) => l.name);
           const uncachedTotal = engine.countUncachedBuiltinFiles(instNames);
@@ -586,7 +636,7 @@ function bootstrap() {
             ? taskProgress.start('Đang tải mẫu nhạc cụ Sky', `0 / ${uncachedTotal} tệp`, 5)
             : null;
           try {
-            const fetched = await engine.autoFetchSamples(instNames, {
+            await engine.autoFetchSamples(instNames, {
               onProgress: fetchProg
                 ? ({ done, total, pct, instName }) => {
                   fetchProg.update(pct, `${instName} · ${done} / ${total}`);
@@ -595,9 +645,6 @@ function bootstrap() {
             });
             if (fetchProg) fetchProg.done();
             store.emit('samples:updated');
-            if (fetched > 0 && uncachedTotal > 0) {
-              showToast(`Đã nạp mẫu âm thanh chuẩn cho ${fetched} nhạc cụ`);
-            }
           } catch (_) {
             if (fetchProg) fetchProg.fail();
           }
@@ -771,8 +818,6 @@ function bootstrap() {
       store.emit('view:changed', { viewMode: 'multi' });
       store.emit('qwerty:changed', { enabled: true });
       store.emit('settings:changed', store.getState());
-      const hint = getKeyboardLayout(store.getState().keyboardLayout).shortHint;
-      showToast(`Đánh đàn tự do: bấm mặt đàn hoặc gõ ${hint}`, { duration: 3200 });
     },
 
     async loadSampleFiles(fileList) {
@@ -825,7 +870,6 @@ function bootstrap() {
       store.setState({ globalSustainEnabled: enabled }, 'settings:changed');
       store.emit('timeline:rebuild');
       saveSettings({ globalSustainEnabled: enabled });
-      showToast(enabled ? 'Đã bật chế độ kéo nốt (Sustain / Hold)' : 'Đã tắt chế độ kéo nốt');
     },
 
     setShowApproach(enabled) {
@@ -862,7 +906,6 @@ function bootstrap() {
       engine.setTranspose(clamped);
       store.setState({ transposeSemitones: clamped }, 'settings:changed');
       saveSettings({ transposeSemitones: clamped });
-      showToast(`Dịch giọng: ${clamped > 0 ? `+${clamped}` : clamped} bán cung`);
     },
 
     setTheme(themeId) {
@@ -877,7 +920,6 @@ function bootstrap() {
       engine.setPracticeWaitMode(enabled, targetLayer);
       store.setState({ practiceWaitMode: enabled, waitingKeys: [] }, 'settings:changed');
       saveSettings({ practiceWaitMode: enabled });
-      showToast(enabled ? 'Đã bật Tập đàn: Chờ bấm đúng phím để tiếp tục' : 'Đã tắt chế độ chờ bấm phím');
     },
 
     async connectWebMidi() {
@@ -967,16 +1009,14 @@ function bootstrap() {
       const song = store.getState().song;
       if (!song || !song.layers[idx] || !newInstrumentName) return;
       const layer = song.layers[idx];
-      const prevName = layer.name;
       layer.name = newInstrumentName;
       layer.sustainEnabled = isInstrumentSustainable(newInstrumentName);
       const builtin = resolveBuiltinInstrument(newInstrumentName);
       layer.boardShape = builtin ? builtin.shape : '3x5';
       layer.pitched = builtin ? Boolean(builtin.pitched) : true;
-
-      if (layer.alias && prevName && layer.alias.toLowerCase().startsWith(prevName.toLowerCase())) {
-        layer.alias = newInstrumentName + layer.alias.slice(prevName.length);
-      }
+      const dispName = getInstrumentDisplayName(newInstrumentName);
+      layer.displayName = dispName;
+      layer.alias = dispName;
 
       store.emit('layer:updated', { index: idx });
       store.emit('timeline:rebuild');
@@ -984,7 +1024,7 @@ function bootstrap() {
       if (!engine.hasSampleForInstrument(newInstrumentName)) {
         const uncached = engine.countUncachedBuiltinFiles([newInstrumentName]);
         const prog = uncached > 0
-          ? taskProgress.start(`Tải mẫu ${newInstrumentName}`, `0 / ${uncached} tệp`, 6)
+          ? taskProgress.start(`Tải mẫu ${dispName}`, `0 / ${uncached} tệp`, 6)
           : null;
         try {
           const fetched = await engine.autoFetchSamples([newInstrumentName], {
@@ -993,7 +1033,6 @@ function bootstrap() {
           if (prog) prog.done();
           if (fetched > 0) {
             store.emit('samples:updated');
-            showToast(`Đã tự nạp sample cho ${newInstrumentName}`);
           }
         } catch (_) {
           if (prog) prog.fail();
@@ -1005,13 +1044,8 @@ function bootstrap() {
       const song = store.getState().song;
       if (!song || !song.layers[idx] || PITCH_OFFSETS[newPitch] === undefined) return;
       const layer = song.layers[idx];
-      const prevPitch = layer.pitch;
       layer.pitch = newPitch;
       layer.semitone = PITCH_OFFSETS[newPitch];
-      if (layer.alias && prevPitch) {
-        const escaped = prevPitch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        layer.alias = layer.alias.replace(new RegExp(`\\[${escaped}\\]$`), `[${newPitch}]`);
-      }
       if (song.isFreePlay && idx === 0) {
         song.pitch = newPitch;
         if (el.metaPitch) el.metaPitch.textContent = `Tông ${newPitch}`;
@@ -1024,7 +1058,9 @@ function bootstrap() {
       if (!song || !song.layers[idx]) return;
       const layer = song.layers[idx];
       layer.name = layer.defaultName;
-      layer.alias = layer.defaultAlias;
+      const defDisp = getInstrumentDisplayName(layer.defaultName);
+      layer.displayName = defDisp;
+      layer.alias = defDisp;
       layer.pitch = layer.defaultPitch || song.pitch || 'C';
       layer.semitone = layer.defaultSemitone ?? (PITCH_OFFSETS[layer.pitch] ?? 0);
       layer.volume = layer.defaultVolume;
@@ -1043,7 +1079,9 @@ function bootstrap() {
       if (!song) return;
       song.layers.forEach((layer) => {
         layer.name = layer.defaultName;
-        layer.alias = layer.defaultAlias;
+        const defDisp = getInstrumentDisplayName(layer.defaultName);
+        layer.displayName = defDisp;
+        layer.alias = defDisp;
         layer.pitch = layer.defaultPitch || song.pitch || 'C';
         layer.semitone = layer.defaultSemitone ?? (PITCH_OFFSETS[layer.pitch] ?? 0);
         layer.volume = layer.defaultVolume;
@@ -1056,7 +1094,6 @@ function bootstrap() {
       engine.updateLayerGains();
       store.emit('layers:reset');
       store.emit('timeline:rebuild');
-      showToast('Đã đặt lại nhạc cụ, tông, kéo nốt, pan & âm lượng về mặc định');
     },
 
     async exportJson() {
@@ -1169,11 +1206,6 @@ function bootstrap() {
       store.setState({ focusLayer: next, qwertyTargetLayer: next }, 'focus:changed', { focusLayer: next });
       engine.setPracticeWaitMode(s.practiceWaitMode, next);
       store.emit('settings:changed', store.getState());
-
-      if (!silent && next >= 0) {
-        const layer = s.song.layers[next];
-        showToast(`Đang xem riêng: ${layer.alias} · Esc để xem tất cả`, { duration: 2600 });
-      }
     },
 
     cycleFocusLayer(dir) {
@@ -1227,6 +1259,7 @@ function bootstrap() {
   new LayerFocusController(el, engine, actions);
   appearance = new AppearanceController(el, starfield, actions);
   header = new HeaderController(el, engine, actions);
+  sidebar = new SidebarController(el, actions);
   playlist = new PlaylistController(el, actions);
   midiStudio = new MidiStudioModal(el, actions);
   const transport = new TransportDock(el, engine, actions);
@@ -1246,6 +1279,7 @@ function bootstrap() {
     practice,
     composer,
     appearance,
+    sidebar,
     actions
   });
 

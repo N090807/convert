@@ -9,6 +9,7 @@ import { KEY_SHAPES } from '../config/skyConstants.js';
 import { getLayerColorEntry, rgba } from '../config/palette.js';
 import { canvasManager } from '../renderer/canvasManager.js';
 import { resolveBoardGridLayout } from '../renderer/skyBoardRenderer.js';
+import { drawLivingStrikeBar } from '../renderer/waterfallFx.js';
 import { computeColumnTimesMs } from './composerModel.js';
 
 export const SKY_CARD_W = 104;
@@ -109,7 +110,9 @@ export function renderComposerSkyStrip(canvas, state) {
     skyScrollX = 0,
     playheadCol = null,
     playheadAnchorRatio = 0.26,
-    isPlaying = false
+    isPlaying = false,
+    fxPool = null,
+    perfNow = performance.now()
   } = state;
 
   const numCols = Math.max(1, doc?.columnTempos?.length || 1);
@@ -167,21 +170,57 @@ export function renderComposerSkyStrip(canvas, state) {
   const hasSel = selStart !== null && selEnd !== null;
   const sMin = hasSel ? Math.min(selStart, selEnd) : -1;
   const sMax = hasSel ? Math.max(selStart, selEnd) : -1;
+  const strikingCol = isPlaying && playheadCol !== null ? Math.floor(playheadCol) : -1;
+  const activeStrikeCount = strikingCol >= 0 ? (activeColMap.get(strikingCol)?.length || 0) : 0;
 
-  // Soft anchor highlight beam behind cards
-  const beamGrad = ctx.createLinearGradient(anchorX - SKY_CARD_W * 0.65, 0, anchorX + SKY_CARD_W * 0.65, 0);
-  beamGrad.addColorStop(0, rgba(PLAYHEAD_RGB, 0));
-  beamGrad.addColorStop(0.5, rgba(PLAYHEAD_RGB, isPlaying ? 0.16 : 0.08));
-  beamGrad.addColorStop(1, rgba(PLAYHEAD_RGB, 0));
-  ctx.fillStyle = beamGrad;
-  ctx.fillRect(anchorX - SKY_CARD_W * 0.65, cardY - 2, SKY_CARD_W * 1.3, cardH + 4);
+  // Living strike beam anchored at anchorX
+  drawLivingStrikeBar(ctx, anchorX, cardY - 2, cardY + cardH + 2, PLAYHEAD_RGB, perfNow, isPlaying, activeStrikeCount);
 
   const safeCols = Math.max(2, cols);
   const safeRows = Math.max(2, rows);
+  const gridTop = cardY + 21;
+  const gridH = Math.max(20, cardH - 27);
+  const padX = 14;
+  const innerW = Math.max(16, SKY_CARD_W - padX * 2);
+  const stepX = innerW / (safeCols - 1);
+  const stepY = gridH / (safeRows - 1);
+
+  // Sky Music Nightly multi-card horizontal sustain bridges connecting held notes across columns
+  const activeLayerObj = layers[activeLayerIdx];
+  if (activeLayerObj && Array.isArray(activeLayerObj.notes)) {
+    ctx.save();
+    for (let ni = 0; ni < activeLayerObj.notes.length; ni++) {
+      const n = activeLayerObj.notes[ni];
+      const span = Math.max(1, n.holdCols || 1);
+      if (span < 2) continue;
+      const endC = n.col + span - 1;
+      if (endC < firstVis || n.col > lastVis) continue;
+      const kCol = n.key % cols;
+      const kRow = Math.floor(n.key / cols);
+      const x1 = n.col * SKY_CARD_STRIDE - skyScrollX + padX + kCol * stepX;
+      const x2 = endC * SKY_CARD_STRIDE - skyScrollX + padX + kCol * stepX;
+      const gy = gridTop + kRow * stepY;
+      const isStrikingSpan = isPlaying && playheadCol !== null && playheadCol >= n.col && playheadCol <= n.col + span;
+      ctx.beginPath();
+      ctx.moveTo(x1, gy);
+      ctx.lineTo(x2, gy);
+      ctx.strokeStyle = rgba(activeRgb, isStrikingSpan ? 0.72 : 0.34);
+      ctx.lineWidth = isStrikingSpan ? 3.2 : 2.2;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   for (let c = firstVis; c <= Math.min(numCols - 1, lastVis); c++) {
     const x = c * SKY_CARD_STRIDE - skyScrollX;
     if (x + SKY_CARD_W < -4 || x > width + 4) continue;
+
+    // Subtle measure divider bar before every 4th column (Sky Nightly beat grouping)
+    if (c > 0 && c % 4 === 0) {
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.28)';
+      ctx.fillRect(x - SKY_CARD_GAP * 0.5 - 0.5, cardY + 2, 1.5, cardH - 4);
+    }
 
     const isSelected = hasSel && c >= sMin && c <= sMax;
     const isStriking = isPlaying && playheadCol !== null && Math.floor(playheadCol) === c;
@@ -246,12 +285,6 @@ export function renderComposerSkyStrip(canvas, state) {
     ctx.fillText(TEMPO_LABELS[tc], tpX + tpW * 0.5, tpY + tpH * 0.5 + 0.5);
 
     // Inner mini Sky grid (3x5 or adapted shape)
-    const gridTop = cardY + 21;
-    const gridH = Math.max(20, cardH - 27);
-    const padX = 14;
-    const innerW = Math.max(16, SKY_CARD_W - padX * 2);
-    const stepX = innerW / (safeCols - 1);
-    const stepY = gridH / (safeRows - 1);
     const glyphR = Math.max(3.6, Math.min(stepX, stepY) * 0.34);
 
     const activeNotesHere = activeColMap.get(c) || [];
@@ -336,6 +369,11 @@ export function renderComposerSkyStrip(canvas, state) {
     ctx.textBaseline = 'middle';
     ctx.fillText('+8 cột', addX + SKY_CARD_W * 0.39, cardY + cardH * 0.5);
     ctx.restore();
+  }
+
+  // Render living strike sparks
+  if (fxPool) {
+    fxPool.render(ctx);
   }
 
   // Top draggable fixed playhead marker pill

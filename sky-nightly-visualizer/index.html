@@ -87,156 +87,147 @@
     <span>Thoát chế độ sạch (C)</span>
   </button>
 
-  <div class="app" id="appShell">
-    <header>
-      <div class="song-meta">
-        <div class="song-title" id="songTitle">Sky Visualizer</div>
-        <div class="song-welcome-hint" id="songWelcomeHint">44 nhạc cụ Sky · Skysheet &amp; MIDI</div>
-        <div class="song-badges hidden" id="songBadges">
-          <span class="pill" id="metaBpm">-- BPM</span>
-          <span class="pill" id="metaPitch">Tông C</span>
-          <span class="pill" id="metaLayers">0 nhạc cụ</span>
-          <span class="pill" id="metaNotes">0 nốt</span>
-          <span class="pill ok" id="audioStatus">44 nhạc cụ sẵn sàng</span>
+  <div class="workspace-shell" id="workspaceShell">
+    <aside class="app-sidebar" id="appSidebar" aria-label="Điều hướng chính">
+      <div class="sidebar-head">
+        <div class="sidebar-brand">
+          <span class="sidebar-brand-mark" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><polygon points="10,2.5 17.5,10 10,17.5 2.5,10"/><circle cx="10" cy="10" r="5.3"/></svg>
+          </span>
+          <span class="sidebar-brand-name">Sky Studio</span>
+        </div>
+        <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" title="Thu gọn thanh bên (Ctrl+B)" aria-label="Thu gọn thanh bên" aria-expanded="true">
+          <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="2"/><path d="M7.75 3.5v13M13 8l-2 2 2 2"/></svg>
+        </button>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="sidebar-section">
+          <div class="sidebar-section-label">Không gian</div>
+          <button type="button" class="sidebar-nav-item active" id="navVisualizerBtn" data-tip="Trình phát">
+            <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5V5.2l7-1.45v9.25"/><circle cx="6.5" cy="14.75" r="2"/><circle cx="13.5" cy="13.25" r="2"/></svg>
+            <span class="sidebar-nav-label">Trình phát</span>
+          </button>
+          <button type="button" class="sidebar-nav-item" id="freePlayHeaderBtn" data-tip="Đánh tự do">
+            <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M6.25 4.5v6.5M10 4.5v6.5M13.75 4.5v6.5"/><path d="M6.25 11v4.5M10 11v4.5M13.75 11v4.5" opacity="0.45"/></svg>
+            <span class="sidebar-nav-label">Đánh tự do</span>
+          </button>
+          <button type="button" class="sidebar-nav-item" id="practiceHeaderBtn" data-tip="Luyện tập">
+            <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="3.5"/><circle cx="10" cy="10" r="1" fill="currentColor" stroke="none"/></svg>
+            <span class="sidebar-nav-label">Luyện tập</span>
+          </button>
+          <button type="button" class="sidebar-nav-item" id="openComposerBtn" data-tip="Chỉnh sửa">
+            <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.75l2.75 2.75-8.9 8.9-3.6.85.85-3.6z"/><path d="M11.6 5.65l2.75 2.75"/></svg>
+            <span class="sidebar-nav-label">Chỉnh sửa</span>
+          </button>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-section-label">Tệp &amp; MIDI</div>
+          <label class="sidebar-nav-item" for="jsonInput" data-tip="Mở tệp nhạc">
+            <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.75 6.25A1.75 1.75 0 0 1 4.5 4.5h3.3l1.6 1.75h6.1A1.75 1.75 0 0 1 17.25 8v6.25A1.75 1.75 0 0 1 15.5 16h-11a1.75 1.75 0 0 1-1.75-1.75z"/></svg>
+            <span class="sidebar-nav-label">Mở tệp nhạc</span>
+          </label>
+          <button type="button" class="sidebar-nav-item" id="openMidiStudioBtn" data-tip="Chuyển MIDI">
+            <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v10M10 5v10M16 5v10"/><circle cx="4" cy="8.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="10" cy="12.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="16" cy="7.5" r="1.75" fill="currentColor" stroke="none"/></svg>
+            <span class="sidebar-nav-label">Chuyển MIDI</span>
+          </button>
+
+          <div class="menu-anchor" id="playlistMenuAnchor">
+            <button type="button" class="sidebar-nav-item" id="playlistMenuBtn" aria-haspopup="true" aria-expanded="false" data-tip="Danh sách">
+              <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5.5h9M7.5 10h9M7.5 14.5h9"/><circle cx="4" cy="5.5" r="1" fill="currentColor" stroke="none"/><circle cx="4" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="4" cy="14.5" r="1" fill="currentColor" stroke="none"/></svg>
+              <span class="sidebar-nav-label">Danh sách</span>
+              <span class="sidebar-nav-badge" id="sidebarPlaylistCount">0</span>
+            </button>
+            <div class="popover-panel playlist-popover hidden" id="playlistPopover" role="dialog" aria-label="Danh sách bài hát">
+              <div class="playlist-head">
+                <span class="popover-title">Danh sách bài hát</span>
+                <button type="button" class="mini-btn" id="playlistClearBtn" style="width:auto;padding:0 6px;">Xóa hết</button>
+              </div>
+              <label class="popover-toggle">
+                <span>Tự động phát bài tiếp theo</span>
+                <input type="checkbox" id="playlistAutoNextChk" checked />
+              </label>
+              <div class="playlist-list" id="playlistList"></div>
+              <label class="menu-item" for="jsonInput" style="justify-content:center;border:1px dashed var(--border-bright);">
+                <span>+ Thêm tệp .json / .mid</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="menu-anchor" id="fileMenuAnchor">
+            <button type="button" class="sidebar-nav-item" id="fileMenuBtn" aria-haspopup="true" aria-expanded="false" data-tip="Lưu & Xuất">
+              <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5v9M6.5 9.25L10 12.75l3.5-3.5"/><path d="M4 15.5h12"/></svg>
+              <span class="sidebar-nav-label">Lưu &amp; Xuất</span>
+            </button>
+            <div class="dropdown-menu hidden" id="fileMenuDropdown" role="menu">
+              <button type="button" class="menu-item accent" id="exportJsonBtn" role="menuitem">
+                <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5v9M6.5 9.25L10 12.75l3.5-3.5"/><path d="M4 15.5h12"/></svg>
+                <span>Lưu bản nhạc (.json)</span>
+              </button>
+              <button type="button" class="menu-item accent" id="exportV5Btn" role="menuitem">
+                <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5v9M6.5 9.25L10 12.75l3.5-3.5"/><path d="M4 15.5h12"/></svg>
+                <span>Xuất Sky Nightly (.skysheet)</span>
+              </button>
+              <button type="button" class="menu-item accent" id="exportLayersZipBtn" role="menuitem">
+                <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="13" height="12" rx="1.75"/><path d="M10 4v12M8.25 7h3.5M8.25 10h3.5"/></svg>
+                <span>Tách từng đàn (.zip)</span>
+              </button>
+              <button type="button" class="menu-item accent" id="exportWavBtn" role="menuitem">
+                <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10v0M6.75 6.5v7M10 4v12M13.25 7v6M16.5 9v2"/></svg>
+                <span>Xuất âm thanh (.wav)</span>
+              </button>
+              <div class="menu-divider"></div>
+              <button type="button" class="menu-item" id="newSheetMenuBtn" role="menuitem">
+                <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.75l2.75 2.75-8.9 8.9-3.6.85.85-3.6z"/><path d="M11.6 5.65l2.75 2.75"/></svg>
+                <span>Tạo bản nhạc trống</span>
+              </button>
+              <button type="button" class="menu-item" id="openMidiStudioMenuBtn" role="menuitem">
+                <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v10M10 5v10M16 5v10"/><circle cx="4" cy="8.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="10" cy="12.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="16" cy="7.5" r="1.75" fill="currentColor" stroke="none"/></svg>
+                <span>Chuyển MIDI (.mid)</span>
+              </button>
+              <label class="menu-item" for="lrcInput" role="menuitem">
+                <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h12M4 10h9M4 14.5h11"/></svg>
+                <span>Gắn lời bài hát (.lrc)</span>
+              </label>
+              <button type="button" class="menu-item" id="loadDemoMenuBtn" role="menuitem">
+                <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5V5.2l7-1.45v9.25"/><circle cx="6.5" cy="14.75" r="2"/><circle cx="13.5" cy="13.25" r="2"/></svg>
+                <span>Mở bản mẫu</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-section-label">Trình chiếu</div>
+          <button type="button" class="sidebar-nav-item" id="phoneStudioBtn" data-tip="Khung quay ĐT (P)">
+            <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="2.5" width="9" height="15" rx="2"/><path d="M9 14.75h2"/></svg>
+            <span class="sidebar-nav-label">Khung quay ĐT</span>
+            <span class="sidebar-nav-kbd">P</span>
+          </button>
+          <button type="button" class="sidebar-nav-item" id="cleanModeBtn" data-tip="Chế độ sạch (C)">
+            <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M6.5 8h7M6.5 12h4" opacity="0.5"/></svg>
+            <span class="sidebar-nav-label">Chế độ sạch</span>
+            <span class="sidebar-nav-kbd">C</span>
+          </button>
+          <button type="button" class="sidebar-nav-item" id="fullscreenBtn" data-tip="Toàn màn hình (F)">
+            <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5v-4h4M16.5 7.5v-4h-4M3.5 12.5v4h4M16.5 12.5v4h-4"/></svg>
+            <span class="sidebar-nav-label">Toàn màn hình</span>
+            <span class="sidebar-nav-kbd">F</span>
+          </button>
         </div>
       </div>
 
-      <div class="header-actions">
-        <button type="button" id="openMidiStudioBtn" class="midi-studio-trigger-btn" title="Chuyển tệp MIDI (.mid) sang bản nhạc Sky">
-          <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v10M10 5v10M16 5v10"/><circle cx="4" cy="8.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="10" cy="12.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="16" cy="7.5" r="1.75" fill="currentColor" stroke="none"/></svg>
-          <span>Chuyển MIDI</span>
+      <div class="sidebar-footer">
+        <button type="button" class="sidebar-nav-item" id="appearanceHeaderBtn" data-tip="Giao diện">
+          <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="7.2" cy="8.2" r="1" fill="currentColor" stroke="none"/><circle cx="10.2" cy="6.6" r="1" fill="currentColor" stroke="none"/><circle cx="13" cy="8.4" r="1" fill="currentColor" stroke="none"/><circle cx="12.6" cy="12" r="1.3" fill="currentColor" stroke="none"/></svg>
+          <span class="sidebar-nav-label">Giao diện</span>
         </button>
-
-        <button type="button" id="freePlayHeaderBtn" title="Mở bàn phím 15 ô để đánh tự do">
-          <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M6.25 4.5v6.5M10 4.5v6.5M13.75 4.5v6.5"/><path d="M6.25 11v4.5M10 11v4.5M13.75 11v4.5" opacity="0.45"/></svg>
-          <span>Đánh tự do</span>
-        </button>
-
-        <button type="button" id="practiceHeaderBtn" title="Luyện tập từng đàn">
-          <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="3.5"/><circle cx="10" cy="10" r="1" fill="currentColor" stroke="none"/></svg>
-          <span>Luyện tập</span>
-        </button>
-
-        <button type="button" id="openComposerBtn" title="Mở chế độ Chỉnh sửa bản nhạc (Lưới thác &amp; Đàn Sky)">
-          <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.75l2.75 2.75-8.9 8.9-3.6.85.85-3.6z"/><path d="M11.6 5.65l2.75 2.75"/></svg>
-          <span>Chỉnh sửa</span>
-        </button>
-
-        <div class="menu-anchor" id="fileMenuAnchor">
-          <button type="button" id="fileMenuBtn" aria-haspopup="true" aria-expanded="false"
-            title="Mở tệp nhạc, thêm lời hoặc xuất bản nhạc">
-            <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.75 6.25A1.75 1.75 0 0 1 4.5 4.5h3.3l1.6 1.75h6.1A1.75 1.75 0 0 1 17.25 8v6.25A1.75 1.75 0 0 1 15.5 16h-11a1.75 1.75 0 0 1-1.75-1.75z"/></svg>
-            <span>Mở &amp; Lưu</span>
-            <svg class="ui-icon ui-icon-trailing" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 7.5l4.5 4.5 4.5-4.5"/></svg>
-          </button>
-          <div class="dropdown-menu hidden" id="fileMenuDropdown" role="menu">
-            <label class="menu-item" for="jsonInput" role="menuitem">
-              <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 2.75h6l3 3v11.5a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1V3.75a1 1 0 0 1 1-1z"/><path d="M11.5 2.75v3h3"/></svg>
-              <span>Mở bài nhạc (.json / .mid)</span>
-            </label>
-            <button type="button" class="menu-item accent" id="openMidiStudioMenuBtn" role="menuitem">
-              <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v10M10 5v10M16 5v10"/><circle cx="4" cy="8.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="10" cy="12.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="16" cy="7.5" r="1.75" fill="currentColor" stroke="none"/></svg>
-              <span>Chuyển MIDI sang Sky (.mid)</span>
-            </button>
-            <button type="button" class="menu-item" id="newSheetMenuBtn" role="menuitem">
-              <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.75l2.75 2.75-8.9 8.9-3.6.85.85-3.6z"/><path d="M11.6 5.65l2.75 2.75"/></svg>
-              <span>Tạo bản nhạc trống (Chỉnh sửa)</span>
-            </button>
-            <label class="menu-item" for="lrcInput" role="menuitem">
-              <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h12M4 10h9M4 14.5h11"/></svg>
-              <span>Gắn lời bài hát (.lrc)</span>
-            </label>
-            <button type="button" class="menu-item" id="loadDemoMenuBtn" role="menuitem">
-              <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5V5.2l7-1.45v9.25"/><circle cx="6.5" cy="14.75" r="2"/><circle cx="13.5" cy="13.25" r="2"/></svg>
-              <span>Mở bản mẫu</span>
-            </button>
-            <div class="menu-divider"></div>
-            <div class="menu-group-label">Xuất tệp</div>
-            <button type="button" class="menu-item accent" id="exportJsonBtn" role="menuitem">
-              <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5v9M6.5 9.25L10 12.75l3.5-3.5"/><path d="M4 15.5h12"/></svg>
-              <span>Lưu bản nhạc (.json)</span>
-            </button>
-            <button type="button" class="menu-item accent" id="exportV5Btn" role="menuitem">
-              <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5v9M6.5 9.25L10 12.75l3.5-3.5"/><path d="M4 15.5h12"/></svg>
-              <span>Xuất Sky Nightly (.skysheet)</span>
-            </button>
-            <button type="button" class="menu-item accent" id="exportLayersZipBtn" role="menuitem">
-              <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="13" height="12" rx="1.75"/><path d="M10 4v12M8.25 7h3.5M8.25 10h3.5"/></svg>
-              <span>Tách từng đàn (.zip)</span>
-            </button>
-            <button type="button" class="menu-item accent" id="exportWavBtn" role="menuitem">
-              <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10v0M6.75 6.5v7M10 4v12M13.25 7v6M16.5 9v2"/></svg>
-              <span>Xuất âm thanh (.wav)</span>
-            </button>
-          </div>
-        </div>
-
-        <input type="file" id="jsonInput" accept=".json,application/json,.txt,.skysheet,.mid,.midi,audio/midi"
-          multiple />
-        <input type="file" id="lrcInput" accept=".lrc,.txt" />
-        <input type="file" id="sampleDirInput" webkitdirectory directory multiple />
-
-        <div class="menu-anchor" id="playlistMenuAnchor">
-          <button type="button" id="playlistMenuBtn" aria-haspopup="true" aria-expanded="false"
-            title="Danh sách các bài hát đã mở">
-            <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5.5h9M7.5 10h9M7.5 14.5h9"/><circle cx="4" cy="5.5" r="1" fill="currentColor" stroke="none"/><circle cx="4" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="4" cy="14.5" r="1" fill="currentColor" stroke="none"/></svg>
-            <span>Danh sách (0)</span>
-            <svg class="ui-icon ui-icon-trailing" width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 7.5l4.5 4.5 4.5-4.5"/></svg>
-          </button>
-          <div class="popover-panel playlist-popover hidden" id="playlistPopover" role="dialog"
-            aria-label="Danh sách bài hát">
-            <div class="playlist-head">
-              <span class="popover-title">Danh sách bài hát</span>
-              <button type="button" class="mini-btn" id="playlistClearBtn" style="width:auto;padding:0 6px;"
-                title="Xóa toàn bộ danh sách">Xóa hết</button>
-            </div>
-            <label class="popover-toggle">
-              <span>Tự động phát bài tiếp theo</span>
-              <input type="checkbox" id="playlistAutoNextChk" checked />
-            </label>
-            <div class="playlist-list" id="playlistList"></div>
-            <label class="menu-item" for="jsonInput"
-              style="justify-content:center;border:1px dashed var(--border-bright);">
-              <span>+ Thêm tệp .json / .mid</span>
-            </label>
-          </div>
-        </div>
-
-        <button type="button" id="viewToggleBtn" class="active hidden"
-          title="Đổi chế độ xem: Nhiều đàn / Gộp 1 đàn (V)">
-          <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="5.75" height="5.75" rx="1.25"/><rect x="11.25" y="3" width="5.75" height="5.75" rx="1.25"/><rect x="3" y="11.25" width="5.75" height="5.75" rx="1.25"/><rect x="11.25" y="11.25" width="5.75" height="5.75" rx="1.25"/></svg>
-          <span>Nhiều đàn</span>
-        </button>
-
-        <div class="menu-anchor" id="presentMenuAnchor">
-          <button type="button" id="presentMenuBtn" aria-haspopup="true" aria-expanded="false"
-            title="Khung quay điện thoại, chế độ sạch hoặc toàn màn hình">
-            <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.75" y="3.75" width="14.5" height="10" rx="1.75"/><path d="M7.5 16.5h5M10 13.75v2.75"/></svg>
-            <span>Trình chiếu</span>
-            <svg class="ui-icon ui-icon-trailing" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 7.5l4.5 4.5 4.5-4.5"/></svg>
-          </button>
-          <div class="dropdown-menu hidden" id="presentMenuDropdown" role="menu">
-            <button type="button" class="menu-item" id="phoneStudioBtn" role="menuitem">
-              <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="2.5" width="9" height="15" rx="2"/><path d="M9 14.75h2"/></svg>
-              <span>Khung quay điện thoại (P)</span>
-            </button>
-            <button type="button" class="menu-item" id="cleanModeBtn" role="menuitem">
-              <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M6.5 8h7M6.5 12h4" opacity="0.5"/></svg>
-              <span>Chế độ sạch (C)</span>
-            </button>
-            <button type="button" class="menu-item" id="fullscreenBtn" role="menuitem">
-              <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5v-4h4M16.5 7.5v-4h-4M3.5 12.5v4h4M16.5 12.5v4h-4"/></svg>
-              <span>Toàn màn hình (F)</span>
-            </button>
-          </div>
-        </div>
 
         <div class="menu-anchor" id="settingsMenuAnchor">
-          <button type="button" id="settingsMenuBtn" aria-haspopup="true" aria-expanded="false"
-            title="Cài đặt âm thanh, bàn phím và hiển thị">
-            <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="2.75"/><path d="M10 2.75v1.8M10 15.45v1.8M2.75 10h1.8M15.45 10h1.8M4.87 4.87l1.28 1.28M13.85 13.85l1.28 1.28M15.13 4.87l-1.28 1.28M6.15 13.85l-1.28 1.28"/></svg>
-            <span>Cài đặt</span>
-            <svg class="ui-icon ui-icon-trailing" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 7.5l4.5 4.5 4.5-4.5"/></svg>
+          <button type="button" class="sidebar-nav-item" id="settingsMenuBtn" aria-haspopup="true" aria-expanded="false" data-tip="Cài đặt">
+            <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="2.75"/><path d="M10 2.75v1.8M10 15.45v1.8M2.75 10h1.8M15.45 10h1.8M4.87 4.87l1.28 1.28M13.85 13.85l1.28 1.28M15.13 4.87l-1.28 1.28M6.15 13.85l-1.28 1.28"/></svg>
+            <span class="sidebar-nav-label">Cài đặt</span>
           </button>
           <div class="popover-panel settings-popover hidden" id="settingsPopover" role="dialog"
             aria-label="Cài đặt Visualizer">
@@ -461,16 +452,49 @@
           </div>
         </div>
 
-        <button type="button" id="appearanceHeaderBtn" title="Tùy chỉnh hình nền, hiệu ứng động và giao diện">
-          <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="7.2" cy="8.2" r="1" fill="currentColor" stroke="none"/><circle cx="10.2" cy="6.6" r="1" fill="currentColor" stroke="none"/><circle cx="13" cy="8.4" r="1" fill="currentColor" stroke="none"/><circle cx="12.6" cy="12" r="1.3" fill="currentColor" stroke="none"/></svg>
-          <span>Giao diện</span>
-        </button>
-
-        <button type="button" id="helpModalBtn" class="help-icon-btn" title="Hướng dẫn & Phím tắt (?)" aria-label="Hướng dẫn và phím tắt">
+        <button type="button" class="sidebar-nav-item" id="helpModalBtn" data-tip="Hướng dẫn (?)" aria-label="Hướng dẫn và phím tắt">
           <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.25"/><path d="M8.1 7.9a2.1 2.1 0 0 1 3.9 1c0 1.4-2 1.65-2 2.85"/><circle cx="10" cy="14.2" r="0.85" fill="currentColor" stroke="none"/></svg>
+          <span class="sidebar-nav-label">Hướng dẫn</span>
+          <span class="sidebar-nav-kbd">?</span>
         </button>
       </div>
-    </header>
+    </aside>
+
+    <div class="sidebar-backdrop hidden" id="sidebarBackdrop"></div>
+
+    <input type="file" id="jsonInput" accept=".json,application/json,.txt,.skysheet,.mid,.midi,audio/midi" multiple />
+    <input type="file" id="lrcInput" accept=".lrc,.txt" />
+    <input type="file" id="sampleDirInput" webkitdirectory directory multiple />
+
+    <div class="app" id="appShell">
+      <header>
+        <div class="topbar-left">
+          <button type="button" id="mobileSidebarBtn" class="mobile-sidebar-btn" aria-label="Mở thanh điều hướng" aria-expanded="false">
+            <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="2"/><path d="M7.75 3.5v13"/></svg>
+          </button>
+          <div class="song-meta">
+            <div class="song-title" id="songTitle">Sky Visualizer</div>
+            <div class="song-badges hidden" id="songBadges">
+              <span class="pill" id="metaBpm">-- BPM</span>
+              <span class="pill" id="metaPitch">Tông C</span>
+              <span class="pill" id="metaLayers">0 nhạc cụ</span>
+              <span class="pill" id="metaNotes">0 nốt</span>
+              <span class="pill ok" id="audioStatus">44 nhạc cụ</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <button type="button" id="viewToggleBtn" class="active hidden" title="Nhiều đàn / Gộp 1 đàn (V)">
+            <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="5.75" height="5.75" rx="1.25"/><rect x="11.25" y="3" width="5.75" height="5.75" rx="1.25"/><rect x="3" y="11.25" width="5.75" height="5.75" rx="1.25"/><rect x="11.25" y="11.25" width="5.75" height="5.75" rx="1.25"/></svg>
+            <span>Nhiều đàn</span>
+          </button>
+          <label class="btn-label" for="jsonInput" title="Mở tệp .json / .skysheet / .mid">
+            <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.75 6.25A1.75 1.75 0 0 1 4.5 4.5h3.3l1.6 1.75h6.1A1.75 1.75 0 0 1 17.25 8v6.25A1.75 1.75 0 0 1 15.5 16h-11a1.75 1.75 0 0 1-1.75-1.75z"/></svg>
+            <span>Mở tệp</span>
+          </label>
+        </div>
+      </header>
 
     <div class="phone-top-banner" id="phoneTopBanner">
       <div class="phone-song-title" id="phoneSongTitle">Sky Visualizer</div>
@@ -547,6 +571,9 @@
         <button type="button" id="focusNextBtn" class="mini-btn" title="Đàn sau">
           <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5l5 5-5 5"/></svg>
         </button>
+        <button type="button" id="focusInfoBtn" class="mini-btn" title="Thông tin layer">
+          <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.25"/><path d="M10 9v4.5"/><circle cx="10" cy="6.4" r="0.9" fill="currentColor" stroke="none"/></svg>
+        </button>
         <button type="button" id="focusSoloBtn" title="Chỉ nghe riêng đàn này">
           <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.75 12v-1.5a6.25 6.25 0 0 1 12.5 0V12"/><rect x="3" y="11.5" width="3" height="5" rx="1.25"/><rect x="14" y="11.5" width="3" height="5" rx="1.25"/></svg>
           <span>Nghe riêng</span>
@@ -581,6 +608,9 @@
             <select id="practiceLayerSelect" class="popover-select practice-layer-select" aria-label="Chọn tầng luyện tập"></select>
             <button type="button" id="practiceLayerNextBtn" class="mini-btn" title="Chuyển tầng tiếp theo (Alt+→ hoặc lướt ngang)">
               <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5l5 5-5 5"/></svg>
+            </button>
+            <button type="button" id="practiceLayerInfoBtn" class="mini-btn" title="Thông tin layer">
+              <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.25"/><path d="M10 9v4.5"/><circle cx="10" cy="6.4" r="0.9" fill="currentColor" stroke="none"/></svg>
             </button>
             <div class="practice-layer-pills hidden" id="practiceLayerPills" role="tablist" aria-label="Chuyển nhanh tầng đàn"></div>
           </div>
@@ -640,7 +670,7 @@
               <span class="pill" id="practiceProgressLabel">0/0</span>
             </div>
 
-            <div class="practice-feedback" id="practiceFeedback">Đánh phím đang sáng để bắt đầu</div>
+            <div class="practice-feedback empty" id="practiceFeedback"></div>
 
             <div class="practice-stats-inline">
               <span class="practice-stat-chip"><span>Chính xác</span><strong class="practice-stat-val" id="practiceAccuracy">--%</strong></span>
@@ -677,10 +707,19 @@
               </button>
             </div>
 
-            <div class="practice-scrubber-wrap" title="Kéo để chuyển tới bất kỳ mốc thời gian nào của bài nhạc">
+            <div class="practice-scrubber-wrap">
               <span class="time-label" id="practiceCurrentTime">0:00</span>
               <input type="range" id="practiceTimeSlider" class="practice-time-slider" min="0" max="1000" step="1" value="0" aria-label="Mốc thời gian luyện tập" />
               <span class="time-label" id="practiceTotalTime">0:00</span>
+            </div>
+
+            <div class="ab-loop-group practice-loop-group" title="Đặt đoạn A–B để lặp riêng câu khó">
+              <button type="button" id="practiceLoopABtn" class="ab-btn" title="Đặt điểm đầu A">A [</button>
+              <button type="button" id="practiceLoopBBtn" class="ab-btn" title="Đặt điểm cuối B">] B</button>
+              <button type="button" id="practiceLoopToggleBtn" class="ab-btn" title="Bật / tắt lặp đoạn A–B">Lặp</button>
+              <button type="button" id="practiceLoopClearBtn" class="ab-btn hidden" title="Xóa đoạn lặp">
+                <svg class="ui-icon" width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
+              </button>
             </div>
           </div>
         </div>
@@ -705,13 +744,13 @@
               <select id="composerPitchSelect" class="popover-select composer-pitch-select"></select>
             </label>
             <div class="seg-group composer-seg" id="composerViewToggleGroup" role="group" aria-label="Kiểu giao diện chỉnh sửa">
-              <button type="button" data-cview="grid" class="active" title="Giao diện lưới nốt chảy kiểu thác">
-                <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4.5h12M4 9.5h12M4 14.5h12" opacity="0.35"/><path d="M7 3v14" stroke-width="2"/><rect x="10" y="5.5" width="5" height="2.5" rx="1" fill="currentColor" stroke="none"/><rect x="8.5" y="10.5" width="6.5" height="2.5" rx="1" fill="currentColor" stroke="none"/></svg>
-                <span>Lưới thác</span>
-              </button>
-              <button type="button" data-cview="sky" title="Giao diện chỉnh sửa trực quan kiểu Đàn Sky (Nightly)">
+              <button type="button" data-cview="sky" class="active" title="Giao diện chỉnh sửa trực quan chuẩn Sky Music Nightly">
                 <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><polygon points="10,2.5 17.5,10 10,17.5 2.5,10"/><circle cx="10" cy="10" r="5.3"/></svg>
                 <span>Đàn Sky</span>
+              </button>
+              <button type="button" data-cview="grid" title="Giao diện lưới nốt chảy kiểu thác">
+                <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4.5h12M4 9.5h12M4 14.5h12" opacity="0.35"/><path d="M7 3v14" stroke-width="2"/><rect x="10" y="5.5" width="5" height="2.5" rx="1" fill="currentColor" stroke="none"/><rect x="8.5" y="10.5" width="6.5" height="2.5" rx="1" fill="currentColor" stroke="none"/></svg>
+                <span>Lưới thác</span>
               </button>
             </div>
           </div>
@@ -825,7 +864,6 @@
             </div>
             <div class="composer-grid-footer">
               <span id="composerStatusText">Cột 1 / 32 · 0 nốt · 1 tầng</span>
-              <span>Kéo đầu vạch xanh để đổi vị trí thanh phát · Kéo ngang nốt để ngân</span>
             </div>
           </div>
 
@@ -835,11 +873,65 @@
                 <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><polygon points="10,2.5 17.5,10 10,17.5 2.5,10"/><circle cx="10" cy="10" r="5.3"/></svg>
                 <span>Bàn phím Sky</span>
               </span>
+              <span class="composer-sky-status-pill" id="composerSkyColBadge">Cột 1 / 32</span>
             </div>
             <div class="composer-pad-body">
-              <div class="composer-pad-canvas-wrap">
-                <canvas id="composerPadCanvas"></canvas>
+              <div class="composer-sky-stage">
+                <div class="composer-sky-rail composer-sky-rail-left" id="composerSkyLeftRail">
+                  <button type="button" id="composerSkyInsertBtn" title="Chèn cột mới tại vị trí hiện tại">
+                    <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="6" height="12" rx="1.25"/><path d="M13.5 7v6M10.5 10h6"/></svg>
+                    <span>Chèn cột</span>
+                  </button>
+                  <button type="button" id="composerSkyDupBtn" title="Nhân đôi cột / vùng đang chọn ngay phía sau">
+                    <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="6.5" width="10" height="10" rx="1.75"/><path d="M13.5 6.5V5A1.5 1.5 0 0 0 12 3.5H5A1.5 1.5 0 0 0 3.5 5v7A1.5 1.5 0 0 0 5 13.5h1.5"/><path d="M11.5 9.25v4.5M9.25 11.5h4.5"/></svg>
+                    <span>Nhân đôi</span>
+                  </button>
+                  <div class="composer-rail-pair">
+                    <button type="button" id="composerSkyShiftUpBtn" title="Dịch nốt trong vùng chọn lên +1 phím">
+                      <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 15.5V4.5M5.5 9L10 4.5 14.5 9"/></svg>
+                      <span>+1</span>
+                    </button>
+                    <button type="button" id="composerSkyShiftDownBtn" title="Dịch nốt trong vùng chọn xuống −1 phím">
+                      <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4.5v11M5.5 11L10 15.5 14.5 11"/></svg>
+                      <span>−1</span>
+                    </button>
+                  </div>
+                  <button type="button" id="composerSkyClearColBtn" title="Dọn toàn bộ nốt trong cột / vùng chọn (Del)">
+                    <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 16h9"/><path d="M3.5 11.5l6.8-6.8a1.5 1.5 0 0 1 2.1 0l3.9 3.9a1.5 1.5 0 0 1 0 2.1L11 16H6.5z"/></svg>
+                    <span>Dọn nốt</span>
+                  </button>
+                  <button type="button" id="composerSkyDelColBtn" title="Xóa cột / vùng đang chọn">
+                    <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12M7.5 6V4.5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V6M5.75 6l.75 10a1.25 1.25 0 0 0 1.25 1.25h4.5A1.25 1.25 0 0 0 13.5 16l.75-10"/></svg>
+                    <span>Xóa cột</span>
+                  </button>
+                </div>
+
+                <div class="composer-pad-canvas-wrap">
+                  <canvas id="composerPadCanvas"></canvas>
+                </div>
+
+                <div class="composer-sky-rail composer-sky-rail-right" id="composerSkyRightRail">
+                  <button type="button" id="composerSkyPrevBtn" class="composer-step-btn" title="Cột trước (←)">
+                    <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
+                    <span>Trước</span>
+                  </button>
+                  <button type="button" id="composerSkyNextBtn" class="composer-step-btn primary" title="Cột sau / Tự thêm cột mới ở cuối bài (→)">
+                    <span>Sau / +</span>
+                    <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5l5 5-5 5"/></svg>
+                  </button>
+                  <div class="composer-sky-tempo-grid" id="composerSkyTempoGroup" role="group" aria-label="Nhịp cột hiện tại">
+                    <button type="button" data-tc="0" class="active">1x</button>
+                    <button type="button" data-tc="1">1/2</button>
+                    <button type="button" data-tc="2">1/4</button>
+                    <button type="button" data-tc="3">1/8</button>
+                  </div>
+                  <label class="popover-toggle composer-live-rec-toggle" title="Bật để gõ phím trực tiếp ghi nốt vào cột trong lúc Nghe thử">
+                    <span>Ghi nhịp</span>
+                    <input type="checkbox" id="composerLiveRecChk" />
+                  </label>
+                </div>
               </div>
+
               <div class="composer-pad-controls-row">
                 <div class="composer-pad-nav">
                   <button type="button" id="composerPrevColBtn" title="Cột trước (←)">
@@ -851,7 +943,7 @@
                     <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5l5 5-5 5"/></svg>
                   </button>
                 </div>
-                <div class="composer-hold-ctrl hidden" id="composerHoldWrap" title="Số cột ngân cho nốt bấm trên Đàn Sky">
+                <div class="composer-hold-ctrl hidden" id="composerHoldWrap" title="Số cột ngân (giữ Shift + bấm phím để đổi trực tiếp)">
                   <span>Ngân:</span>
                   <button type="button" id="composerHoldMinusBtn" class="mini-btn" title="Giảm độ dài ngân">−</button>
                   <span id="composerHoldVal" class="transpose-val">1</span>
@@ -861,9 +953,6 @@
                   <span>Tự qua cột sau</span>
                   <input type="checkbox" id="composerAutoStepChk" />
                 </label>
-              </div>
-              <div class="composer-pad-hint">
-                Bấm ô hoặc gõ <code>Y–P</code> · <code>H–;</code> · <code>N–/</code> để bật/tắt nốt tại cột đang chọn. Nhấn <code>Space</code> để nghe thử.
               </div>
             </div>
           </aside>
@@ -884,7 +973,7 @@
       <div class="free-play-bar hidden" id="freePlayBar">
         <div class="free-play-hint">
           <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M6.25 4.5v6.5M10 4.5v6.5M13.75 4.5v6.5"/><path d="M6.25 11v4.5M10 11v4.5M13.75 11v4.5" opacity="0.45"/></svg>
-          <span><strong>Đánh tự do</strong> · Bấm mặt đàn hoặc gõ <code>Y–P</code> · <code>H–;</code> · <code>N–/</code></span>
+          <span><strong>Đánh tự do</strong></span>
         </div>
         <div class="free-play-controls">
           <div class="free-play-pitch" title="Tăng / hạ tông đàn">
@@ -996,6 +1085,7 @@
         </div>
       </div>
     </section>
+    </div>
   </div>
 
   <!-- Bảng tinh chỉnh Phone Studio -->
@@ -1176,7 +1266,6 @@
             <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v10M10 5v10M16 5v10"/><circle cx="4" cy="8.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="10" cy="12.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="16" cy="7.5" r="1.75" fill="currentColor" stroke="none"/></svg>
             <span>Chuyển MIDI sang Sky</span>
           </div>
-          <div class="midi-modal-sub">Chọn tệp .mid để tạo bản nhạc Sky đa tầng hoặc solo 15 phím.</div>
         </div>
         <button type="button" id="midiStudioCloseBtn" class="mini-btn" style="width:auto;padding:0 8px;"
           title="Đóng (Esc)">

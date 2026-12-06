@@ -1357,6 +1357,98 @@ body.phone-studio .appearance-drawer {
   display: none !important;
 }
 
+/* Layer Info Popover */
+.layer-info-popover {
+  position: fixed;
+  z-index: calc(var(--z-menu, 65) + 8);
+  width: 296px;
+  max-width: calc(100vw - 24px);
+  border-radius: 12px;
+  background: rgba(11, 18, 36, 0.94);
+  border: 1px solid var(--border-bright);
+  box-shadow: 0 18px 48px rgba(2, 6, 23, 0.72), 0 0 0 1px rgba(125, 211, 252, 0.08);
+  backdrop-filter: blur(18px);
+  overflow: hidden;
+  animation: uiPopIn 0.14s ease-out;
+}
+.layer-info-popover.hidden {
+  display: none;
+}
+.layer-info-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(15, 23, 44, 0.65);
+}
+.layer-info-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.layer-info-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.layer-info-title {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.layer-info-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 11px;
+}
+.layer-info-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.layer-info-k {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.layer-info-v {
+  color: #f1f5f9;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  text-align: right;
+  word-break: break-word;
+}
+.layer-info-v.muted {
+  color: #cbd5e1;
+  font-family: var(--font-sans);
+}
+.layer-info-divider {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 2px 0;
+}
+@media (max-width: 680px) {
+  .layer-info-popover {
+    left: 10px !important;
+    right: 10px !important;
+    top: auto !important;
+    bottom: max(10px, env(safe-area-inset-bottom)) !important;
+    width: auto;
+    max-width: none;
+  }
+}
+
 @keyframes uiPopIn {
   from { opacity: 0; transform: translateY(-4px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }

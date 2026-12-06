@@ -50,6 +50,7 @@ const DEFAULT_SETTINGS = {
   showKeyLabels: false,
   practiceWaitMode: false,
   practiceShowHints: true,
+  sidebarCollapsed: false,
   loopSpeedStep: 0,
   playlistAutoNext: true,
   phoneRatio: '9-16',

@@ -16,8 +16,10 @@ import { parseSkysheet } from '../parser/skysheetParser.js';
 import { exportModifiedSkysheet, sanitizeExportBaseName } from '../parser/skysheetExporter.js';
 import { canvasManager } from '../renderer/canvasManager.js';
 import { hitTestSkyKey, renderSkyBoard } from '../renderer/skyBoardRenderer.js';
+import { WaterfallFxPool, dampScroll } from '../renderer/waterfallFx.js';
 import { populateInstrumentSelect } from '../ui/multiGridView.js';
 import { setButtonIconText, svgIcon } from '../ui/icons.js';
+import { openLayerInfoPopover } from '../ui/layerInfoPopover.js';
 import { taskProgress } from '../ui/taskProgress.js';
 import { showToast } from '../ui/toast.js';
 import { workerClient } from '../workers/workerClient.js';
@@ -33,6 +35,7 @@ import {
 } from './composerModel.js';
 import {
   COMPOSER_COL_W,
+  COMPOSER_HEADER_H,
   COMPOSER_LEGEND_W,
   computeWaterfallScrollForCol,
   getGridBodyWidth,
@@ -60,18 +63,23 @@ export class ComposerStudioController {
     this.selStart = null;
     this.selEnd = null;
     this.tool = 'draw'; // 'draw' | 'erase' | 'select'
-    this.viewMode = 'grid'; // 'grid' | 'sky'
+    this.viewMode = 'sky'; // Default to Sky Music Nightly visual composer ('sky' | 'grid')
     this.playheadAnchorRatio = 0.26;
     this.scrollX = 0;
+    this.renderScrollX = 0;
     this.skyScrollX = 0;
+    this.renderSkyScrollX = 0;
     this.holdColsInput = 1;
     this.clipboard = null;
     this.autoStep = false;
+    this.liveRec = false;
 
     this.isPreviewPlaying = false;
     this.previewColTimesMs = [];
     this.previewSong = null;
     this.snapshot = null;
+    this.lastStrikeCol = -1;
+    this.fxPool = new WaterfallFxPool();
 
     this.hoverCell = null;
     this.dragState = null;
@@ -226,9 +234,14 @@ export class ComposerStudioController {
     this.selStart = null;
     this.selEnd = null;
     this.scrollX = 0;
+    this.renderScrollX = 0;
+    this.skyScrollX = 0;
+    this.renderSkyScrollX = 0;
     this.isPreviewPlaying = false;
     this.previewSong = null;
     this.previewColTimesMs = [];
+    this.lastStrikeCol = -1;
+    this.fxPool.reset();
     this.hoverCell = null;
     this.dragState = null;
     this.padManualFlashes.clear();
@@ -246,7 +259,11 @@ export class ComposerStudioController {
     this.setViewMode(this.viewMode);
     this.syncAllUi();
     requestAnimationFrame(() => {
-      if (this.active) this.ensureColumnVisible(this.cursorCol, { centerOnAnchor: true });
+      if (this.active) {
+        this.ensureColumnVisible(this.cursorCol, { centerOnAnchor: true });
+        this.renderScrollX = this.scrollX;
+        this.renderSkyScrollX = this.skyScrollX;
+      }
     });
 
     const instNames = [...new Set(this.history.doc.layers.map((l) => l.name))];
@@ -370,7 +387,6 @@ export class ComposerStudioController {
       this.history.appendColumns(16, 0);
       this.ensureColumnVisible(this.history.doc.columnTempos.length - 1);
       this.syncToolbarUi();
-      showToast(`Đã thêm 16 cột (tổng ${this.history.doc.columnTempos.length} cột)`);
     });
 
     this.el.composerDeleteColBtn?.addEventListener('click', () => {
@@ -409,9 +425,50 @@ export class ComposerStudioController {
     this.el.composerAutoStepChk?.addEventListener('change', () => {
       this.autoStep = Boolean(this.el.composerAutoStepChk.checked);
     });
+    this.el.composerLiveRecChk?.addEventListener('change', () => {
+      this.liveRec = Boolean(this.el.composerLiveRecChk.checked);
+    });
 
     this.el.composerPrevColBtn?.addEventListener('click', () => this.moveCursor(-1, false));
-    this.el.composerNextColBtn?.addEventListener('click', () => this.moveCursor(1, false));
+    this.el.composerNextColBtn?.addEventListener('click', () => this.stepNextNightly());
+
+    // Sky Music Nightly Left & Right Quick Rails
+    this.el.composerSkyInsertBtn?.addEventListener('click', () => {
+      this.stopPreview();
+      const tc = this.history.doc.columnTempos[this.cursorCol] ?? 0;
+      this.history.insertColumns(this.cursorCol, 1, tc);
+      this.clampCursor();
+      this.ensureColumnVisible(this.cursorCol, { centerOnAnchor: true });
+      this.syncToolbarUi();
+    });
+    this.el.composerSkyDupBtn?.addEventListener('click', () => {
+      this.stopPreview();
+      const [a, b] = this.getActiveRange();
+      const res = this.history.duplicateRange(a, b);
+      if (res) {
+        this.cursorCol = res.startCol;
+        this.selStart = res.width > 1 ? res.startCol : null;
+        this.selEnd = res.width > 1 ? res.endCol : null;
+        this.ensureColumnVisible(res.startCol, { centerOnAnchor: true });
+        this.renderLayerList();
+        this.syncToolbarUi();
+      }
+    });
+    this.el.composerSkyShiftUpBtn?.addEventListener('click', () => this.shiftSelectionKeys(1));
+    this.el.composerSkyShiftDownBtn?.addEventListener('click', () => this.shiftSelectionKeys(-1));
+    this.el.composerSkyClearColBtn?.addEventListener('click', () => this.clearSelectionNotes());
+    this.el.composerSkyDelColBtn?.addEventListener('click', () => this.el.composerDeleteColBtn?.click());
+    this.el.composerSkyPrevBtn?.addEventListener('click', () => this.moveCursor(-1, false));
+    this.el.composerSkyNextBtn?.addEventListener('click', () => this.stepNextNightly());
+    this.el.composerSkyTempoGroup?.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-tc]');
+      if (!btn) return;
+      const tc = Number(btn.dataset.tc);
+      const [a, b] = this.getActiveRange();
+      this.stopPreview();
+      this.history.setColumnTempo(a, b, tc);
+      this.syncToolbarUi();
+    });
 
     this.bindGridPointerEvents();
     this.bindSkyStripPointerEvents();
@@ -743,6 +800,7 @@ export class ComposerStudioController {
         const next = Math.max(0.1, Math.min(0.86, (e.clientX - rect.left) / Math.max(80, rect.width)));
         this.playheadAnchorRatio = next;
         this.skyScrollX -= (next - prev) * rect.width;
+        this.renderSkyScrollX = this.skyScrollX;
         return;
       }
 
@@ -756,6 +814,7 @@ export class ComposerStudioController {
 
       const b = getSkyStripBounds(canvas, numCols, this.playheadAnchorRatio);
       this.skyScrollX = Math.max(b.minScrollX, Math.min(b.maxScrollX, this.skyDrag.startScrollX - dx));
+      this.renderSkyScrollX = this.skyScrollX;
     });
 
     const endSkyDrag = (e) => {
@@ -784,9 +843,14 @@ export class ComposerStudioController {
         return;
       }
       if (hit.zone === 'card' && hit.col >= 0) {
+        if (e.shiftKey) {
+          if (this.selStart === null) this.selStart = this.cursorCol;
+          this.selEnd = hit.col;
+        } else {
+          this.selStart = null;
+          this.selEnd = null;
+        }
         this.cursorCol = hit.col;
-        this.selStart = null;
-        this.selEnd = null;
         this.ensureColumnVisible(hit.col, { centerOnAnchor: true });
         if (this.isPreviewPlaying && this.previewColTimesMs.length > hit.col) {
           this.engine.seek(this.previewColTimesMs[hit.col]);
@@ -809,22 +873,83 @@ export class ComposerStudioController {
       if (!this.active) return;
       const keyIdx = hitTestSkyKey(pad, e.clientX, e.clientY);
       if (keyIdx < 0) return;
-      this.toggleKeyAtCursor(keyIdx);
+      this.toggleKeyAtCursor(keyIdx, { cycleHold: e.shiftKey });
     });
   }
 
-  toggleKeyAtCursor(keyIdx) {
+  stepNextNightly() {
+    const maxCol = Math.max(0, this.history.doc.columnTempos.length - 1);
+    if (this.cursorCol >= maxCol) {
+      const tc = this.history.doc.columnTempos[maxCol] ?? 0;
+      this.history.appendColumns(1, tc);
+    }
+    this.moveCursor(1, false);
+    this.ensureColumnVisible(this.cursorCol, { centerOnAnchor: true });
+  }
+
+  shiftSelectionKeys(delta) {
+    this.stopPreview();
+    const [a, b] = this.getActiveRange();
+    if (this.history.transposeRangeKeys(this.activeLayerIdx, a, b, delta)) {
+      this.auditionColumn(this.cursorCol);
+      this.renderLayerList();
+      this.syncToolbarUi();
+    }
+  }
+
+  spawnStripFeedback(keyIdx) {
+    const color = getLayerColorEntry(this.activeLayerIdx);
+    if (this.viewMode === 'sky' && this.el.composerSkyStripCanvas) {
+      const b = getSkyStripBounds(this.el.composerSkyStripCanvas, this.history.doc.columnTempos.length, this.playheadAnchorRatio);
+      this.fxPool.spawnStrike(b.anchorX, b.height * 0.5, color.rgb, 4, 20);
+    } else if (this.viewMode === 'grid' && this.el.composerGridCanvas) {
+      const bodyW = getGridBodyWidth(this.el.composerGridCanvas);
+      const anchorX = COMPOSER_LEGEND_W + Math.round(this.playheadAnchorRatio * bodyW);
+      const spec = getComposerInstSpec(this.getActiveLayer()?.name || 'GrandPiano');
+      const h = this.el.composerGridCanvas.clientHeight || 300;
+      const rowH = (h - COMPOSER_HEADER_H) / Math.max(1, spec.keyCount);
+      const ny = COMPOSER_HEADER_H + (spec.keyCount - 1 - keyIdx + 0.5) * rowH;
+      this.fxPool.spawnStrike(anchorX, ny, color.rgb, 4, 18);
+    }
+  }
+
+  toggleKeyAtCursor(keyIdx, { cycleHold = false } = {}) {
     const layer = this.getActiveLayer();
     if (!layer) return;
     const spec = getComposerInstSpec(layer.name);
     if (keyIdx < 0 || keyIdx >= spec.keyCount) return;
 
+    // Live Record mode: while preview is playing, write note into the live column without stopping!
+    if (this.isPreviewPlaying && this.liveRec) {
+      const holdSpan = Math.max(1, this.holdColsInput);
+      this.history.setNoteHold(this.activeLayerIdx, this.cursorCol, keyIdx, holdSpan);
+      this.auditionKey(layer, keyIdx, holdSpan >= 2 ? 0.5 : 0.28);
+      this.flashPadKey(keyIdx);
+      this.spawnStripFeedback(keyIdx);
+      this.renderLayerList();
+      this.syncToolbarUi();
+      return;
+    }
+
     this.stopPreview();
+    if (cycleHold) {
+      const existing = this.history.getNote(this.activeLayerIdx, this.cursorCol, keyIdx);
+      const nextHold = existing ? ((existing.holdCols % 6) + 1) : Math.max(2, this.holdColsInput);
+      this.history.setNoteHold(this.activeLayerIdx, this.cursorCol, keyIdx, nextHold);
+      this.auditionKey(layer, keyIdx, nextHold >= 2 ? 0.55 : 0.3);
+      this.flashPadKey(keyIdx);
+      this.spawnStripFeedback(keyIdx);
+      this.renderLayerList();
+      this.syncToolbarUi();
+      return;
+    }
+
     const holdSpan = this.viewMode === 'sky' ? Math.max(1, this.holdColsInput) : 1;
     const res = this.history.toggleNote(this.activeLayerIdx, this.cursorCol, keyIdx, holdSpan);
     if (res.added) {
       this.auditionKey(layer, keyIdx, holdSpan >= 2 ? 0.55 : 0.3);
       this.flashPadKey(keyIdx);
+      this.spawnStripFeedback(keyIdx);
       if (this.autoStep) {
         if (this.cursorCol >= this.history.doc.columnTempos.length - 1) {
           this.history.appendColumns(8, this.history.doc.columnTempos[this.cursorCol] ?? 0);
@@ -838,7 +963,14 @@ export class ComposerStudioController {
   }
 
   flashPadKey(keyIdx) {
-    this.padManualFlashes.set(keyIdx, performance.now());
+    const layer = this.getActiveLayer();
+    const color = getLayerColorEntry(this.activeLayerIdx);
+    this.padManualFlashes.set(keyIdx, {
+      startPerf: performance.now(),
+      color: color.css,
+      rgb: color.rgb,
+      icon: layer?.icon || 'border'
+    });
   }
 
   auditionKey(layer, keyIdx, holdSec = 0.28) {
@@ -949,7 +1081,6 @@ export class ComposerStudioController {
     if (!clip) return;
     this.clipboard = clip;
     this.syncToolbarUi();
-    showToast(`Đã sao chép ${clip.width} cột (${clip.notes.length} nốt)`);
   }
 
   pasteAtCursor() {
@@ -959,7 +1090,6 @@ export class ComposerStudioController {
       this.ensureColumnVisible(this.cursorCol + this.clipboard.width - 1);
       this.renderLayerList();
       this.syncToolbarUi();
-      showToast(`Đã dán ${this.clipboard.notes.length} nốt tại cột ${this.cursorCol + 1}`);
     }
   }
 
@@ -1077,7 +1207,11 @@ export class ComposerStudioController {
     }
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      this.moveCursor(1, e.shiftKey);
+      if (!e.shiftKey && this.viewMode === 'sky' && this.cursorCol >= this.history.doc.columnTempos.length - 1) {
+        this.stepNextNightly();
+      } else {
+        this.moveCursor(1, e.shiftKey);
+      }
       return true;
     }
     if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -1136,6 +1270,20 @@ export class ComposerStudioController {
       for (const btn of this.el.composerTempoGroup.querySelectorAll('button[data-tc]')) {
         btn.classList.toggle('active', Number(btn.dataset.tc) === curTc);
       }
+    }
+    if (this.el.composerSkyTempoGroup) {
+      for (const btn of this.el.composerSkyTempoGroup.querySelectorAll('button[data-tc]')) {
+        btn.classList.toggle('active', Number(btn.dataset.tc) === curTc);
+      }
+    }
+    if (this.el.composerLiveRecChk) {
+      this.el.composerLiveRecChk.checked = this.liveRec;
+    }
+    if (this.el.composerSkyColBadge) {
+      const selSuffix = (this.selStart !== null && this.selEnd !== null)
+        ? ` (${Math.min(this.selStart, this.selEnd) + 1}–${Math.max(this.selStart, this.selEnd) + 1})`
+        : '';
+      this.el.composerSkyColBadge.textContent = `Cột ${this.cursorCol + 1} / ${doc.columnTempos.length}${selSuffix}`;
     }
 
     if (this.el.composerBreakpointBtn) {
@@ -1267,7 +1415,30 @@ export class ComposerStudioController {
         this.renderLayerList();
       });
 
-      actRow.append(muteBtn, visBtn);
+      const infoBtn = document.createElement('button');
+      infoBtn.type = 'button';
+      infoBtn.className = 'mini-btn';
+      infoBtn.title = 'Thông tin layer';
+      infoBtn.innerHTML = svgIcon('info', 13);
+      infoBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        let minC = Infinity;
+        let maxC = -1;
+        for (const n of layer.notes) {
+          if (n.col < minC) minC = n.col;
+          const endC = n.col + (n.holdCols || 1) - 1;
+          if (endC > maxC) maxC = endC;
+        }
+        const spanText = maxC >= 0 ? `Cột ${minC + 1} – ${maxC + 1}` : 'Chưa có nốt';
+        openLayerInfoPopover(infoBtn, {
+          layer: { ...layer, color: color.css },
+          index: idx,
+          songPitch: this.history.doc.pitch,
+          columnSpanText: spanText
+        });
+      });
+
+      actRow.append(muteBtn, visBtn, infoBtn);
 
       if (layers.length > 1) {
         const delBtn = document.createElement('button');
@@ -1302,12 +1473,14 @@ export class ComposerStudioController {
     const keyLabels = getKeyboardLayout(s.keyboardLayout).labels;
     const color = getLayerColorEntry(this.activeLayerIdx);
 
+    const dtMs = this.fxPool.step(perfNow);
     let playheadCol = null;
     const padNotesWindow = [];
 
     if (this.isPreviewPlaying) {
       if (!this.engine.isPlaying) {
         this.isPreviewPlaying = false;
+        this.lastStrikeCol = -1;
         this.syncPlayBtn();
       } else {
         const nowMs = this.engine.getCurrentTimeMs();
@@ -1319,12 +1492,35 @@ export class ComposerStudioController {
           const frac = t1 > t0 ? Math.max(0, Math.min(1, (nowMs - t0) / (t1 - t0))) : 0;
           playheadCol = cIdx + frac;
 
-          // Fixed Playhead Waterfall: lock scroll smoothly to playheadCol so notes flow right-to-left into the fixed strike bar!
+          // Fixed Playhead Waterfall: lock scroll smoothly to playheadCol so notes flow right-to-left!
           if (this.viewMode === 'grid' && this.el.composerGridCanvas) {
             this.scrollX = computeWaterfallScrollForCol(this.el.composerGridCanvas, playheadCol, this.playheadAnchorRatio);
+            this.renderScrollX = this.scrollX;
           } else if (this.viewMode === 'sky' && this.el.composerSkyStripCanvas) {
             const b = getSkyStripBounds(this.el.composerSkyStripCanvas, this.history.doc.columnTempos.length, this.playheadAnchorRatio);
             this.skyScrollX = b.scrollForCol(playheadCol);
+            this.renderSkyScrollX = this.skyScrollX;
+          }
+
+          // Emit waterfall strike sparks right when playhead enters a column with note onsets!
+          if (cIdx !== this.lastStrikeCol) {
+            this.lastStrikeCol = cIdx;
+            const onsets = layer.notes.filter((n) => n.col === cIdx);
+            if (onsets.length > 0) {
+              if (this.viewMode === 'grid' && this.el.composerGridCanvas) {
+                const bodyW = getGridBodyWidth(this.el.composerGridCanvas);
+                const anchorX = COMPOSER_LEGEND_W + Math.round(this.playheadAnchorRatio * bodyW);
+                const h = this.el.composerGridCanvas.clientHeight || 300;
+                const rowH = (h - COMPOSER_HEADER_H) / Math.max(1, spec.keyCount);
+                for (let oi = 0; oi < Math.min(4, onsets.length); oi++) {
+                  const ny = COMPOSER_HEADER_H + (spec.keyCount - 1 - onsets[oi].key + 0.5) * rowH;
+                  this.fxPool.spawnStrike(anchorX, ny, color.rgb, 3, 18);
+                }
+              } else if (this.viewMode === 'sky' && this.el.composerSkyStripCanvas) {
+                const b = getSkyStripBounds(this.el.composerSkyStripCanvas, this.history.doc.columnTempos.length, this.playheadAnchorRatio);
+                this.fxPool.spawnStrike(b.anchorX, b.height * 0.5, color.rgb, Math.min(6, onsets.length + 2), 22);
+              }
+            }
           }
 
           if (cIdx !== this.cursorCol) {
@@ -1340,15 +1536,19 @@ export class ComposerStudioController {
             for (let i = 0; i < notes.length; i++) {
               const n = notes[i];
               if (n.layer !== this.activeLayerIdx) continue;
-              const dtMs = n.time - nowMs;
-              const isHeld = this.engine.globalSustainEnabled && pLayer.sustainEnabled && n.isHeld && dtMs <= 0 && (-dtMs) <= n.durationMs;
-              if (isHeld || (dtMs >= -260 && dtMs <= approachWin)) {
-                padNotesWindow.push({ note: n, dtMs, layer: pLayer });
+              const dtMsNote = n.time - nowMs;
+              const isHeld = this.engine.globalSustainEnabled && pLayer.sustainEnabled && n.isHeld && dtMsNote <= 0 && (-dtMsNote) <= n.durationMs;
+              if (isHeld || (dtMsNote >= -260 && dtMsNote <= approachWin)) {
+                padNotesWindow.push({ note: n, dtMs: dtMsNote, layer: pLayer });
               }
             }
           }
         }
       }
+    } else {
+      // Smooth exponential camera glide when navigating columns (eliminates stiff instant jumps!)
+      this.renderScrollX = this.dragState ? this.scrollX : dampScroll(this.renderScrollX, this.scrollX, dtMs, 0.024);
+      this.renderSkyScrollX = this.skyDrag ? this.skyScrollX : dampScroll(this.renderSkyScrollX, this.skyScrollX, dtMs, 0.024);
     }
 
     if (this.viewMode === 'grid' && this.el.composerGridCanvas) {
@@ -1359,12 +1559,14 @@ export class ComposerStudioController {
         cursorCol: this.cursorCol,
         selStart: this.selStart,
         selEnd: this.selEnd,
-        scrollX: this.scrollX,
+        scrollX: this.renderScrollX,
         keyLabels,
         playheadCol,
         playheadAnchorRatio: this.playheadAnchorRatio,
         isPlaying: this.isPreviewPlaying,
-        hoverCell: this.hoverCell
+        hoverCell: this.hoverCell,
+        fxPool: this.fxPool,
+        perfNow
       });
     } else if (this.viewMode === 'sky' && this.el.composerSkyStripCanvas) {
       renderComposerSkyStrip(this.el.composerSkyStripCanvas, {
@@ -1374,23 +1576,44 @@ export class ComposerStudioController {
         cursorCol: this.cursorCol,
         selStart: this.selStart,
         selEnd: this.selEnd,
-        skyScrollX: this.skyScrollX,
+        skyScrollX: this.renderSkyScrollX,
         playheadCol,
         playheadAnchorRatio: this.playheadAnchorRatio,
-        isPlaying: this.isPreviewPlaying
+        isPlaying: this.isPreviewPlaying,
+        fxPool: this.fxPool,
+        perfNow
       });
     }
 
     if (this.el.composerPadCanvas) {
-      const cursorKeys = [];
+      let composerOverlay = null;
       if (!this.isPreviewPlaying) {
-        for (let i = 0; i < layer.notes.length; i++) {
-          const n = layer.notes[i];
-          if (this.cursorCol >= n.col && this.cursorCol < n.col + (n.holdCols || 1)) {
-            cursorKeys.push(n.key);
+        const onsetHolds = new Map();
+        const sustainedKeys = new Set();
+        const otherLayerColors = new Map();
+        const allLayers = this.history.doc.layers;
+        for (let li = 0; li < allLayers.length; li++) {
+          const ly = allLayers[li];
+          if (!ly || !Array.isArray(ly.notes)) continue;
+          if (li !== this.activeLayerIdx && ly.visible === false) continue;
+          const lyRgb = getLayerColorEntry(li).rgb;
+          for (let i = 0; i < ly.notes.length; i++) {
+            const n = ly.notes[i];
+            const span = Math.max(1, n.holdCols || 1);
+            if (this.cursorCol >= n.col && this.cursorCol < n.col + span) {
+              if (li === this.activeLayerIdx) {
+                if (n.col === this.cursorCol) onsetHolds.set(n.key, span);
+                else sustainedKeys.add(n.key);
+              } else {
+                if (!otherLayerColors.has(n.key)) otherLayerColors.set(n.key, []);
+                otherLayerColors.get(n.key).push(lyRgb);
+              }
+            }
           }
         }
+        composerOverlay = { onsetHolds, sustainedKeys, otherLayerColors };
       }
+
       renderSkyBoard(this.el.composerPadCanvas, {
         notesWindow: padNotesWindow,
         showApproach: this.isPreviewPlaying && this.viewMode === 'sky',
@@ -1407,7 +1630,8 @@ export class ComposerStudioController {
         boardShape: spec.shape || '3x5',
         adaptBoardShape: true,
         maxKeyUsed: Math.max(0, spec.keyCount - 1),
-        waitingKeys: !this.isPreviewPlaying && cursorKeys.length > 0 ? cursorKeys : null,
+        waitingKeys: null,
+        composerOverlay,
         practiceMode: !this.isPreviewPlaying,
         particlesEnabled: s.particlesEnabled,
         nowPerf: perfNow

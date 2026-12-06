@@ -9,6 +9,7 @@
 import { KEY_SEMITONES, PITCH_OFFSETS, TEMPO_DIVISORS } from '../config/skyConstants.js';
 import {
   INSTRUMENT_BASE_MIDI,
+  getInstrumentDisplayName,
   isInstrumentSustainable,
   recommendInstrumentVolume,
   resolveBuiltinInstrument
@@ -175,7 +176,9 @@ export function createBlankComposerDoc({
     layers: [
       {
         name: spec.id,
-        alias: spec.id,
+        alias: getInstrumentDisplayName(spec.id),
+        sourceAlias: '',
+        midiSource: null,
         pitch: '',
         volume: recommendInstrumentVolume(spec.id),
         muted: false,
@@ -282,7 +285,9 @@ export function importSkysheetToComposerDoc(rawJson, parsedSong = null) {
       : '';
     return {
       name: spec.id,
-      alias: String(inst.alias || spec.id).trim() || spec.id,
+      alias: getInstrumentDisplayName(spec.id),
+      sourceAlias: String(inst.sourceAlias || inst.alias || '').trim(),
+      midiSource: inst.midiSource ? { ...inst.midiSource } : null,
       pitch: layerPitch === rootPitch ? '' : layerPitch,
       volume: Math.max(0, Math.min(200, Math.round(Number(inst.volume ?? 90)))),
       muted: Boolean(inst.muted),
@@ -727,6 +732,7 @@ function cloneDoc(doc) {
     breakpoints: [...doc.breakpoints],
     layers: doc.layers.map((l) => ({
       ...l,
+      midiSource: l.midiSource ? { ...l.midiSource } : null,
       notes: l.notes.map((n) => ({ col: n.col, key: n.key, holdCols: n.holdCols }))
     }))
   };
@@ -967,13 +973,74 @@ export class ComposerHistory {
     return true;
   }
 
+  /**
+   * Duplicate columns [colStart..colEnd] across all layers and insert immediately after colEnd (Sky Nightly style).
+   */
+  duplicateRange(colStart, colEnd) {
+    const n = this.doc.columnTempos.length;
+    if (n <= 0) return null;
+    const a = Math.max(0, Math.min(n - 1, Math.min(colStart, colEnd)));
+    const b = Math.max(0, Math.min(n - 1, Math.max(colStart, colEnd)));
+    const width = b - a + 1;
+    const insertAt = b + 1;
+
+    this.pushSnapshot();
+    const clonedTempos = this.doc.columnTempos.slice(a, b + 1);
+    this.doc.columnTempos.splice(insertAt, 0, ...clonedTempos);
+
+    for (const layer of this.doc.layers) {
+      const spec = getComposerInstSpec(layer.name);
+      const nextNotes = [];
+      for (const note of layer.notes) {
+        if (note.col >= insertAt) {
+          nextNotes.push({ col: note.col + width, key: note.key, holdCols: note.holdCols });
+        } else {
+          nextNotes.push({ ...note });
+          if (note.col >= a && note.col <= b) {
+            const clampedHold = Math.min(note.holdCols, b - note.col + 1);
+            nextNotes.push({ col: note.col + width, key: note.key, holdCols: Math.max(1, clampedHold) });
+          }
+        }
+      }
+      layer.notes = normalizeLayerNotes(nextNotes, spec.keyCount, true);
+    }
+
+    this.doc.breakpoints = this.doc.breakpoints.map((bp) => (bp >= insertAt && bp > 0 ? bp + width : bp));
+    return { startCol: insertAt, endCol: insertAt + width - 1, width };
+  }
+
+  /**
+   * Shift keys of all notes in [colStart..colEnd] on layerIdx by deltaKey (e.g. +1/-1 or +7/-7).
+   */
+  transposeRangeKeys(layerIdx, colStart, colEnd, deltaKey) {
+    const layer = this.doc.layers[layerIdx];
+    const delta = Math.round(Number(deltaKey) || 0);
+    if (!layer || delta === 0) return false;
+    const spec = getComposerInstSpec(layer.name);
+    const a = Math.min(colStart, colEnd);
+    const b = Math.max(colStart, colEnd);
+    const inRange = layer.notes.some((n) => n.col >= a && n.col <= b);
+    if (!inRange) return false;
+
+    this.pushSnapshot();
+    const shifted = layer.notes.map((n) => {
+      if (n.col < a || n.col > b) return { ...n };
+      const nextKey = Math.max(0, Math.min(spec.keyCount - 1, n.key + delta));
+      return { col: n.col, key: nextKey, holdCols: n.holdCols };
+    });
+    layer.notes = normalizeLayerNotes(shifted, spec.keyCount, true);
+    return true;
+  }
+
   addLayer(instName = 'GrandPiano') {
     const spec = getComposerInstSpec(instName);
     this.pushSnapshot();
     const idx = this.doc.layers.length;
     this.doc.layers.push({
       name: spec.id,
-      alias: spec.id,
+      alias: getInstrumentDisplayName(spec.id),
+      sourceAlias: '',
+      midiSource: null,
       pitch: '',
       volume: recommendInstrumentVolume(spec.id),
       muted: false,
@@ -998,12 +1065,9 @@ export class ComposerHistory {
     if (!layer || !patch) return false;
     this.pushSnapshot();
     if (patch.name !== undefined) {
-      const prev = layer.name;
       const spec = getComposerInstSpec(patch.name);
       layer.name = spec.id;
-      if (!layer.alias || layer.alias.toLowerCase() === prev.toLowerCase()) {
-        layer.alias = spec.id;
-      }
+      layer.alias = getInstrumentDisplayName(spec.id);
       layer.notes = normalizeLayerNotes(layer.notes, spec.keyCount, true);
     }
     if (patch.pitch !== undefined) {

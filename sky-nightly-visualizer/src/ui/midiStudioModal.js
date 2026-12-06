@@ -161,7 +161,7 @@ export class MidiStudioModal {
         if (inst.keyCount < 15 || !inst.pitched) continue;
         const opt = document.createElement('option');
         opt.value = inst.id;
-        opt.textContent = `${inst.displayName} (15 phím)`;
+        opt.textContent = inst.displayName;
         this.el.midiSoloInstSelect.appendChild(opt);
       }
       this.el.midiSoloInstSelect.value = 'GrandPiano';
