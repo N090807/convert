@@ -1,0 +1,272 @@
+/* =========================================================================
+   ULTRA-SMOOTH 60FPS UI TRANSITIONS (GPU-Composited: opacity + transform only)
+   Zero layout thrash, zero feature impact, auto-disabled in video capture &
+   prefers-reduced-motion.
+   ========================================================================= */
+
+:root {
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes stageReveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 7px, 0) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes subPaneFade {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes dockRiseIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes barDropIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sidebarFlyoutIn {
+  from {
+    opacity: 0;
+    transform: translate3d(-8px, 0, 0) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes backdropFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalScaleIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes drawerSpringIn {
+  from {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Stage & Workspace View Transitions */
+.empty-state:not(.hidden),
+.multi-grid:not(.hidden),
+.merged-view:not(.hidden),
+.practice-studio:not(.hidden),
+.composer-studio:not(.hidden) {
+  animation: stageReveal 0.24s var(--ease-out-expo) both;
+}
+
+.empty-state:not(.hidden) .welcome-card:nth-child(1) {
+  animation: stageReveal 0.26s var(--ease-spring) 0.02s both;
+}
+.empty-state:not(.hidden) .welcome-card:nth-child(2) {
+  animation: stageReveal 0.26s var(--ease-spring) 0.055s both;
+}
+.empty-state:not(.hidden) .welcome-card:nth-child(3) {
+  animation: stageReveal 0.26s var(--ease-spring) 0.09s both;
+}
+
+.controls-dock:not(.hidden) {
+  animation: dockRiseIn 0.22s var(--ease-spring) both;
+}
+
+.focus-bar:not(.hidden) {
+  animation: barDropIn 0.2s var(--ease-spring) both;
+}
+
+/* Sub-views, Tabs & Progressive Disclosure Rows */
+#composerSkyViewWrap:not(.hidden),
+#composerGridWrap:not(.hidden),
+.settings-tab-pane:not(.hidden),
+.layer-vol-row:not(.hidden),
+.chip-vol-wrap:not(.hidden),
+.ab-loop-group:not(.hidden) {
+  animation: subPaneFade 0.18s var(--ease-out-expo) both;
+}
+
+/* Sidebar Portaled Flyouts, Modals, Backdrops & Drawers */
+.sidebar-flyout-panel:not(.hidden) {
+  animation: sidebarFlyoutIn 0.2s var(--ease-spring) both;
+}
+
+@media (max-width: 860px) {
+  .sidebar-flyout-panel:not(.hidden) {
+    animation: barDropIn 0.2s var(--ease-spring) both;
+  }
+}
+
+.midi-modal-backdrop:not(.hidden),
+.help-modal-backdrop:not(.hidden),
+.sidebar-backdrop:not(.hidden) {
+  animation: backdropFadeIn 0.18s ease-out both;
+}
+
+.midi-modal-backdrop:not(.hidden) .midi-modal-dialog,
+.help-modal-backdrop:not(.hidden) .help-modal-dialog {
+  animation: modalScaleIn 0.22s var(--ease-spring) both;
+}
+
+.appearance-drawer:not(.hidden),
+body.phone-studio .phone-studio-panel {
+  animation: drawerSpringIn 0.24s var(--ease-spring) both;
+}
+
+/* Tactile Micro-Interactions (GPU-only) */
+.sidebar-nav-item {
+  transition:
+    background-color 0.16s var(--ease-spring),
+    color 0.16s var(--ease-spring),
+    border-color 0.16s var(--ease-spring),
+    transform 0.12s var(--ease-spring);
+}
+
+.sidebar-nav-item:active {
+  transform: scale(0.98);
+}
+
+.sidebar-nav-item .ui-icon {
+  transition: transform 0.22s var(--ease-spring), color 0.16s ease, opacity 0.16s ease;
+}
+
+.sidebar-nav-item:hover .ui-icon {
+  transform: scale(1.07);
+}
+
+#settingsMenuBtn:hover .ui-icon,
+#settingsMenuBtn[aria-expanded="true"] .ui-icon {
+  transform: rotate(36deg) scale(1.06);
+}
+
+.menu-item {
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.16s var(--ease-spring);
+}
+
+.menu-item:hover {
+  transform: translate3d(2px, 0, 0);
+}
+
+.menu-item:active {
+  transform: translate3d(1px, 0, 0) scale(0.985);
+}
+
+.settings-tab,
+.seg-group button,
+.ab-btn,
+.pill,
+.playlist-item,
+.accent-swatch {
+  transition:
+    background-color 0.16s var(--ease-spring),
+    border-color 0.16s var(--ease-spring),
+    color 0.16s ease,
+    transform 0.14s var(--ease-spring),
+    box-shadow 0.16s ease;
+}
+
+.playlist-item:hover {
+  border-color: rgba(148, 163, 184, 0.28);
+  background: rgba(22, 33, 62, 0.84);
+}
+
+.accent-swatch:hover {
+  transform: scale(1.12);
+}
+
+/* Respect Reduced Motion & Video Capture */
+@media (prefers-reduced-motion: reduce) {
+  .empty-state:not(.hidden),
+  .empty-state:not(.hidden) .welcome-card,
+  .multi-grid:not(.hidden),
+  .merged-view:not(.hidden),
+  .practice-studio:not(.hidden),
+  .composer-studio:not(.hidden),
+  .controls-dock:not(.hidden),
+  .focus-bar:not(.hidden),
+  #composerSkyViewWrap:not(.hidden),
+  #composerGridWrap:not(.hidden),
+  .settings-tab-pane:not(.hidden),
+  .layer-vol-row:not(.hidden),
+  .chip-vol-wrap:not(.hidden),
+  .ab-loop-group:not(.hidden),
+  .sidebar-flyout-panel:not(.hidden),
+  .midi-modal-backdrop:not(.hidden),
+  .help-modal-backdrop:not(.hidden),
+  .sidebar-backdrop:not(.hidden),
+  .midi-modal-backdrop:not(.hidden) .midi-modal-dialog,
+  .help-modal-backdrop:not(.hidden) .help-modal-dialog,
+  .appearance-drawer:not(.hidden),
+  body.phone-studio .phone-studio-panel {
+    animation: none !important;
+  }
+
+  .sidebar-nav-item,
+  .sidebar-nav-item .ui-icon,
+  .menu-item,
+  .settings-tab,
+  .seg-group button,
+  .ab-btn,
+  .pill,
+  .playlist-item,
+  .accent-swatch {
+    transition: none !important;
+  }
+}
+
+body.recording-active .empty-state:not(.hidden),
+body.recording-active .multi-grid:not(.hidden),
+body.recording-active .merged-view:not(.hidden),
+body.recording-active .controls-dock:not(.hidden) {
+  animation: none !important;
+}

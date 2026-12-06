@@ -44,6 +44,7 @@ export class PlaylistController {
         const willOpen = this.el.playlistPopover.classList.contains('hidden');
         this.actions.closeHeaderMenus?.();
         if (willOpen) {
+          this.actions.closeMobileSidebar?.();
           this.el.playlistPopover.classList.remove('hidden');
           this.el.playlistMenuBtn.setAttribute('aria-expanded', 'true');
           this.render();
@@ -53,11 +54,19 @@ export class PlaylistController {
     }
 
     if (this.el.playlistPopover) {
-      this.el.playlistPopover.addEventListener('click', (e) => e.stopPropagation());
+      this.el.playlistPopover.addEventListener('click', (e) => {
+        if (e.target.closest('label.menu-item')) {
+          this.closePopover();
+          return;
+        }
+        e.stopPropagation();
+      });
     }
 
     document.addEventListener('click', (e) => {
-      if (this.el.playlistMenuAnchor && !this.el.playlistMenuAnchor.contains(e.target)) {
+      const t = e.target;
+      const inside = Boolean(this.el.playlistMenuBtn?.contains(t) || this.el.playlistPopover?.contains(t));
+      if (!inside) {
         this.closePopover();
       }
     });

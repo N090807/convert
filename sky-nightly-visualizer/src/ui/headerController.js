@@ -135,8 +135,9 @@ export class HeaderController {
     this.el.fileMenuBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       const willOpen = this.el.fileMenuDropdown.classList.contains('hidden');
-      this.closeAllMenus();
+      this.actions.closeHeaderMenus?.();
       if (willOpen) {
+        this.actions.closeMobileSidebar?.();
         this.el.fileMenuDropdown.classList.remove('hidden');
         this.el.fileMenuBtn.setAttribute('aria-expanded', 'true');
         positionSidebarFlyout(this.el.fileMenuBtn, this.el.fileMenuDropdown);
@@ -147,7 +148,7 @@ export class HeaderController {
       this.el.presentMenuBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         const willOpen = this.el.presentMenuDropdown.classList.contains('hidden');
-        this.closeAllMenus();
+        this.actions.closeHeaderMenus?.();
         if (willOpen) {
           this.el.presentMenuDropdown.classList.remove('hidden');
           this.el.presentMenuBtn.setAttribute('aria-expanded', 'true');
@@ -164,8 +165,9 @@ export class HeaderController {
     this.el.settingsMenuBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       const willOpen = this.el.settingsPopover.classList.contains('hidden');
-      this.closeAllMenus();
+      this.actions.closeHeaderMenus?.();
       if (willOpen) {
+        this.actions.closeMobileSidebar?.();
         this.el.settingsPopover.classList.remove('hidden');
         this.el.settingsMenuBtn.setAttribute('aria-expanded', 'true');
         this.refreshCacheStats();
@@ -178,6 +180,7 @@ export class HeaderController {
         const btn = e.target.closest('button[data-settings-tab]');
         if (!btn) return;
         this.switchSettingsTab(btn.dataset.settingsTab);
+        positionSidebarFlyout(this.el.settingsMenuBtn, this.el.settingsPopover);
       });
     }
 
@@ -190,8 +193,9 @@ export class HeaderController {
     this.el.settingsPopover.addEventListener('click', (e) => e.stopPropagation());
 
     document.addEventListener('click', (e) => {
-      const insideFile = this.el.fileMenuAnchor?.contains(e.target);
-      const insideSettings = this.el.settingsMenuAnchor?.contains(e.target);
+      const t = e.target;
+      const insideFile = Boolean(this.el.fileMenuBtn?.contains(t) || this.el.fileMenuDropdown?.contains(t));
+      const insideSettings = Boolean(this.el.settingsMenuBtn?.contains(t) || this.el.settingsPopover?.contains(t));
       if (!insideFile && !insideSettings) {
         this.el.fileMenuDropdown?.classList.add('hidden');
         this.el.fileMenuBtn?.setAttribute('aria-expanded', 'false');
@@ -226,6 +230,7 @@ export class HeaderController {
 
     this.el.loadDemoMenuBtn.addEventListener('click', () => this.actions.loadDemoSong());
     this.el.emptyDemoBtn.addEventListener('click', () => this.actions.loadDemoSong());
+    this.el.emptyResumeBtn?.addEventListener('click', () => this.actions.returnToVisualizer?.());
 
     this.el.freePlayHeaderBtn?.addEventListener('click', () => this.actions.startFreePlay?.());
     this.el.emptyFreePlayBtn?.addEventListener('click', () => this.actions.startFreePlay?.());

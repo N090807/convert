@@ -97,6 +97,9 @@ export default defineConfig({
   base: './',
   publicDir: 'public',
   plugins: [skyDefaultInstrumentsPlugin()],
+  worker: {
+    format: 'es'
+  },
   build: {
     target: 'es2022',
     outDir: 'dist',

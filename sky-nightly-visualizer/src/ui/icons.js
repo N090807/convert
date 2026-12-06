@@ -27,7 +27,7 @@ export const ICONS = {
   clean: `<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M6.5 8h7M6.5 12h4" opacity="0.5"/>`,
   fullscreen: `<path d="M3.5 7.5v-4h4M16.5 7.5v-4h-4M3.5 12.5v4h4M16.5 12.5v4h-4"/>`,
   exitFullscreen: `<path d="M7.5 3.5v4h-4M12.5 3.5v4h4M7.5 16.5v-4h-4M12.5 16.5v-4h4"/>`,
-  settings: `<circle cx="10" cy="10" r="2.75"/><path d="M10 2.75v1.8M10 15.45v1.8M2.75 10h1.8M15.45 10h1.8M4.87 4.87l1.28 1.28M13.85 13.85l1.28 1.28M15.13 4.87l-1.28 1.28M6.15 13.85l-1.28 1.28"/>`,
+  settings: `<circle cx="10" cy="10" r="2.45"/><path d="M8.9 2.63h2.2l.34 1.8 1.48.62 1.51-1.04 1.56 1.56-1.04 1.51.62 1.48 1.8.34v2.2l-1.8.34-.62 1.48 1.04 1.51-1.56 1.56-1.51-1.04-1.48.62-.34 1.8H8.9l-.34-1.8-1.48-.62-1.51 1.04-1.56-1.56 1.04-1.51-.62-1.48-1.8-.34V8.9l1.8-.34.62-1.48-1.04-1.51 1.56-1.56 1.51 1.04 1.48-.62z"/>`,
   palette: `<circle cx="10" cy="10" r="7"/><circle cx="7.2" cy="8.2" r="1" fill="currentColor" stroke="none"/><circle cx="10.2" cy="6.6" r="1" fill="currentColor" stroke="none"/><circle cx="13" cy="8.4" r="1" fill="currentColor" stroke="none"/><circle cx="12.6" cy="12" r="1.3" fill="currentColor" stroke="none"/>`,
   help: `<circle cx="10" cy="10" r="7.25"/><path d="M8.1 7.9a2.1 2.1 0 0 1 3.9 1c0 1.4-2 1.65-2 2.85"/><circle cx="10" cy="14.2" r="0.85" fill="currentColor" stroke="none"/>`,
   volumeOn: `<path d="M3.5 8h3l3.75-3.25v10.5L6.5 12h-3z"/><path d="M13 7.5a3.5 3.5 0 0 1 0 5M15.25 5.5a6.25 6.25 0 0 1 0 9"/>`,

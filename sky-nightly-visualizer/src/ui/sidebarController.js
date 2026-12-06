@@ -10,14 +10,13 @@ import { saveSettings } from '../state/persistence.js';
 import { svgIcon } from './icons.js';
 
 /**
- * Position a sidebar dropdown/popover using fixed coordinates on desktop (> 860px)
- * so .sidebar-scroll vertical scrolling NEVER clips flyout menus horizontally or vertically.
- * Clears inline positioning on mobile (<= 860px) so the responsive sheet CSS takes over.
+ * Position a root-body sidebar dropdown/popover using fixed viewport coordinates
+ * on desktop (> 860px) so .sidebar-scroll overflow or .app-sidebar backdrop-filter
+ * NEVER clips or covers flyout menus. On mobile (<= 860px), CSS centers it cleanly.
  */
 export function positionSidebarFlyout(triggerEl, panelEl) {
   if (!triggerEl || !panelEl || typeof window === 'undefined') return;
   if (window.innerWidth <= 860) {
-    panelEl.style.position = '';
     panelEl.style.left = '';
     panelEl.style.right = '';
     panelEl.style.top = '';
@@ -25,7 +24,7 @@ export function positionSidebarFlyout(triggerEl, panelEl) {
     return;
   }
   const rect = triggerEl.getBoundingClientRect();
-  const sidebarEl = triggerEl.closest('.app-sidebar');
+  const sidebarEl = triggerEl.closest('.app-sidebar') || document.getElementById('appSidebar');
   const sbRect = sidebarEl ? sidebarEl.getBoundingClientRect() : rect;
   const pad = 12;
 
@@ -33,9 +32,10 @@ export function positionSidebarFlyout(triggerEl, panelEl) {
   panelEl.style.right = 'auto';
   panelEl.style.bottom = 'auto';
 
-  const panelW = Math.max(248, panelEl.offsetWidth || 280);
-  const panelH = Math.max(120, panelEl.offsetHeight || 260);
-  const left = Math.min(window.innerWidth - panelW - pad, Math.max(pad, Math.round(sbRect.right + 10)));
+  const panelW = Math.max(248, panelEl.offsetWidth || 296);
+  const panelH = Math.max(120, panelEl.offsetHeight || 280);
+  const anchorRight = sbRect.width > 0 ? sbRect.right : rect.right;
+  const left = Math.min(window.innerWidth - panelW - pad, Math.max(pad, Math.round(anchorRight + 10)));
   const maxTop = Math.max(pad, window.innerHeight - panelH - pad);
   const top = Math.max(pad, Math.min(maxTop, Math.round(rect.top)));
 
@@ -53,7 +53,8 @@ export class SidebarController {
     this.applyCollapsed(saved, false);
     this.bindEvents();
 
-    store.on('song:loaded', () => this.syncActiveMode());
+      store.on('song:loaded', () => this.syncActiveMode());
+    store.on('view:home', () => this.syncActiveMode());
     store.on('composer:changed', () => this.syncActiveMode());
     store.on('settings:changed', () => this.syncActiveMode());
     store.on('state:change', () => this.syncActiveMode());
@@ -117,18 +118,26 @@ export class SidebarController {
 
     this.el.sidebarBackdrop?.addEventListener('click', () => this.closeMobile());
 
+    this.el.sidebarBrandBtn?.addEventListener('click', () => {
+      this.actions.goHome?.();
+      this.closeMobile();
+    });
+
+    this.el.navHomeBtn?.addEventListener('click', () => {
+      this.actions.goHome?.();
+      this.closeMobile();
+    });
+
     this.el.navVisualizerBtn?.addEventListener('click', () => {
       this.actions.returnToVisualizer?.();
       this.closeMobile();
     });
 
-    // Auto-close mobile drawer when user selects a direct action button in the sidebar
+    // Auto-close mobile drawer when user selects any action button in the sidebar
     this.el.appSidebar?.addEventListener('click', (e) => {
       if (!this.mobileOpen) return;
       const item = e.target.closest('.sidebar-nav-item');
       if (!item) return;
-      const id = item.id;
-      if (id === 'fileMenuBtn' || id === 'playlistMenuBtn' || id === 'settingsMenuBtn') return;
       this.closeMobile();
     });
 
@@ -136,6 +145,15 @@ export class SidebarController {
       window.addEventListener('resize', () => {
         if (!this.isMobileViewport() && this.mobileOpen) {
           this.closeMobile();
+        }
+        if (this.el.playlistPopover && !this.el.playlistPopover.classList.contains('hidden')) {
+          positionSidebarFlyout(this.el.playlistMenuBtn, this.el.playlistPopover);
+        }
+        if (this.el.fileMenuDropdown && !this.el.fileMenuDropdown.classList.contains('hidden')) {
+          positionSidebarFlyout(this.el.fileMenuBtn, this.el.fileMenuDropdown);
+        }
+        if (this.el.settingsPopover && !this.el.settingsPopover.classList.contains('hidden')) {
+          positionSidebarFlyout(this.el.settingsMenuBtn, this.el.settingsPopover);
         }
       }, { passive: true });
     }
@@ -145,9 +163,11 @@ export class SidebarController {
     const s = store.getState();
     const isComposer = Boolean(s.composerActive);
     const isPractice = Boolean(s.practiceActive);
-    const isFreePlay = Boolean(s.song?.isFreePlay && !isComposer && !isPractice);
-    const isVisualizer = !isComposer && !isPractice && !isFreePlay;
+    const isFreePlay = Boolean(s.song?.isFreePlay && !isComposer && !isPractice && !s.homeViewActive);
+    const isHome = Boolean(!isComposer && !isPractice && (s.homeViewActive || !s.song));
+    const isVisualizer = Boolean(!isHome && !isComposer && !isPractice && !isFreePlay && s.song);
 
+    this.el.navHomeBtn?.classList.toggle('active', isHome);
     this.el.navVisualizerBtn?.classList.toggle('active', isVisualizer);
     this.el.freePlayHeaderBtn?.classList.toggle('active', isFreePlay);
     this.el.practiceHeaderBtn?.classList.toggle('active', isPractice);

@@ -232,6 +232,10 @@ export class BoardInteractionManager {
     this.activePointers.clear();
   }
 
+  hasAnyActiveInput() {
+    return this.activePointers.size > 0 || this.qwertyHolds.size > 0;
+  }
+
   releaseAll() {
     this.releaseAllPointers();
     this.releaseAllQwerty();

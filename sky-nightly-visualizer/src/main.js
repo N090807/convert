@@ -15,6 +15,7 @@ import './styles/midi-studio.css';
 import './styles/practice.css';
 import './styles/composer.css';
 import './styles/controls.css';
+import './styles/transitions.css';
 
 import {
   APPROACH_MS,
@@ -103,9 +104,11 @@ function gatherElements() {
 
     workspaceShell: byId('workspaceShell'),
     appSidebar: byId('appSidebar'),
+    sidebarBrandBtn: byId('sidebarBrandBtn'),
     sidebarBackdrop: byId('sidebarBackdrop'),
     sidebarCollapseBtn: byId('sidebarCollapseBtn'),
     mobileSidebarBtn: byId('mobileSidebarBtn'),
+    navHomeBtn: byId('navHomeBtn'),
     navVisualizerBtn: byId('navVisualizerBtn'),
     sidebarPlaylistCount: byId('sidebarPlaylistCount'),
 
@@ -256,6 +259,8 @@ function gatherElements() {
     fullscreenBtn: byId('fullscreenBtn'),
 
     emptyState: byId('emptyState'),
+    emptyResumeBtn: byId('emptyResumeBtn'),
+    emptyResumeLabel: byId('emptyResumeLabel'),
     emptyDemoBtn: byId('emptyDemoBtn'),
     emptyFreePlayBtn: byId('emptyFreePlayBtn'),
     emptyComposerBtn: byId('emptyComposerBtn'),
@@ -558,6 +563,30 @@ function bootstrap() {
   let sheetRecorder = null;
   let appearance = null;
 
+  const restoreSongStageIfLoaded = () => {
+    const cur = store.getState();
+    if (!cur.song || cur.song.isFreePlay) return false;
+    const isSingle = cur.song.layers.length <= 1;
+    document.body.classList.remove('free-play-active');
+    document.body.classList.toggle('single-layer-song', isSingle);
+    el.emptyState?.classList.add('hidden');
+    el.emptyResumeBtn?.classList.add('hidden');
+    el.multiGrid?.classList.toggle('hidden', cur.viewMode !== 'multi');
+    el.mergedView?.classList.toggle('hidden', cur.viewMode !== 'merged');
+    el.controlsDock?.classList.remove('hidden');
+    el.controlsDock?.classList.remove('free-play-mode');
+    el.freePlayBar?.classList.add('hidden');
+    el.songBadges?.classList.remove('hidden');
+    el.practiceHeaderBtn?.classList.remove('hidden');
+    el.viewToggleBtn?.classList.toggle('hidden', isSingle);
+    if (el.songTitle) {
+      el.songTitle.textContent = cur.song.name;
+      el.songTitle.title = cur.song.name;
+    }
+    store.setState({ homeViewActive: false }, 'view:home', { homeViewActive: false });
+    return true;
+  };
+
   const actions = {
     closeHeaderMenus() {
       header?.closeAllMenus();
@@ -565,34 +594,85 @@ function bootstrap() {
       closeLayerInfoPopover();
     },
 
-    returnToVisualizer() {
+    closeMobileSidebar() {
+      sidebar?.closeMobile();
+    },
+
+    goHome() {
+      actions.closeHeaderMenus();
       if (composer?.active) composer.close({ applied: false });
       if (practice?.active) practice.close();
       if (store.getState().phoneStudio) phoneStudio.setActive(false);
-      if (store.getState().song?.isFreePlay) {
+      if (store.getState().cleanMode) {
+        document.body.classList.remove('clean-mode');
+        store.setState({ cleanMode: false }, null);
+      }
+      if (store.getState().focusLayer >= 0) {
+        actions.setFocusLayer(-1, { silent: true });
+      }
+      if (engine.isPlaying) {
+        engine.pause();
+        store.emit('playback:state', { isPlaying: false });
+      }
+      const cur = store.getState();
+      if (cur.song?.isFreePlay) {
+        engine.stop();
+        engine.song = null;
+        document.body.classList.remove('free-play-active', 'single-layer-song');
+        store.setState({ song: null, rawJson: null, focusLayer: -1, homeViewActive: true }, 'view:home', { homeViewActive: true });
+      } else {
+        document.body.classList.remove('free-play-active');
+        store.setState({ homeViewActive: true }, 'view:home', { homeViewActive: true });
+      }
+      const realSong = store.getState().song;
+      el.emptyState?.classList.remove('hidden');
+      if (el.emptyResumeBtn) {
+        const hasRealSong = Boolean(realSong && !realSong.isFreePlay);
+        el.emptyResumeBtn.classList.toggle('hidden', !hasRealSong);
+        if (hasRealSong && el.emptyResumeLabel) {
+          el.emptyResumeLabel.textContent = `Tiếp tục: ${realSong.name}`;
+          el.emptyResumeBtn.title = realSong.name;
+        }
+      }
+      el.multiGrid?.classList.add('hidden');
+      el.mergedView?.classList.add('hidden');
+      el.controlsDock?.classList.add('hidden');
+      el.songBadges?.classList.add('hidden');
+      el.viewToggleBtn?.classList.add('hidden');
+      if (el.songTitle) {
+        el.songTitle.textContent = 'Sky Visualizer';
+        el.songTitle.title = '';
+      }
+    },
+
+    returnToVisualizer() {
+      actions.closeHeaderMenus();
+      if (composer?.active) composer.close({ applied: false });
+      if (practice?.active) practice.close();
+      if (store.getState().phoneStudio) phoneStudio.setActive(false);
+      const s = store.getState();
+      if (s.song && !s.song.isFreePlay) {
+        restoreSongStageIfLoaded();
+        return;
+      }
+      if (s.song?.isFreePlay) {
         if (engine.isPlaying) {
           engine.pause();
           store.emit('playback:state', { isPlaying: false });
         }
-        const list = store.getState().playlist;
+        const list = s.playlist;
         if (list && list.length > 0) {
           playlist?.selectSong(list[0].id, false);
         } else {
-          engine.stop();
-          engine.song = null;
-          document.body.classList.remove('free-play-active', 'single-layer-song');
-          el.emptyState?.classList.remove('hidden');
-          el.multiGrid?.classList.add('hidden');
-          el.mergedView?.classList.add('hidden');
-          el.songBadges?.classList.add('hidden');
-          el.viewToggleBtn?.classList.add('hidden');
-          if (el.songTitle) {
-            el.songTitle.textContent = 'Sky Visualizer';
-            el.songTitle.title = '';
-          }
-          store.setState({ song: null, rawJson: null, focusLayer: -1 }, 'song:loaded', null);
+          actions.goHome();
         }
+        return;
       }
+      if (s.playlist && s.playlist.length > 0) {
+        playlist?.selectSong(s.playlist[0].id, false);
+        return;
+      }
+      showToast('Chọn tệp nhạc hoặc bấm Mở bản mẫu để vào Trình phát', { type: 'info' });
     },
 
     closePlaylistPopover() {
@@ -623,18 +703,26 @@ function bootstrap() {
         engine.setReverb(revOn);
         store.setState({ reverbEnabled: revOn }, null);
 
+        const hasRef = engine.hasReferenceWav() || Boolean(opts.lazyMidiBuffer);
         store.setState({
           rawJson: jsonObj,
           sourceFileName,
           song: parsed,
+          homeViewActive: false,
           focusLayer: -1,
           waitingKeys: [],
           currentLyricText: '',
-          hasReferenceWav: engine.hasReferenceWav(),
+          lazyMidiBuffer: opts.lazyMidiBuffer || null,
+          lazyMidiName: opts.lazyMidiName || '',
+          hasReferenceWav: hasRef,
           compareWavActive: false
         }, 'song:loaded', parsed);
+        const activeVm = parsed.layers.length <= 1 ? 'multi' : store.getState().viewMode;
+        el.emptyResumeBtn?.classList.add('hidden');
+        el.multiGrid?.classList.toggle('hidden', activeVm !== 'multi');
+        el.mergedView?.classList.toggle('hidden', activeVm !== 'merged');
         store.emit('compareWav:changed', {
-          hasReferenceWav: engine.hasReferenceWav(),
+          hasReferenceWav: hasRef,
           compareWavActive: false
         });
 
@@ -690,13 +778,16 @@ function bootstrap() {
           update(6, `Đang đọc ${file.name}`);
           const arr = await file.arrayBuffer();
           const opts = midiStudio ? midiStudio.getDefaultOptions() : {};
-          const { jsonObj, referenceWav } = await workerClient.convertDirectMidi(arr, file.name, opts, {
-            wantReferenceWav: loadImmediately,
+          const { jsonObj } = await workerClient.convertDirectMidi(arr, file.name, opts, {
+            wantReferenceWav: false,
             onProgress: (pct, stage) => update(pct, stage)
           });
           if (loadImmediately) {
             update(98, 'Đang mở bản nhạc');
-            await actions.loadSkysheetData(jsonObj, file.name, { referenceWav });
+            await actions.loadSkysheetData(jsonObj, file.name, {
+              lazyMidiBuffer: arr,
+              lazyMidiName: file.name
+            });
           } else if (playlist) {
             const parsed = parseSkysheet(jsonObj);
             await playlist.addOrUpdateSong({ name: parsed.name, fileName: file.name, rawJson: jsonObj });
@@ -880,6 +971,7 @@ function bootstrap() {
     },
 
     toggleViewMode() {
+      if (store.getState().homeViewActive) restoreSongStageIfLoaded();
       const next = store.getState().viewMode === 'multi' ? 'merged' : 'multi';
       store.setState({ viewMode: next }, 'view:changed', { viewMode: next });
       saveSettings({ viewMode: next });
@@ -1011,7 +1103,30 @@ function bootstrap() {
       store.emit('layer:updated', { index: idx });
     },
 
-    toggleCompareWav() {
+    async toggleCompareWav() {
+      const s = store.getState();
+      if (!engine.hasReferenceWav() && s.lazyMidiBuffer) {
+        const targetSong = s.song;
+        try {
+          const synth = await taskProgress.run(
+            'Tạo WAV đối chiếu từ MIDI',
+            (update) => workerClient.synthesizeMidiWav(
+              s.lazyMidiBuffer,
+              s.lazyMidiName || s.sourceFileName || 'MIDI Song.mid',
+              { onProgress: (pct, stage) => update(pct, stage) }
+            ),
+            { detail: s.lazyMidiName || targetSong?.name || '' }
+          );
+          if (store.getState().song !== targetSong) return;
+          if (synth && synth.mono && synth.mono.length > 0) {
+            engine.setReferenceWavPcm(synth);
+            store.setState({ lazyMidiBuffer: null, hasReferenceWav: true }, null);
+          }
+        } catch (err) {
+          showToast(`Không thể tạo WAV đối chiếu: ${err.message}`, { type: 'error' });
+          return;
+        }
+      }
       if (!engine.hasReferenceWav()) {
         showToast('Bài nhạc này không có dữ liệu MIDI gốc để so sánh WAV', { type: 'warn' });
         return;
@@ -1290,15 +1405,20 @@ function bootstrap() {
     },
 
     openComposer(opts = {}) {
+      if (store.getState().homeViewActive) restoreSongStageIfLoaded();
       composer?.open(opts);
     },
 
     toggleComposer() {
       if (composer?.active) composer.close({ applied: false });
-      else composer?.open();
+      else {
+        if (store.getState().homeViewActive) restoreSongStageIfLoaded();
+        composer?.open();
+      }
     },
 
     openPractice(idx = -1) {
+      if (store.getState().homeViewActive) restoreSongStageIfLoaded();
       if (composer?.active) composer.close({ applied: false });
       practice?.open(idx);
     },
@@ -1306,10 +1426,14 @@ function bootstrap() {
     togglePractice() {
       if (composer?.active) composer.close({ applied: false });
       if (practice?.active) practice.close();
-      else practice?.open(-1);
+      else {
+        if (store.getState().homeViewActive) restoreSongStageIfLoaded();
+        practice?.open(-1);
+      }
     },
 
     togglePhoneStudio() {
+      if (store.getState().homeViewActive) restoreSongStageIfLoaded();
       if (composer?.active) composer.close({ applied: false });
       phoneStudio.toggle();
     }
@@ -1430,10 +1554,20 @@ function bootstrap() {
   window.addEventListener('keydown', unlockAndRestore, { passive: true });
 
   const spectrumFreqBuf = new Uint8Array(64);
+  const perLayerNotesPool = [];
+  const mergedNotesPool = [];
+  const noteEntryPool = [];
+  let layerIsActiveBuf = new Uint8Array(16);
 
   function mainLoop(perfNow) {
+    if (typeof document !== 'undefined' && document.hidden && !store.getState().isRecording) {
+      requestAnimationFrame(mainLoop);
+      return;
+    }
+
     const s = store.getState();
-    if (s.bgAudioReactive && engine.getFrequencyData(spectrumFreqBuf)) {
+    const soundActive = engine.isActivelyProducingSound() || interaction.hasAnyActiveInput();
+    if (s.bgAudioReactive && soundActive && engine.getFrequencyData(spectrumFreqBuf)) {
       let sum = 0;
       for (let i = 0; i < 24; i++) sum += spectrumFreqBuf[i];
       starfield.setAudioLevel(sum / (24 * 210));
@@ -1444,6 +1578,11 @@ function bootstrap() {
 
     if (s.composerActive && composer?.active) {
       composer.render(perfNow);
+      requestAnimationFrame(mainLoop);
+      return;
+    }
+
+    if (s.homeViewActive && !s.practiceActive && !s.isRecording) {
       requestAnimationFrame(mainLoop);
       return;
     }
@@ -1472,7 +1611,7 @@ function bootstrap() {
         const prep = canvasManager.prepareCanvas(el.phoneSpectrumCanvas);
         if (prep) {
           prep.ctx.clearRect(0, 0, prep.width, prep.height);
-          if (engine.getFrequencyData(spectrumFreqBuf)) {
+          if (soundActive && engine.getFrequencyData(spectrumFreqBuf)) {
             drawSpectrumBar(prep.ctx, spectrumFreqBuf, 0, 0, prep.width, prep.height, DEFAULT_ACCENT_RGB);
           }
         }
@@ -1491,9 +1630,23 @@ function bootstrap() {
       const maxT = nowMs + Math.max(approachScaled, ACTIVITY_LOOKAHEAD_MS * engine.playbackRate);
       let idx = engine.findNoteIndex(minT);
 
-      const perLayerNotes = Array.from({ length: s.song.layers.length }, () => []);
-      const mergedNotes = [];
-      const layerIsActive = new Uint8Array(s.song.layers.length);
+      const layerCount = s.song.layers.length;
+      while (perLayerNotesPool.length < layerCount) {
+        perLayerNotesPool.push([]);
+      }
+      for (let l = 0; l < layerCount; l++) {
+        perLayerNotesPool[l].length = 0;
+      }
+      mergedNotesPool.length = 0;
+      if (layerIsActiveBuf.length < layerCount) {
+        layerIsActiveBuf = new Uint8Array(Math.max(layerCount, layerIsActiveBuf.length * 2));
+      }
+      layerIsActiveBuf.fill(0, 0, layerCount);
+
+      const perLayerNotes = perLayerNotesPool;
+      const mergedNotes = mergedNotesPool;
+      const layerIsActive = layerIsActiveBuf;
+      let entryPoolIdx = 0;
 
       while (idx < notes.length && notes[idx].time <= maxT) {
         const n = notes[idx++];
@@ -1515,7 +1668,15 @@ function bootstrap() {
         }
 
         if (isCurrentlyHeld || (dtMs >= -hitScaled && dtMs <= approachScaled)) {
-          const entry = { note: n, dtMs, layer };
+          let entry = noteEntryPool[entryPoolIdx];
+          if (!entry) {
+            entry = { note: null, dtMs: 0, layer: null };
+            noteEntryPool[entryPoolIdx] = entry;
+          }
+          entryPoolIdx++;
+          entry.note = n;
+          entry.dtMs = dtMs;
+          entry.layer = layer;
           perLayerNotes[n.layer].push(entry);
           if (engine.isLayerAudible(n.layer)) {
             mergedNotes.push(entry);
@@ -1541,11 +1702,18 @@ function bootstrap() {
           const cardObj = multiGrid.cards[l];
           const maps = interaction.getLayerMaps(l);
           const audible = engine.isLayerAudible(l);
-          const isSingleOrFree = Boolean(s.song.isFreePlay || s.song.layers.length === 1 || l === s.focusLayer);
+          const isSingleOrFree = Boolean(s.song.isFreePlay || layerCount === 1 || l === s.focusLayer);
           const hasLiveTouch = maps.liveHolds.size > 0 || maps.manualFlashes.size > 0;
           const active = (Boolean(layerIsActive[l]) || hasLiveTouch || isSingleOrFree) && audible;
-          cardObj.cardEl.classList.toggle('active-layer', active);
-          cardObj.cardEl.classList.toggle('resting', !active && audible && !isSingleOrFree);
+          const resting = !active && audible && !isSingleOrFree;
+          if (cardObj._lastActive !== active) {
+            cardObj._lastActive = active;
+            cardObj.cardEl.classList.toggle('active-layer', active);
+          }
+          if (cardObj._lastResting !== resting) {
+            cardObj._lastResting = resting;
+            cardObj.cardEl.classList.toggle('resting', resting);
+          }
 
           const layerObj = s.song.layers[l];
           renderSkyBoard(cardObj.canvas, {
@@ -1573,9 +1741,13 @@ function bootstrap() {
       } else {
         const mergedLegendEl = el.mergedLegend;
         for (let l = 0; l < mergedLegendEl.children.length; l++) {
+          const chipEl = mergedLegendEl.children[l];
           const audible = engine.isLayerAudible(l);
           const active = Boolean(layerIsActive[l]) && audible;
-          mergedLegendEl.children[l].classList.toggle('active-layer', active);
+          if (chipEl._lastActive !== active) {
+            chipEl._lastActive = active;
+            chipEl.classList.toggle('active-layer', active);
+          }
         }
         renderSkyBoard(el.mergedCanvas, {
           notesWindow: mergedNotes,

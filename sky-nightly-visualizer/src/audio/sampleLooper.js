@@ -119,12 +119,13 @@ export function getLoopableSample(rawBuffer, targetCtx, loopHint = null) {
     return fallback;
   }
 
-  // Clone buffer and apply equal-power crossfade at the end of the loop region
-  const outBuf = targetCtx.createBuffer(numCh, totalLen, sr);
+  // Trim unreachable samples beyond loopEndSample (saves ~35-45% PCM RAM per looped sustained note)
+  const outLen = Math.min(totalLen, Math.max(loopEndSample + 2, 64));
+  const outBuf = targetCtx.createBuffer(numCh, outLen, sr);
   for (let ch = 0; ch < numCh; ch++) {
     const srcData = rawBuffer.getChannelData(ch);
     const dstData = outBuf.getChannelData(ch);
-    dstData.set(srcData);
+    dstData.set(srcData.subarray(0, outLen));
 
     const fadeRegionStart = loopEndSample - effectiveXfade;
     const preLoopStart = loopStartSample - effectiveXfade;

@@ -11,10 +11,21 @@ import { canvasManager } from './canvasManager.js';
 
 const FLIP_DURATION_MS = 280;
 
-// Preallocated zero-GC scratch buffers for 60fps chord constellation threads
+// Preallocated zero-GC scratch buffers & bucket pools for 60fps multi-board rendering
 const chordXs = new Float32Array(15);
 const chordYs = new Float32Array(15);
 const chordAlphas = new Float32Array(15);
+const approachesBuckets = Array.from({ length: 15 }, () => []);
+const hitsBuckets = Array.from({ length: 15 }, () => []);
+const holdsBuckets = Array.from({ length: 15 }, () => []);
+const waitingHeldBuf = new Uint8Array(15);
+const approachObjPool = [];
+const holdObjPool = [];
+const manualHitObjPool = [];
+const mergedCombinedPool = [];
+const mergedSeenLayers = new Set();
+const waitingKeySetScratch = new Set();
+const nextWaitingKeySetScratch = new Set();
 
 export function resolveBoardGridLayout(shape, adaptBoardShape, maxKeyUsed = 0, mergedMode = false) {
   if (mergedMode || !adaptBoardShape) {
@@ -172,10 +183,23 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
   const { cell, gap, offsetX, offsetY } = computeGridMetrics(width, height, cols, rows);
   const radius = cell * 0.22;
 
-  const approaches = Array.from({ length: keyCount }, () => []);
-  const hits = Array.from({ length: keyCount }, () => []);
-  const holds = Array.from({ length: keyCount }, () => []);
-  const waitingHeldFlags = practiceMode ? new Uint8Array(keyCount) : null;
+  for (let k = 0; k < keyCount; k++) {
+    approachesBuckets[k].length = 0;
+    hitsBuckets[k].length = 0;
+    holdsBuckets[k].length = 0;
+  }
+  const approaches = approachesBuckets;
+  const hits = hitsBuckets;
+  const holds = holdsBuckets;
+  let waitingHeldFlags = null;
+  if (practiceMode) {
+    waitingHeldBuf.fill(0, 0, keyCount);
+    waitingHeldFlags = waitingHeldBuf;
+  }
+
+  let apPoolIdx = 0;
+  let holdPoolIdx = 0;
+  let manualHitIdx = 0;
 
   for (let i = 0; i < notesWindow.length; i++) {
     const item = notesWindow[i];
@@ -185,7 +209,16 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
     const isHeldNote = layerSustains && item.note.isHeld && item.note.durationMs >= 150;
 
     if (item.dtMs > 0 && item.dtMs <= approachWindowMs) {
-      approaches[k].push({ ...item, isHeldNote });
+      let apEntry = approachObjPool[apPoolIdx];
+      if (!apEntry) {
+        apEntry = { dtMs: 0, layer: null, isHeldNote: false };
+        approachObjPool[apPoolIdx] = apEntry;
+      }
+      apPoolIdx++;
+      apEntry.dtMs = item.dtMs;
+      apEntry.layer = item.layer;
+      apEntry.isHeldNote = isHeldNote;
+      approaches[k].push(apEntry);
     } else if (item.dtMs <= 0) {
       const elapsedMs = -item.dtMs;
       if (practiceMode) {
@@ -198,12 +231,18 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
       }
       if (isHeldNote && elapsedMs <= item.note.durationMs) {
         const progress = Math.max(0, Math.min(1, elapsedMs / item.note.durationMs));
-        holds[k].push({
-          progress,
-          elapsedMs,
-          isLive: false,
-          layer: item.layer
-        });
+        let holdEntry = holdObjPool[holdPoolIdx];
+        if (!holdEntry) {
+          holdEntry = { progress: 0, elapsedMs: 0, targetDurationMs: 0, isLive: false, layer: null };
+          holdObjPool[holdPoolIdx] = holdEntry;
+        }
+        holdPoolIdx++;
+        holdEntry.progress = progress;
+        holdEntry.elapsedMs = elapsedMs;
+        holdEntry.targetDurationMs = item.note.durationMs;
+        holdEntry.isLive = false;
+        holdEntry.layer = item.layer;
+        holds[k].push(holdEntry);
       }
       if (elapsedMs <= hitFadeMs) {
         hits[k].push(item);
@@ -218,11 +257,18 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
       if (age > hitFadeMs) {
         manualFlashes.delete(k);
       } else {
-        hits[k].push({
-          dtMs: -age,
-          isRelease: Boolean(flash.isRelease),
-          layer: { color: flash.color, rgb: flash.rgb, icon: flash.icon || 'border', index: -1 }
-        });
+        let hitObj = manualHitObjPool[manualHitIdx];
+        if (!hitObj) {
+          hitObj = { dtMs: 0, isRelease: false, layer: { color: '', rgb: null, icon: 'border', index: -1 } };
+          manualHitObjPool[manualHitIdx] = hitObj;
+        }
+        manualHitIdx++;
+        hitObj.dtMs = -age;
+        hitObj.isRelease = Boolean(flash.isRelease);
+        hitObj.layer.color = flash.color;
+        hitObj.layer.rgb = flash.rgb;
+        hitObj.layer.icon = flash.icon || 'border';
+        hits[k].push(hitObj);
       }
     }
   }
@@ -233,13 +279,23 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
       const elapsedMs = Math.max(0, nowPerf - lh.startPerf);
       const targetMs = lh.targetDurationMs > 0 ? lh.targetDurationMs : DEFAULT_LIVE_HOLD_MS;
       const liveProgress = Math.max(0.03, Math.min(1, elapsedMs / targetMs));
-      const liveHoldEntry = {
-        progress: liveProgress,
-        elapsedMs,
-        targetDurationMs: targetMs,
-        isLive: true,
-        layer: { color: lh.color, rgb: lh.rgb, icon: lh.icon || 'border', index: -2 }
-      };
+      let liveHoldEntry = holdObjPool[holdPoolIdx];
+      if (!liveHoldEntry) {
+        liveHoldEntry = { progress: 0, elapsedMs: 0, targetDurationMs: 0, isLive: true, layer: null, _liveLayer: { color: '', rgb: null, icon: 'border', index: -2 } };
+        holdObjPool[holdPoolIdx] = liveHoldEntry;
+      }
+      if (!liveHoldEntry._liveLayer) {
+        liveHoldEntry._liveLayer = { color: '', rgb: null, icon: 'border', index: -2 };
+      }
+      holdPoolIdx++;
+      liveHoldEntry.progress = liveProgress;
+      liveHoldEntry.elapsedMs = elapsedMs;
+      liveHoldEntry.targetDurationMs = targetMs;
+      liveHoldEntry.isLive = true;
+      liveHoldEntry._liveLayer.color = lh.color;
+      liveHoldEntry._liveLayer.rgb = lh.rgb;
+      liveHoldEntry._liveLayer.icon = lh.icon || 'border';
+      liveHoldEntry.layer = liveHoldEntry._liveLayer;
       if (!mergedMode && holds[k].length > 0) {
         // Avoid stacked duplicate rings on single-layer board: sync live user hold directly as primary progress arc
         holds[k][0] = liveHoldEntry;
@@ -251,8 +307,18 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
 
   const defaultColor = singleLayerColor || '#7dd3fc';
   const defaultRgb = singleLayerRgb || DEFAULT_ACCENT_RGB;
-  const waitingSet = waitingKeys && waitingKeys.length > 0 ? new Set(waitingKeys) : null;
-  const nextWaitSet = nextWaitingKeys && nextWaitingKeys.length > 0 ? new Set(nextWaitingKeys) : null;
+  let waitingSet = null;
+  if (waitingKeys && waitingKeys.length > 0) {
+    waitingKeySetScratch.clear();
+    for (let i = 0; i < waitingKeys.length; i++) waitingKeySetScratch.add(waitingKeys[i]);
+    waitingSet = waitingKeySetScratch;
+  }
+  let nextWaitSet = null;
+  if (nextWaitingKeys && nextWaitingKeys.length > 0) {
+    nextWaitingKeySetScratch.clear();
+    for (let i = 0; i < nextWaitingKeys.length; i++) nextWaitingKeySetScratch.add(nextWaitingKeys[i]);
+    nextWaitSet = nextWaitingKeySetScratch;
+  }
 
   let chordCount = 0;
   let chordRgb = defaultRgb;
@@ -330,10 +396,13 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
     }
 
     const scale = 1 + springPop + maxIntensity * (isHolding ? 0.036 : 0.03);
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(scale, scale);
-    ctx.translate(-cx, -cy);
+    const hasTileScale = Math.abs(scale - 1) > 0.002;
+    if (hasTileScale) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(scale, scale);
+      ctx.translate(-cx, -cy);
+    }
 
     // Subtle soft outer glow behind active tiles
     if (particlesEnabled && maxIntensity > 0.18) {
@@ -487,17 +556,28 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
     }
 
     if (mergedMode && (keyHits.length > 0 || keyHolds.length > 0)) {
-      const seenLayers = new Set();
+      mergedSeenLayers.clear();
       let badgeIdx = 0;
-      const combined = [
-        ...keyHolds.map((h) => ({ layer: h.layer, p: 0.95 })),
-        ...keyHits.map((h) => ({ layer: h.layer, p: Math.max(0, 1 - Math.abs(h.dtMs) / hitFadeMs) }))
-      ];
-      for (let c = 0; c < combined.length; c++) {
-        const hitLayer = combined[c].layer;
-        if (seenLayers.has(hitLayer.index)) continue;
-        seenLayers.add(hitLayer.index);
-        const p = combined[c].p;
+      let combLen = 0;
+      for (let hi = 0; hi < keyHolds.length; hi++) {
+        let slot = mergedCombinedPool[combLen];
+        if (!slot) { slot = { layer: null, p: 0 }; mergedCombinedPool[combLen] = slot; }
+        slot.layer = keyHolds[hi].layer;
+        slot.p = 0.95;
+        combLen++;
+      }
+      for (let hi = 0; hi < keyHits.length; hi++) {
+        let slot = mergedCombinedPool[combLen];
+        if (!slot) { slot = { layer: null, p: 0 }; mergedCombinedPool[combLen] = slot; }
+        slot.layer = keyHits[hi].layer;
+        slot.p = Math.max(0, 1 - Math.abs(keyHits[hi].dtMs) / hitFadeMs);
+        combLen++;
+      }
+      for (let c = 0; c < combLen; c++) {
+        const hitLayer = mergedCombinedPool[c].layer;
+        if (mergedSeenLayers.has(hitLayer.index)) continue;
+        mergedSeenLayers.add(hitLayer.index);
+        const p = mergedCombinedPool[c].p;
         const colRgb = hitLayer.rgb || defaultRgb;
 
         ctx.save();
@@ -553,14 +633,15 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
       ctx.restore();
     }
 
-    ctx.restore();
+    if (hasTileScale) {
+      ctx.restore();
+    }
 
-    // Hold Progress Arc + Subtle Breath Ring
+    // Hold Progress Arc + Subtle Breath Ring (zero shadowBlur for high FPS on weak GPUs)
     if (keyHolds.length > 0) {
       for (let hi = 0; hi < keyHolds.length; hi++) {
         const hold = keyHolds[hi];
         const arcR = cell * (0.43 - hi * 0.05);
-        const colr = hold.layer.color;
         const colRgb = hold.layer.rgb || defaultRgb;
 
         ctx.save();
@@ -570,16 +651,20 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
         ctx.lineWidth = Math.max(2.2, cell * 0.055);
         ctx.stroke();
 
-        ctx.beginPath();
         const startAng = -Math.PI / 2;
         const clampedProgress = Math.max(0, Math.min(1, hold.progress));
         const endAng = startAng + Math.PI * 2 * clampedProgress;
+        const coreW = Math.max(2.6, cell * 0.062);
+
+        ctx.beginPath();
         ctx.arc(cx, cy, arcR, startAng, endAng);
-        ctx.strokeStyle = rgba(colRgb, 0.96);
-        ctx.lineWidth = Math.max(2.6, cell * 0.062);
         ctx.lineCap = 'round';
-        ctx.shadowColor = colr;
-        ctx.shadowBlur = 8;
+        ctx.strokeStyle = rgba(colRgb, 0.26);
+        ctx.lineWidth = coreW * 2.1;
+        ctx.stroke();
+
+        ctx.strokeStyle = rgba(colRgb, 0.96);
+        ctx.lineWidth = coreW;
         ctx.stroke();
 
         // Luminous leading-edge starlight bead tracking sustain progress
@@ -589,7 +674,6 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
         ctx.arc(tipX, tipY, Math.max(2.6, cell * 0.056), 0, Math.PI * 2);
         ctx.fillStyle = '#ffffff';
         ctx.fill();
-        ctx.shadowBlur = 0;
 
         const waveCycle = (hold.elapsedMs % 620) / 620;
         const waveR = cell * (0.38 + waveCycle * 0.34);
@@ -771,13 +855,40 @@ export function renderSkyBoard(canvas, options) {
     options.maxKeyUsed,
     options.mergedMode
   );
-  canvas.dataset.cols = String(cols);
-  canvas.dataset.rows = String(rows);
-  canvas.dataset.keyCount = String(keyCount);
+  if (canvas._gridCols !== cols || canvas._gridRows !== rows || canvas._gridKeyCount !== keyCount) {
+    canvas._gridCols = cols;
+    canvas._gridRows = rows;
+    canvas._gridKeyCount = keyCount;
+    canvas.dataset.cols = String(cols);
+    canvas.dataset.rows = String(rows);
+    canvas.dataset.keyCount = String(keyCount);
+  }
 
   const prep = canvasManager.prepareCanvas(canvas);
   if (!prep) return;
-  const { ctx, width, height } = prep;
+  const { ctx, width, height, resized } = prep;
+
+  const hasDynamic =
+    Boolean(options.notesWindow && options.notesWindow.length > 0) ||
+    Boolean(options.manualFlashes && options.manualFlashes.size > 0) ||
+    Boolean(options.liveHolds && options.liveHolds.size > 0) ||
+    Boolean(options.waitingKeys && options.waitingKeys.length > 0) ||
+    Boolean(options.nextWaitingKeys && options.nextWaitingKeys.length > 0) ||
+    Boolean(options.composerOverlay);
+
+  if (!hasDynamic) {
+    const labelSig = options.showKeyLabels
+      ? (Array.isArray(options.keyLabels) && options.keyLabels.length > 0 ? options.keyLabels[0] : '1')
+      : '0';
+    const staticSig = `${cols}x${rows}:${keyCount}:${options.mergedMode ? 1 : 0}:${options.singleLayerColor || ''}:${labelSig}`;
+    if (!resized && canvas._staticSig === staticSig) {
+      return;
+    }
+    canvas._staticSig = staticSig;
+  } else {
+    canvas._staticSig = '';
+  }
+
   ctx.clearRect(0, 0, width, height);
   renderSkyBoardToContext(ctx, width, height, options);
 }

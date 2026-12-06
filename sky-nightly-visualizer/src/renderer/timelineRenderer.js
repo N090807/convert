@@ -101,12 +101,33 @@ export async function buildTimelineDensityBitmapAsync(song, globalSustainEnabled
 export function renderTimeline(canvas, nowMs, song, bitmap, loopState) {
   const prep = canvasManager.prepareCanvas(canvas);
   if (!prep) return;
-  const { ctx, width, height } = prep;
-  ctx.clearRect(0, 0, width, height);
+  const { ctx, width, height, resized } = prep;
 
   const duration = song ? song.durationMs : 1;
   const progress = Math.max(0, Math.min(1, nowMs / duration));
   const px = progress * width;
+  const qPx = Math.round(px * 2);
+  const loopA = loopState ? loopState.loopA : null;
+  const loopB = loopState ? loopState.loopB : null;
+  const loopEnabled = Boolean(loopState && loopState.loopEnabled);
+
+  if (
+    !resized &&
+    canvas._lastQPx === qPx &&
+    canvas._lastBitmap === bitmap &&
+    canvas._lastLoopA === loopA &&
+    canvas._lastLoopB === loopB &&
+    canvas._lastLoopEn === loopEnabled
+  ) {
+    return;
+  }
+  canvas._lastQPx = qPx;
+  canvas._lastBitmap = bitmap;
+  canvas._lastLoopA = loopA;
+  canvas._lastLoopB = loopB;
+  canvas._lastLoopEn = loopEnabled;
+
+  ctx.clearRect(0, 0, width, height);
 
   // Played fill
   ctx.fillStyle = 'rgba(56, 189, 248, 0.13)';
@@ -114,7 +135,6 @@ export function renderTimeline(canvas, nowMs, song, bitmap, loopState) {
 
   // A-B Loop region & markers
   if (song && loopState) {
-    const { loopA, loopB, loopEnabled } = loopState;
     const ax = loopA !== null ? Math.max(0, Math.min(width, (loopA / duration) * width)) : null;
     const bx = loopB !== null ? Math.max(0, Math.min(width, (loopB / duration) * width)) : null;
 
@@ -137,10 +157,9 @@ export function renderTimeline(canvas, nowMs, song, bitmap, loopState) {
     ctx.drawImage(bitmap, 0, 0, width, height);
   }
 
-  // Playhead
+  // Playhead (zero-blur dual-rect glow: eliminates expensive Gaussian shadowBlur every frame)
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.32)';
+  ctx.fillRect(Math.max(0, px - 2.6), 0, 5.4, height);
   ctx.fillStyle = '#f8fafc';
-  ctx.shadowColor = '#38bdf8';
-  ctx.shadowBlur = 8;
   ctx.fillRect(Math.max(0, px - 1), 0, 2.2, height);
-  ctx.shadowBlur = 0;
 }

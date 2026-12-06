@@ -275,6 +275,20 @@ async function handleOperation(op, payload, reportProgress) {
     };
   }
 
+  if (op === 'midi:synthesizeWav') {
+    const { buffer, fileName, usePedal = true } = payload;
+    reportProgress(12, 'Đang đọc tệp MIDI');
+    const parsedMidi = parseMidiBinary(buffer, fileName || 'MIDI Song.mid', { usePedal });
+    const synth = synthesizeMidiToMonoPcm(parsedMidi, {
+      onProgress: (p, stage) => reportProgress(16 + Math.round(p * 0.84), stage || 'Đang tổng hợp WAV đối chiếu')
+    });
+    transfer.push(synth.mono.buffer);
+    return {
+      data: { mono: synth.mono, sampleRate: synth.sampleRate },
+      transfer
+    };
+  }
+
   if (op === 'midi:directConvert') {
     const { buffer, fileName, options = {}, wantReferenceWav = true } = payload;
     reportProgress(12, 'Đang đọc tệp MIDI');

@@ -39,12 +39,13 @@ export class TransportDock {
   }
 
   onSongLoaded(song) {
+    this._lastShownSec = -1;
     const isFreePlay = Boolean(song && song.isFreePlay);
     this.el.controlsDock?.classList.toggle('hidden', !song);
     this.el.controlsDock?.classList.toggle('free-play-mode', isFreePlay);
     this.el.freePlayBar?.classList.toggle('hidden', !isFreePlay);
 
-    this.el.totalTimeLabel.textContent = formatTime(song.durationMs);
+    this.el.totalTimeLabel.textContent = formatTime(song ? song.durationMs : 0);
     this.el.currentTimeLabel.textContent = '0:00';
     this.rebuildBitmap();
     this.clearAbLoop();
@@ -97,7 +98,10 @@ export class TransportDock {
   }
 
   syncTimeDisplay(nowMs) {
-    this.el.currentTimeLabel.textContent = formatTime(nowMs);
+    const wholeSec = Math.max(0, Math.floor(nowMs / 1000));
+    if (this._lastShownSec === wholeSec) return;
+    this._lastShownSec = wholeSec;
+    this.el.currentTimeLabel.textContent = formatTime(wholeSec * 1000);
   }
 
   syncMasterAndSpeedUI() {

@@ -12,10 +12,16 @@ import { getLoopableSample } from './sampleLooper.js';
 import { buildSustainedSynthNodes, schedulePluckedSynth } from './synthVoice.js';
 import { SampleLoader } from './sampleLoader.js';
 
-const CORE_DEFAULT_INSTRUMENTS = ['GrandPiano', 'Violin', 'Cello', 'Flute', 'Harp', 'Guitar'];
+const CORE_DEFAULT_INSTRUMENTS = ['GrandPiano'];
+const impulseResponseCache = new WeakMap();
 
 export function createImpulseResponse(durationSec, decay, targetCtx, damp = 0.62) {
   const rate = targetCtx.sampleRate;
+  const cacheKey = `${rate}:${durationSec}:${decay}:${damp}`;
+  let perCtx = impulseResponseCache.get(targetCtx);
+  if (perCtx && perCtx.has(cacheKey)) {
+    return perCtx.get(cacheKey);
+  }
   const length = Math.max(rate * 0.2, Math.floor(rate * durationSec));
   const impulse = targetCtx.createBuffer(2, length, rate);
   const dryFactor = 1 - damp;
@@ -30,6 +36,11 @@ export function createImpulseResponse(durationSec, decay, targetCtx, damp = 0.62
       data[i] = lp * env * 0.55;
     }
   }
+  if (!perCtx) {
+    perCtx = new Map();
+    impulseResponseCache.set(targetCtx, perCtx);
+  }
+  perCtx.set(cacheKey, impulse);
   return impulse;
 }
 
@@ -175,6 +186,10 @@ export class SkyAudioEngine {
     if (this.song) this.rebuildLayerMixer(this.song.layers);
   }
 
+  isActivelyProducingSound() {
+    return Boolean(this.isPlaying || this.activeSources.size > 0 || this.refSource);
+  }
+
   getFrequencyData(outUint8Array) {
     if (!this.analyser || !outUint8Array) return false;
     this.analyser.getByteFrequencyData(outUint8Array);
@@ -184,6 +199,11 @@ export class SkyAudioEngine {
   async preloadCoreDefaults() {
     if (this.corePreloaded) return 0;
     if (typeof location !== 'undefined' && location.protocol === 'file:') return 0;
+    // Skip idle preloading if a real song is already loaded and doesn't need GrandPiano
+    if (this.song && !this.song.isFreePlay) {
+      const usesCore = this.song.layers.some((l) => l.name === 'GrandPiano');
+      if (!usesCore) return 0;
+    }
     this.corePreloaded = true;
     return this.autoFetchSamples(CORE_DEFAULT_INSTRUMENTS);
   }

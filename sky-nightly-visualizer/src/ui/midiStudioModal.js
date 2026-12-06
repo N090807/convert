@@ -293,36 +293,18 @@ export class MidiStudioModal {
       const { skysheetJson, report } = this.state.lastResult;
       const suffix = report.mode === 'free' ? '_FreePitch' : (report.mode === 'solo' ? '_Solo15' : '_1Pitch');
       const label = this.state.fileName.replace(/\.(mid|midi)$/i, '') + `${suffix}.json`;
-      let referenceWav = this.state.synthesizedWav;
-
-      if (!referenceWav && this.state.summary) {
-        try {
-          this.state.busy = true;
-          this.setActionButtonsEnabled(false);
-          referenceWav = await taskProgress.run(
-            'Chuẩn bị WAV đối chiếu',
-            async (update) => {
-              this.setInlineProgress(true, 10, 'Đang tạo WAV đối chiếu từ MIDI');
-              const res = await workerClient.midiStudioEnsureWav((pct, stage) => {
-                update(pct, stage);
-                this.setInlineProgress(true, pct, stage || 'Đang tạo WAV đối chiếu');
-              });
-              return res?.mono ? { mono: res.mono, sampleRate: res.sampleRate } : null;
-            },
-            { detail: this.state.fileName }
-          );
-          if (referenceWav) this.state.synthesizedWav = referenceWav;
-        } catch (_) {
-          referenceWav = null;
-        } finally {
-          this.state.busy = false;
-          this.setInlineProgress(false);
-          this.setActionButtonsEnabled(Boolean(this.state.lastResult));
-        }
-      }
+      const referenceWav = this.state.synthesizedWav || null;
+      const lazyMidiBuffer = !referenceWav && this.state.arrayBuffer
+        ? this.state.arrayBuffer.slice(0)
+        : null;
+      const lazyMidiName = this.state.fileName || label;
 
       this.close();
-      await this.actions.loadSkysheetData(skysheetJson, label, { referenceWav });
+      await this.actions.loadSkysheetData(skysheetJson, label, {
+        referenceWav,
+        lazyMidiBuffer,
+        lazyMidiName
+      });
     });
 
     this.el.midiDownloadHybridBtn?.addEventListener('click', async () => {

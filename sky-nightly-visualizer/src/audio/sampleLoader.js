@@ -127,10 +127,14 @@ export class SampleLoader {
     const promise = (async () => {
       try {
         const res = await fetch(url);
-        if (!res.ok) return null;
+        if (!res.ok) {
+          this.urlBufferCache.delete(url);
+          return null;
+        }
         const arr = await res.arrayBuffer();
         return await ctx.decodeAudioData(arr);
       } catch (_) {
+        this.urlBufferCache.delete(url);
         return null;
       }
     })();

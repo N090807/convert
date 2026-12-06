@@ -55,6 +55,9 @@ export const store = createStore({
   song: null,
   rawJson: null,
   sourceFileName: '',
+  homeViewActive: true,
+  lazyMidiBuffer: null,
+  lazyMidiName: '',
 
   // Playback & audio studio
   isPlaying: false,

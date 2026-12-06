@@ -84,8 +84,10 @@ export class StarfieldRenderer {
     }));
 
     if (canvas) {
-      canvasManager.register(canvas);
+      // Cap ambient background DPR at 1.25 to cut HiDPI fillrate by up to 61% with zero sharpness loss on soft particles
+      canvasManager.register(canvas, { maxDpr: 1.25 });
     }
+    this._clearedEmpty = false;
   }
 
   setTheme(themeId) {
@@ -397,7 +399,16 @@ export class StarfieldRenderer {
     if (!this.canvas) return;
     const prep = canvasManager.prepareCanvas(this.canvas);
     if (!prep) return;
-    const { ctx, width, height } = prep;
+    const { ctx, width, height, resized } = prep;
+    if (!this.theme.showStars || this.effect === 'none') {
+      if (resized || !this._clearedEmpty) {
+        ctx.clearRect(0, 0, width, height);
+        this._clearedEmpty = true;
+      }
+      this.lastPerfSec = perfMs * 0.001;
+      return;
+    }
+    this._clearedEmpty = false;
     ctx.clearRect(0, 0, width, height);
     this.advanceAndDraw(ctx, width, height, perfMs * 0.001);
   }

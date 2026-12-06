@@ -181,6 +181,18 @@ async function runFallbackOperation(op, payload, onProgress) {
     return result;
   }
 
+  if (op === 'midi:synthesizeWav') {
+    const { synthesizeMidiToMonoPcm } = await import('../audio/midiWavAudit.js');
+    const { buffer, fileName, usePedal = true } = payload;
+    report(12, 'Đang đọc tệp MIDI');
+    const parsedMidi = parseMidiBinary(buffer, fileName || 'MIDI Song.mid', { usePedal });
+    await yieldToMain();
+    const synth = synthesizeMidiToMonoPcm(parsedMidi, {
+      onProgress: (p, st) => report(16 + Math.round(p * 0.84), st || 'Đang tổng hợp WAV đối chiếu')
+    });
+    return { mono: synth.mono, sampleRate: synth.sampleRate };
+  }
+
   if (op === 'midi:directConvert') {
     const { synthesizeMidiToMonoPcm } = await import('../audio/midiWavAudit.js');
     const { buffer, fileName, options = {}, wantReferenceWav = true } = payload;
@@ -464,6 +476,15 @@ export const workerClient = {
 
   midiStudioEnsureWav(onProgress = null) {
     return runWorkerTask('midi:studioEnsureWav', {}, { onProgress });
+  },
+
+  synthesizeMidiWav(arrayBuffer, fileName = 'MIDI Song.mid', { usePedal = true, onProgress = null } = {}) {
+    const bufCopy = arrayBuffer.slice(0);
+    return runWorkerTask(
+      'midi:synthesizeWav',
+      { buffer: bufCopy, fileName, usePedal },
+      { transfer: [bufCopy], onProgress }
+    );
   },
 
   convertDirectMidi(arrayBuffer, fileName, options = {}, { wantReferenceWav = true, onProgress = null } = {}) {

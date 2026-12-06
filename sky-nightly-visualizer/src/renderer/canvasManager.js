@@ -37,13 +37,22 @@ class CanvasManager {
     }
   }
 
-  register(canvas) {
+  register(canvas, opts = {}) {
     if (!canvas) return null;
-    if (this.entries.has(canvas)) return this.entries.get(canvas);
+    const maxDpr = Number.isFinite(opts.maxDpr) && opts.maxDpr > 0 ? opts.maxDpr : 2;
+    if (this.entries.has(canvas)) {
+      const existing = this.entries.get(canvas);
+      if (opts.maxDpr !== undefined && existing.maxDpr !== maxDpr) {
+        existing.maxDpr = maxDpr;
+        existing.dirty = true;
+      }
+      return existing;
+    }
     const entry = {
       width: canvas.clientWidth || 0,
       height: canvas.clientHeight || 0,
       ctx: canvas.getContext('2d'),
+      maxDpr,
       dirty: true
     };
     this.entries.set(canvas, entry);
@@ -79,7 +88,8 @@ class CanvasManager {
       }
     }
 
-    const dpr = this.dpr;
+    const dpr = Math.min(this.dpr, entry.maxDpr || 2);
+    let resized = false;
     if (entry.dirty) {
       const targetW = Math.round(entry.width * dpr);
       const targetH = Math.round(entry.height * dpr);
@@ -88,6 +98,7 @@ class CanvasManager {
         canvas.height = targetH;
       }
       entry.dirty = false;
+      resized = true;
     }
 
     entry.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -95,7 +106,8 @@ class CanvasManager {
       ctx: entry.ctx,
       width: entry.width,
       height: entry.height,
-      dpr
+      dpr,
+      resized
     };
   }
 }
