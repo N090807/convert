@@ -60,23 +60,98 @@ header {
 .song-meta {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   flex: 1 1 0%;
   flex-wrap: nowrap;
   overflow: hidden;
 }
 
+.song-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 130px;
+  overflow: hidden;
+}
+
 .song-title {
-  flex: 1 1 120px;
+  min-width: 0;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 700;
   letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   color: #f8fafc;
-  min-width: 72px;
+  border-radius: 6px;
+  padding: 2px 4px;
+  margin-left: -4px;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.song-title.editable {
+  cursor: pointer;
+}
+
+.song-title.editable:hover {
+  background: rgba(125, 211, 252, 0.12);
+  color: #ffffff;
+}
+
+.song-title.hidden {
+  display: none;
+}
+
+.song-title-edit-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  opacity: 0.72;
+  transition: opacity 0.16s ease, color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.song-title-group:hover .song-title-edit-btn,
+.song-title-edit-btn:hover {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.song-title-edit-btn:hover {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(125, 211, 252, 0.35);
+}
+
+.song-title-edit-btn.hidden {
+  display: none;
+}
+
+.song-title-input {
+  flex: 1 1 160px;
+  width: 100%;
+  min-width: 96px;
+  max-width: 360px;
+  height: 28px;
+  padding: 2px 9px;
+  border-radius: 8px;
+  border: 1.5px solid var(--accent, #7dd3fc);
+  background: rgba(8, 14, 30, 0.94);
+  color: #f8fafc;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 700;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(125, 211, 252, 0.18);
+}
+
+.song-title-input.hidden {
+  display: none;
 }
 
 .song-badges {
@@ -294,6 +369,37 @@ main {
   }
 }
 
+/* iPad Portrait & Landscape (681px–1024px) */
+@media (min-width: 681px) and (max-width: 1024px) {
+  .welcome-cards-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .welcome-card {
+    padding: 13px 13px 12px;
+  }
+  .controls-dock {
+    padding: 9px 12px;
+  }
+}
+
+/* Coarse-pointer touch comfort (Phones & iPads) */
+@media (pointer: coarse) {
+  .song-title-edit-btn {
+    opacity: 0.9;
+    width: 28px;
+    height: 28px;
+  }
+  .mini-btn {
+    min-width: 27px;
+    min-height: 27px;
+  }
+  .transport-group button,
+  .speed-trigger-btn {
+    min-height: 34px;
+  }
+}
+
 @media (max-width: 780px) {
   .app {
     padding: max(7px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(7px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
@@ -434,35 +540,73 @@ main {
   justify-content: flex-end;
 }
 
-/* Drag Overlay */
+/* Drag Overlay — Pro Studio Drop Zone */
 .drop-overlay {
   position: fixed;
   inset: 0;
   z-index: var(--z-drop);
   display: none;
   place-items: center;
-  background: rgba(5, 10, 25, 0.78);
-  backdrop-filter: blur(8px);
+  padding: 20px;
+  background: rgba(4, 9, 22, 0.8);
+  backdrop-filter: blur(10px);
   pointer-events: none;
 }
 .drop-overlay.show {
   display: grid;
+  animation: backdropFadeIn 0.16s ease-out both;
 }
 .drop-overlay-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   text-align: center;
-  padding: 24px 36px;
+  gap: 8px;
+  width: min(440px, calc(100vw - 32px));
+  padding: 28px 32px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(14, 24, 50, 0.95), rgba(8, 15, 34, 0.96));
+  border: 2px dashed rgba(125, 211, 252, 0.68);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 0 6px rgba(56, 189, 248, 0.08);
+}
+.drop-overlay-icon {
+  width: 54px;
+  height: 54px;
   border-radius: 16px;
-  background: rgba(15, 23, 44, 0.9);
-  border: 1px solid var(--border-bright);
+  display: grid;
+  place-items: center;
+  color: var(--accent, #7dd3fc);
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(125, 211, 252, 0.36);
+  margin-bottom: 4px;
 }
 .drop-overlay-box h3 {
-  font-size: 18px;
-  color: #e0f2fe;
-  margin-bottom: 6px;
+  font-size: 17px;
+  font-weight: 800;
+  color: #f0f9ff;
+  margin: 0;
 }
 .drop-overlay-box p {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--text-muted);
+  margin: 0;
+}
+.drop-format-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.drop-format-pills span {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(125, 211, 252, 0.32);
+  color: #bae6fd;
 }
 
 @media (max-width: 860px), (pointer: coarse) {

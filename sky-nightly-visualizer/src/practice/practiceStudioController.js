@@ -147,14 +147,50 @@ export class PracticeStudioController {
       this.applyMode();
     });
 
-    this.el.practiceSpeedSelect?.addEventListener('change', (e) => {
-      const speed = parseFloat(e.target.value);
-      if (Number.isFinite(speed)) {
-        this.engine.setPlaybackRate(speed);
-        store.setState({ playbackRate: speed }, 'settings:changed');
-        saveSettings({ playbackRate: speed });
+    const applyPracticeSpeed = (rawVal) => {
+      const parsed = parseFloat(rawVal);
+      if (!Number.isFinite(parsed)) return;
+      const speed = Math.max(0.25, Math.min(2.5, Math.round(parsed * 100) / 100));
+      this.engine.setPlaybackRate(speed);
+      store.setState({ playbackRate: speed }, 'settings:changed');
+      saveSettings({ playbackRate: speed });
+      if (this.el.practiceSpeedInput && document.activeElement !== this.el.practiceSpeedInput) {
+        this.el.practiceSpeedInput.value = String(speed);
       }
+      if (this.el.practiceSpeedSelect) {
+        const match = [...this.el.practiceSpeedSelect.options].some((o) => Math.abs(parseFloat(o.value) - speed) < 0.005);
+        if (match) this.el.practiceSpeedSelect.value = String(speed);
+      }
+    };
+
+    this.el.practiceSpeedSelect?.addEventListener('change', (e) => {
+      applyPracticeSpeed(e.target.value);
       e.target.blur();
+    });
+
+    if (this.el.practiceSpeedInput) {
+      this.el.practiceSpeedInput.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          applyPracticeSpeed(this.el.practiceSpeedInput.value);
+          this.el.practiceSpeedInput.blur();
+        }
+      });
+      this.el.practiceSpeedInput.addEventListener('change', () => {
+        applyPracticeSpeed(this.el.practiceSpeedInput.value);
+      });
+    }
+
+    store.on('settings:changed', () => {
+      const rate = Math.round((store.getState().playbackRate || 1) * 100) / 100;
+      if (this.el.practiceSpeedInput && document.activeElement !== this.el.practiceSpeedInput) {
+        this.el.practiceSpeedInput.value = String(rate);
+      }
+      if (this.el.practiceSpeedSelect) {
+        const match = [...this.el.practiceSpeedSelect.options].some((o) => Math.abs(parseFloat(o.value) - rate) < 0.005);
+        if (match) this.el.practiceSpeedSelect.value = String(rate);
+      }
     });
 
     this.el.practicePlayPauseBtn?.addEventListener('click', () => this.toggleRhythmPause());

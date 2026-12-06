@@ -498,8 +498,18 @@ button:disabled {
   padding: 2px;
 }
 .multi-grid.cols-1 {
-  grid-template-columns: minmax(0, 560px);
+  grid-template-columns: minmax(0, 780px);
   justify-content: center;
+}
+/* Free Play: significantly larger 3x5 touch keyboard across Desktop, iPad & Mobile */
+body.free-play-active .multi-grid.cols-1 {
+  grid-template-columns: minmax(0, 1060px) !important;
+}
+body.free-play-active .multi-grid.cols-1 .layer-card {
+  padding: 6px 10px 4px;
+}
+body.free-play-active .multi-grid.cols-1 .layer-sub {
+  margin-bottom: 2px;
 }
 .multi-grid.cols-2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1075,42 +1085,129 @@ button:disabled {
 }
 
 .speed-compact {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-}
-.speed-label {
-  font-size: 11.5px;
-  color: var(--text-muted);
-}
-.speed-select {
-  max-width: none;
-  padding: 5px 8px;
-  font-family: var(--font-sans);
-  font-size: 11.5px;
-  cursor: pointer;
 }
 
-.speed-group {
-  display: inline-flex;
-  background: rgba(7, 11, 24, 0.65);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  padding: 2px;
-  gap: 2px;
-}
-.speed-group button {
-  border: none;
-  background: transparent;
-  padding: 4px 8px;
-  font-size: 11.5px;
+.speed-trigger-btn {
   font-family: var(--font-mono);
-  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 9px;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
 }
-.speed-group button.active {
-  background: rgba(56, 189, 248, 0.25);
-  color: #e0f2fe;
+
+.speed-popover {
+  top: auto;
+  bottom: calc(100% + 10px);
+  right: 0;
+  left: auto;
+  min-width: 242px;
+  width: 252px;
+  max-width: calc(100vw - 24px);
+  padding: 11px 12px;
+  gap: 9px;
+  transform-origin: bottom right;
+}
+
+.speed-custom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.speed-custom-lbl {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.speed-num-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.speed-num-wrap {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: rgba(15, 23, 44, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+}
+
+.speed-num-wrap:focus-within {
+  border-color: var(--accent, #7dd3fc);
+  box-shadow: 0 0 0 2px rgba(125, 211, 252, 0.18);
+}
+
+.speed-num-input {
+  width: 44px;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #f8fafc;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+}
+
+.speed-num-input::-webkit-outer-spin-button,
+.speed-num-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.speed-unit {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--accent, #7dd3fc);
+  margin-left: 2px;
+  font-weight: 700;
+}
+
+.speed-range-slider {
+  width: 100%;
+  height: 20px;
+}
+
+.speed-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.speed-preset-grid button {
+  padding: 5px 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 7px;
+  background: rgba(15, 23, 44, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.speed-preset-grid button.active {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: rgba(125, 211, 252, 0.65);
+  color: #f0f9ff;
   box-shadow: none;
+}
+
+.practice-speed-num-wrap {
+  padding: 1px 6px;
+}
+
+.practice-speed-num-wrap .speed-num-input {
+  width: 38px;
+  font-size: 11.5px;
 }
 
 .vol-control {
@@ -1191,7 +1288,7 @@ button:disabled {
 .help-modal-dialog {
   width: 100%;
   max-width: 820px;
-  max-height: 90vh;
+  max-height: calc(100dvh - 24px);
   display: flex;
   flex-direction: column;
   border-radius: 16px;
@@ -1308,6 +1405,40 @@ button:disabled {
   .help-cards-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Stage Right-to-Left Note Highway Strip (Solo / Focus / Single-Instrument) */
+.stage-note-strip-wrap {
+  height: clamp(84px, 14.5vh, 126px);
+  flex-shrink: 0;
+  margin-bottom: 8px;
+  border-radius: var(--radius);
+  background: var(--bg-surface-soft, rgba(12, 19, 38, 0.30));
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(calc(var(--card-blur, 0px) * 0.5));
+  padding: 4px 8px;
+  cursor: grab;
+  overflow: hidden;
+}
+.stage-note-strip-wrap.hidden,
+body.phone-studio .stage-note-strip-wrap,
+body.clean-mode .stage-note-strip-wrap {
+  display: none !important;
+}
+.stage-note-strip-wrap.panning {
+  cursor: grabbing;
+}
+.stage-note-strip-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.stage-note-strip-wrap:not(.hidden) ~ .multi-grid,
+.stage-note-strip-wrap:not(.hidden) ~ .merged-view {
+  height: auto;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 /* Single-Layer Focus Mode */
@@ -1770,8 +1901,8 @@ body.phone-studio .appearance-drawer {
   to { opacity: 1; transform: translateX(0); }
 }
 @media (max-width: 680px) {
-  .dropdown-menu,
-  .popover-panel {
+  .dropdown-menu:not(.midi-audio-dropdown),
+  .popover-panel:not(.speed-popover) {
     position: fixed;
     left: 10px;
     right: 10px;
@@ -1780,6 +1911,21 @@ body.phone-studio .appearance-drawer {
     min-width: 0;
     max-height: calc(100dvh - 68px);
     transform-origin: top center;
+  }
+  .speed-popover {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: auto;
+    bottom: max(68px, calc(env(safe-area-inset-bottom) + 64px));
+    width: auto;
+    max-width: none;
+    transform-origin: bottom center;
+  }
+  .stage-note-strip-wrap {
+    height: 78px;
+    margin-bottom: 6px;
+    padding: 3px 6px;
   }
   .appearance-drawer {
     top: 56px;

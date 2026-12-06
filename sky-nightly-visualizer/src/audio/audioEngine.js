@@ -781,12 +781,15 @@ export class SkyAudioEngine {
   }
 
   setPlaybackRate(rate) {
-    if (rate === this.playbackRate) return;
+    const safeRate = Number.isFinite(Number(rate))
+      ? Math.max(0.25, Math.min(3.0, Math.round(Number(rate) * 100) / 100))
+      : 1.0;
+    if (safeRate === this.playbackRate) return;
     if (this.isPlaying && this.ctx) {
       const cur = this.getCurrentTimeMs();
       this.stopReferenceSource();
       this.stopAllActiveSources();
-      this.playbackRate = rate;
+      this.playbackRate = safeRate;
       this.seekOffsetMs = cur;
       this.playStartAudioTime = this.ctx.currentTime;
       this.nextNoteIdx = this.findNoteIndex(cur);
@@ -796,7 +799,7 @@ export class SkyAudioEngine {
       }
       this.schedulerTick();
     } else {
-      this.playbackRate = rate;
+      this.playbackRate = safeRate;
     }
   }
 

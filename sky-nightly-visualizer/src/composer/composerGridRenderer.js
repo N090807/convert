@@ -298,9 +298,9 @@ export function renderComposerGrid(canvas, state) {
       }
 
       if (isStriking) {
-        ctx.save();
-        ctx.shadowColor = rgba(rgb, 0.92);
-        ctx.shadowBlur = 16;
+        roundRect(ctx, nx - 2.5, ny - 2.5, nw + 5, noteH + 5, rad + 2);
+        ctx.fillStyle = rgba(rgb, 0.22);
+        ctx.fill();
       }
 
       if (span >= 2) {
@@ -350,16 +350,14 @@ export function renderComposerGrid(canvas, state) {
       }
 
       if (isStriking) {
-        ctx.restore();
-        // Luminous waterfall contact flare orb right on anchorX intersection
+        // Luminous waterfall contact flare orb right on anchorX intersection (zero shadowBlur)
         const flarePulse = 0.82 + 0.18 * Math.sin(perfNow * 0.018);
-        ctx.save();
-        ctx.fillStyle = `rgba(248, 250, 252, ${(0.95 * flarePulse).toFixed(3)})`;
-        ctx.shadowColor = rgba(rgb, 0.95);
-        ctx.shadowBlur = 12;
-        roundRect(ctx, anchorX - 2.4, ny - 1.5, 4.8, noteH + 3, 2.4);
+        roundRect(ctx, anchorX - 5.5, ny - 3.5, 11, noteH + 7, 5);
+        ctx.fillStyle = rgba(rgb, 0.32 * flarePulse);
         ctx.fill();
-        ctx.restore();
+        roundRect(ctx, anchorX - 2.4, ny - 1.5, 4.8, noteH + 3, 2.4);
+        ctx.fillStyle = `rgba(248, 250, 252, ${(0.95 * flarePulse).toFixed(3)})`;
+        ctx.fill();
       }
 
       const symCx = nx + (COMPOSER_COL_W - notePadX * 2) * 0.5;

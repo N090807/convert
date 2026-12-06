@@ -13,6 +13,13 @@ import { store } from '../state/store.js';
 import { saveSettings } from '../state/persistence.js';
 import { showToast } from './toast.js';
 import { setButtonIconText } from './icons.js';
+import { syncRangeSliderFill } from './formControls.js';
+import { openAnimated, closeAnimated, isElementOpen } from './motion.js';
+
+function formatRateLabel(rate) {
+  const clean = Math.round(Number(rate || 1) * 100) / 100;
+  return `${clean}x`;
+}
 
 export class TransportDock {
   constructor(el, engine, actions) {
@@ -104,18 +111,49 @@ export class TransportDock {
     this.el.currentTimeLabel.textContent = formatTime(wholeSec * 1000);
   }
 
+  hasOpenSpeedPopover() {
+    return isElementOpen(this.el.speedPopover);
+  }
+
+  closeSpeedPopover() {
+    if (!this.el.speedPopover) return;
+    closeAnimated(this.el.speedPopover, 145);
+    this.el.speedMenuBtn?.setAttribute('aria-expanded', 'false');
+  }
+
+  applyPlaybackSpeed(rawSpeed) {
+    const parsed = parseFloat(rawSpeed);
+    if (!Number.isFinite(parsed)) return;
+    const speed = Math.max(0.25, Math.min(2.5, Math.round(parsed * 100) / 100));
+    this.engine.setPlaybackRate(speed);
+    store.setState({ playbackRate: speed }, 'settings:changed');
+    saveSettings({ playbackRate: speed });
+  }
+
   syncMasterAndSpeedUI() {
     const { masterVolume, playbackRate, transposeSemitones } = store.getState();
     const pct = Math.round(masterVolume * 100);
     this.el.masterVol.value = String(pct);
     this.el.masterVolLabel.textContent = `${pct}%`;
+    syncRangeSliderFill(this.el.masterVol);
 
-    if (this.el.speedSelect) {
-      this.el.speedSelect.value = String(playbackRate);
+    const cleanRate = Math.round((Number(playbackRate) || 1) * 100) / 100;
+    if (this.el.speedBtnLabel) {
+      this.el.speedBtnLabel.textContent = formatRateLabel(cleanRate);
     }
-    if (this.el.speedGroup) {
-      this.el.speedGroup.querySelectorAll('button[data-speed]').forEach((btn) => {
-        btn.classList.toggle('active', parseFloat(btn.dataset.speed) === playbackRate);
+    if (this.el.speedMenuBtn) {
+      this.el.speedMenuBtn.classList.toggle('active', Math.abs(cleanRate - 1) > 0.005);
+    }
+    if (this.el.speedCustomInput && document.activeElement !== this.el.speedCustomInput) {
+      this.el.speedCustomInput.value = String(cleanRate);
+    }
+    if (this.el.speedRangeSlider) {
+      this.el.speedRangeSlider.value = String(cleanRate);
+      syncRangeSliderFill(this.el.speedRangeSlider);
+    }
+    if (this.el.speedPresetGrid) {
+      this.el.speedPresetGrid.querySelectorAll('button[data-speed]').forEach((btn) => {
+        btn.classList.toggle('active', Math.abs(parseFloat(btn.dataset.speed) - cleanRate) < 0.005);
       });
     }
     if (this.el.freePlayPitchLabel) {
@@ -184,27 +222,63 @@ export class TransportDock {
       }
     });
 
-    if (this.el.speedSelect) {
-      this.el.speedSelect.addEventListener('change', (e) => {
-        const speed = parseFloat(e.target.value);
-        if (!Number.isFinite(speed)) return;
-        this.engine.setPlaybackRate(speed);
-        store.setState({ playbackRate: speed }, 'settings:changed');
-        saveSettings({ playbackRate: speed });
-        e.target.blur();
+    if (this.el.speedMenuBtn && this.el.speedPopover) {
+      this.el.speedMenuBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = !isElementOpen(this.el.speedPopover);
+        this.actions.closeHeaderMenus?.();
+        if (willOpen) {
+          openAnimated(this.el.speedPopover);
+          this.el.speedMenuBtn.setAttribute('aria-expanded', 'true');
+          this.syncMasterAndSpeedUI();
+        } else {
+          this.closeSpeedPopover();
+        }
+      });
+
+      this.el.speedPopover.addEventListener('click', (e) => e.stopPropagation());
+
+      document.addEventListener('click', (e) => {
+        if (!this.hasOpenSpeedPopover()) return;
+        if (!this.el.speedGroup?.contains(e.target)) {
+          this.closeSpeedPopover();
+        }
       });
     }
 
-    if (this.el.speedGroup) {
-      this.el.speedGroup.addEventListener('click', (e) => {
-        const btn = e.target.closest('button[data-speed]');
-        if (!btn) return;
-        const speed = parseFloat(btn.dataset.speed);
-        this.engine.setPlaybackRate(speed);
-        store.setState({ playbackRate: speed }, 'settings:changed');
-        saveSettings({ playbackRate: speed });
+    this.el.speedStepDownBtn?.addEventListener('click', () => {
+      this.applyPlaybackSpeed((store.getState().playbackRate || 1) - 0.05);
+    });
+    this.el.speedStepUpBtn?.addEventListener('click', () => {
+      this.applyPlaybackSpeed((store.getState().playbackRate || 1) + 0.05);
+    });
+
+    if (this.el.speedCustomInput) {
+      this.el.speedCustomInput.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this.applyPlaybackSpeed(this.el.speedCustomInput.value);
+          this.el.speedCustomInput.blur();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          this.closeSpeedPopover();
+        }
+      });
+      this.el.speedCustomInput.addEventListener('change', () => {
+        this.applyPlaybackSpeed(this.el.speedCustomInput.value);
       });
     }
+
+    this.el.speedRangeSlider?.addEventListener('input', (e) => {
+      this.applyPlaybackSpeed(e.target.value);
+    });
+
+    this.el.speedPresetGrid?.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-speed]');
+      if (!btn) return;
+      this.applyPlaybackSpeed(btn.dataset.speed);
+    });
 
     this.el.freePlayPitchDownBtn?.addEventListener('click', () => {
       this.actions.setTranspose(store.getState().transposeSemitones - 1);

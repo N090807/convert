@@ -194,12 +194,13 @@ export function renderPracticeStrip(canvas, {
 
       ctx.save();
       if (isHit) {
+        if (isTarget) {
+          roundRectPath(ctx, gx - sqSize * 0.78, gy - sqSize * 0.78, sqSize * 1.56, sqSize * 1.56, Math.max(3, sqSize * 0.42));
+          ctx.fillStyle = rgba(rgb, 0.24);
+          ctx.fill();
+        }
         roundRectPath(ctx, gx - sqSize / 2, gy - sqSize / 2, sqSize, sqSize, Math.max(2, sqSize * 0.26));
         ctx.fillStyle = rgba(rgb, isPast ? 0.35 : 0.96);
-        if (isTarget) {
-          ctx.shadowColor = rgba(rgb, 0.82);
-          ctx.shadowBlur = 9;
-        }
         ctx.fill();
       } else {
         ctx.beginPath();

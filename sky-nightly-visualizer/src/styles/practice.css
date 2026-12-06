@@ -364,6 +364,12 @@ body.practice-active .controls-dock {
     flex-basis: 100%;
     font-size: 11px;
   }
+  .practice-feedback.empty {
+    display: none;
+  }
+  .practice-speed-wrap select {
+    display: none;
+  }
   .practice-transport-btns button span {
     display: none;
   }

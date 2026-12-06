@@ -11,6 +11,7 @@ import { BG_EFFECT_MODES, SKY_THEMES } from '../config/skyConstants.js';
 import {
   BUILTIN_BACKGROUNDS,
   getBuiltinBackgroundById,
+  getBuiltinBackgroundThumbUrl,
   getBuiltinBackgroundUrl,
   getNextBuiltinBackground,
   pickRandomBuiltinBackground
@@ -92,17 +93,22 @@ export class AppearanceController {
     this.wallpaperPosY = 50;
     this._wpLoadSeq = 0;
     this.slideshowTimer = null;
+    this._thumbsBuilt = false;
+    this._applyRaf = 0;
+    this._saveTimer = 0;
+    this._pendingSavePatch = {};
+    this._selfEmitting = false;
 
     this.populateSelects();
-    this.buildThumbnailGrid();
     this.bindEvents();
     this.applyAllToDocument();
     this.syncUI();
     this.initBackgroundOnStartup();
 
     store.on('settings:changed', () => {
+      if (this._selfEmitting) return;
       this.applyAllToDocument();
-      this.syncUI();
+      if (this.isOpen()) this.syncUI();
     });
   }
 
@@ -137,19 +143,22 @@ export class AppearanceController {
   }
 
   buildThumbnailGrid() {
+    if (this._thumbsBuilt) return;
     const grid = this.el.bgThumbGrid;
     if (!grid) return;
-    grid.replaceChildren();
+    this._thumbsBuilt = true;
+    const frag = document.createDocumentFragment();
+    const activeId = store.getState().bgBuiltinId || '';
     for (const bg of BUILTIN_BACKGROUNDS) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'bg-thumb-btn';
+      btn.className = `bg-thumb-btn${bg.id === activeId ? ' active' : ''}`;
       btn.dataset.bgId = bg.id;
       btn.title = bg.label;
       btn.setAttribute('aria-label', `Chọn nền ${bg.label}`);
 
       const img = document.createElement('img');
-      img.src = getBuiltinBackgroundUrl(bg);
+      img.src = getBuiltinBackgroundThumbUrl(bg);
       img.alt = bg.label;
       img.width = 64;
       img.height = 38;
@@ -158,8 +167,9 @@ export class AppearanceController {
       img.style.objectPosition = `${bg.posX}% ${bg.posY}%`;
 
       btn.appendChild(img);
-      grid.appendChild(btn);
+      frag.appendChild(btn);
     }
+    grid.replaceChildren(frag);
   }
 
   isOpen() {
@@ -172,6 +182,11 @@ export class AppearanceController {
     openAnimated(this.el.appearanceDrawer);
     this.el.appearanceHeaderBtn?.classList.add('active');
     this.syncUI();
+    if (!this._thumbsBuilt) {
+      requestAnimationFrame(() => {
+        if (this.isOpen()) this.buildThumbnailGrid();
+      });
+    }
   }
 
   close() {
@@ -330,7 +345,45 @@ export class AppearanceController {
     store.setState(patch, null);
     saveSettings(patch);
     this.applyAllToDocument();
+    if (this.isOpen()) this.syncUI();
+    this._selfEmitting = true;
     store.emit('settings:changed', store.getState());
+    this._selfEmitting = false;
+  }
+
+  updateLivePatch(patch) {
+    store.setState(patch, null);
+    Object.assign(this._pendingSavePatch, patch);
+    if (!this._applyRaf && typeof requestAnimationFrame === 'function') {
+      this._applyRaf = requestAnimationFrame(() => {
+        this._applyRaf = 0;
+        this.applyAllToDocument();
+        this.syncSliderReadouts();
+      });
+    } else if (typeof requestAnimationFrame !== 'function') {
+      this.applyAllToDocument();
+    }
+    if (this._saveTimer) clearTimeout(this._saveTimer);
+    this._saveTimer = setTimeout(() => {
+      this._saveTimer = 0;
+      const toSave = this._pendingSavePatch;
+      this._pendingSavePatch = {};
+      saveSettings(toSave);
+      this._selfEmitting = true;
+      store.emit('settings:changed', store.getState());
+      this._selfEmitting = false;
+    }, 180);
+  }
+
+  syncSliderReadouts() {
+    const s = store.getState();
+    if (this.el.bgDimVal) this.el.bgDimVal.textContent = `${s.bgDim ?? 0}%`;
+    if (this.el.bgBlurVal) this.el.bgBlurVal.textContent = `${s.bgBlur ?? 0}px`;
+    if (this.el.bgDensityVal) this.el.bgDensityVal.textContent = `${s.bgEffectDensity ?? 100}%`;
+    if (this.el.bgSpeedVal) this.el.bgSpeedVal.textContent = `${s.bgEffectSpeed ?? 100}%`;
+    if (this.el.uiOpacityVal) this.el.uiOpacityVal.textContent = `${s.uiCardOpacity ?? 55}%`;
+    if (this.el.uiBlurVal) this.el.uiBlurVal.textContent = `${s.uiCardBlur ?? 0}px`;
+    if (this.el.uiRadiusVal) this.el.uiRadiusVal.textContent = `${s.uiCardRadius ?? 26}px`;
   }
 
   bindEvents() {
@@ -355,10 +408,10 @@ export class AppearanceController {
     });
 
     this.el.bgCustomTopInput?.addEventListener('input', (e) => {
-      this.updatePatch({ themeId: 'custom', bgCustomTop: e.target.value });
+      this.updateLivePatch({ themeId: 'custom', bgCustomTop: e.target.value });
     });
     this.el.bgCustomBottomInput?.addEventListener('input', (e) => {
-      this.updatePatch({ themeId: 'custom', bgCustomBottom: e.target.value });
+      this.updateLivePatch({ themeId: 'custom', bgCustomBottom: e.target.value });
     });
 
     // 3-mode selector: Chọn ảnh (preset) | Ngẫu nhiên (random) | Slideshow
@@ -484,10 +537,10 @@ export class AppearanceController {
     });
 
     this.el.bgDimSlider?.addEventListener('input', (e) => {
-      this.updatePatch({ bgDim: Number(e.target.value) });
+      this.updateLivePatch({ bgDim: Number(e.target.value) });
     });
     this.el.bgBlurSlider?.addEventListener('input', (e) => {
-      this.updatePatch({ bgBlur: Number(e.target.value) });
+      this.updateLivePatch({ bgBlur: Number(e.target.value) });
     });
 
     this.el.bgEffectSelect?.addEventListener('change', (e) => {
@@ -495,17 +548,17 @@ export class AppearanceController {
       e.target.blur();
     });
     this.el.bgDensitySlider?.addEventListener('input', (e) => {
-      this.updatePatch({ bgEffectDensity: Number(e.target.value) });
+      this.updateLivePatch({ bgEffectDensity: Number(e.target.value) });
     });
     this.el.bgSpeedSlider?.addEventListener('input', (e) => {
-      this.updatePatch({ bgEffectSpeed: Number(e.target.value) });
+      this.updateLivePatch({ bgEffectSpeed: Number(e.target.value) });
     });
     this.el.bgReactiveChk?.addEventListener('change', (e) => {
       this.updatePatch({ bgAudioReactive: Boolean(e.target.checked) });
     });
 
     this.el.uiAccentInput?.addEventListener('input', (e) => {
-      this.updatePatch({ uiAccentColor: e.target.value });
+      this.updateLivePatch({ uiAccentColor: e.target.value });
     });
     this.el.uiAccentSwatches?.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-accent]');
@@ -514,13 +567,13 @@ export class AppearanceController {
     });
 
     this.el.uiOpacitySlider?.addEventListener('input', (e) => {
-      this.updatePatch({ uiCardOpacity: Number(e.target.value) });
+      this.updateLivePatch({ uiCardOpacity: Number(e.target.value) });
     });
     this.el.uiBlurSlider?.addEventListener('input', (e) => {
-      this.updatePatch({ uiCardBlur: Number(e.target.value) });
+      this.updateLivePatch({ uiCardBlur: Number(e.target.value) });
     });
     this.el.uiRadiusSlider?.addEventListener('input', (e) => {
-      this.updatePatch({ uiCardRadius: Number(e.target.value) });
+      this.updateLivePatch({ uiCardRadius: Number(e.target.value) });
     });
 
     // Reset to defaults -> restores exact preset values AND rolls a fresh random built-in background (bgUserCustomized: false)
@@ -601,26 +654,29 @@ export class AppearanceController {
 
     const rootStyle = document.documentElement.style;
     const img = new Image();
+    img.decoding = 'async';
+    const commitWallpaper = (readyImg) => {
+      if (seq !== this._wpLoadSeq) return;
+      rootStyle.setProperty('--wallpaper-pos', `${posX}% ${posY}%`);
+      if (el) {
+        el.style.backgroundImage = `url("${url}")`;
+        const curTheme = SKY_THEMES[store.getState().themeId] || SKY_THEMES.night;
+        el.classList.toggle('has-wallpaper', Boolean(curTheme.showStars));
+      }
+      if (readyImg) {
+        const s = store.getState();
+        this.starfield.setWallpaperImage(readyImg, s.bgDim ?? 0, s.bgBlur ?? 0, posX, posY);
+      }
+    };
     img.onload = () => {
       if (seq !== this._wpLoadSeq) return;
-      rootStyle.setProperty('--wallpaper-pos', `${posX}% ${posY}%`);
-      if (el) {
-        el.style.backgroundImage = `url("${url}")`;
-        const curTheme = SKY_THEMES[store.getState().themeId] || SKY_THEMES.night;
-        el.classList.toggle('has-wallpaper', Boolean(curTheme.showStars));
-      }
-      const s = store.getState();
-      this.starfield.setWallpaperImage(img, s.bgDim ?? 0, s.bgBlur ?? 0, posX, posY);
-    };
-    img.onerror = () => {
-      if (seq !== this._wpLoadSeq) return;
-      rootStyle.setProperty('--wallpaper-pos', `${posX}% ${posY}%`);
-      if (el) {
-        el.style.backgroundImage = `url("${url}")`;
-        const curTheme = SKY_THEMES[store.getState().themeId] || SKY_THEMES.night;
-        el.classList.toggle('has-wallpaper', Boolean(curTheme.showStars));
+      if (typeof img.decode === 'function') {
+        img.decode().catch(() => {}).then(() => commitWallpaper(img));
+      } else {
+        commitWallpaper(img);
       }
     };
+    img.onerror = () => commitWallpaper(null);
     img.src = url;
   }
 

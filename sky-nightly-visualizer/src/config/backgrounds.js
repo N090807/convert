@@ -159,6 +159,17 @@ export function getBuiltinBackgroundUrl(bg) {
 }
 
 /**
+ * Lightweight 192x114 thumbnail path (`~5 KB`) for fast drawer rendering on weak devices.
+ * @param {{ file: string }} bg
+ * @returns {string}
+ */
+export function getBuiltinBackgroundThumbUrl(bg) {
+  if (!bg || !bg.file) return '';
+  const stem = bg.file.replace(/\.[^.]+$/, '');
+  return `./bg/thumbs/${stem}.jpg`;
+}
+
+/**
  * Pick a random built-in background, avoiding `excludeId` when possible so consecutive rolls always feel fresh.
  * @param {string} [excludeId='']
  * @param {() => number} [rng=Math.random]

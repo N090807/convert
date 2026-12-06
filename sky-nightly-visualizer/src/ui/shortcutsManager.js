@@ -96,6 +96,10 @@ export class ShortcutsManager {
         this.header.closeAllMenus();
         return;
       }
+      if (this.transport?.hasOpenSpeedPopover?.()) {
+        this.transport.closeSpeedPopover();
+        return;
+      }
       if (this.composer?.active) {
         this.composer.handleKeyDown(e);
         return;

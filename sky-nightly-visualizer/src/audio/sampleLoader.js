@@ -33,7 +33,49 @@ export class SampleLoader {
     this.customInstrumentNames = new Map();
     this.pendingFetches = new Map();
     this.lastAuroraVariant = new Map(); // mappedKey -> last variant key
+    this.builtinLru = []; // least-recently-used builtin keys for bounded RAM on low-end mobile
     this.cacheRestored = false;
+  }
+
+  touchBuiltinLru(targetKey) {
+    const idx = this.builtinLru.indexOf(targetKey);
+    if (idx >= 0) this.builtinLru.splice(idx, 1);
+    this.builtinLru.push(targetKey);
+  }
+
+  pruneUnusedBuiltins(keepNames = [], maxBuiltins = 20) {
+    if (this.builtinLru.length <= maxBuiltins) return;
+    const protectedKeys = new Set(['grandpiano', 'piano', 'harp', 'flute']);
+    for (const name of keepNames) {
+      if (!name) continue;
+      const b = resolveBuiltinInstrument(name);
+      if (!b) continue;
+      protectedKeys.add(b.id.toLowerCase());
+      if (b.isDynamicAurora) {
+        for (const vk of AURORA_VARIANT_KEYS) protectedKeys.add(vk);
+      }
+    }
+    let i = 0;
+    while (this.builtinLru.length > maxBuiltins && i < this.builtinLru.length) {
+      const candidate = this.builtinLru[i];
+      if (protectedKeys.has(candidate) || this.customInstruments.has(candidate) || this.pendingFetches.has(candidate)) {
+        i++;
+        continue;
+      }
+      this.builtinLru.splice(i, 1);
+      this.loadedInstruments.delete(candidate);
+      this.loadedInstrumentNames.delete(candidate);
+      const b = resolveBuiltinInstrument(candidate);
+      if (b && b.folder) {
+        const folderPrefix = `./instruments/${encodeURIComponent(b.folder)}/`;
+        for (const url of [...this.urlBufferCache.keys()]) {
+          if (url.startsWith(folderPrefix)) this.urlBufferCache.delete(url);
+        }
+      }
+      for (const k of [...this.sampleMap.keys()]) {
+        if (k.startsWith(`${candidate}/`)) this.sampleMap.delete(k);
+      }
+    }
   }
 
   getBuffer(instKey, keyIndex) {
@@ -185,6 +227,7 @@ export class SampleLoader {
       if (okCount > 0) {
         this.loadedInstruments.add(targetKey);
         this.loadedInstrumentNames.set(targetKey, builtin.id);
+        this.touchBuiltinLru(targetKey);
         return true;
       }
       return false;
@@ -241,6 +284,7 @@ export class SampleLoader {
     await Promise.all(unique.map(async (instName) => {
       const builtin = resolveBuiltinInstrument(instName);
       if (builtin) {
+        this.touchBuiltinLru(builtin.id.toLowerCase());
         const ok = await this.fetchSingleBuiltin(ctx, builtin, notifyFile);
         if (ok) loadedCount++;
         return;
@@ -280,6 +324,7 @@ export class SampleLoader {
       }
     }));
 
+    this.pruneUnusedBuiltins(unique, 20);
     return loadedCount;
   }
 

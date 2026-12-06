@@ -622,6 +622,9 @@ body.composer-active .controls-dock {
 }
 
 @media (max-width: 740px) {
+  .composer-studio {
+    overflow-y: auto;
+  }
   .composer-topbar {
     padding: 6px 8px;
   }
@@ -631,6 +634,16 @@ body.composer-active .controls-dock {
   .composer-toolbar {
     padding: 5px 8px;
     gap: 5px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .composer-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+  .composer-toolbar-group {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
   }
   .composer-toolbar-sep {
     display: none;

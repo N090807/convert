@@ -74,27 +74,27 @@ export class StyleChoiceModal {
     const isClassic = currentStyle === 'classic';
     if (this.el.styleChoiceSubtitle) {
       this.el.styleChoiceSubtitle.textContent = actionLabel
-        ? `Thao tác: ${actionLabel} — Chọn 1 trong 2 phong cách bản nhạc`
-        : 'Chọn 1 trong 2 phong cách chuyển đổi để tiếp tục';
+        ? `${actionLabel} — chọn bản phối muốn dùng`
+        : 'Chọn 1 trong 2 kiểu phối để tiếp tục';
     }
 
     const enhStats = summarizeSkysheetVariant(enhancedJson);
     const clsStats = summarizeSkysheetVariant(classicJson);
     if (this.el.styleChoiceEnhancedStats) {
-      this.el.styleChoiceEnhancedStats.textContent = enhStats || 'Bản Tinh chỉnh (Mới)';
+      this.el.styleChoiceEnhancedStats.textContent = enhStats || 'Phối tách bè';
     }
     if (this.el.styleChoiceClassicStats) {
-      this.el.styleChoiceClassicStats.textContent = clsStats || 'Bản Nguyên bản (Cũ)';
+      this.el.styleChoiceClassicStats.textContent = clsStats || 'Giữ nguyên bè';
     }
 
     this.el.styleChoiceEnhancedBtn?.classList.toggle('current-style', !isClassic);
     this.el.styleChoiceClassicBtn?.classList.toggle('current-style', isClassic);
 
     if (this.el.styleChoiceEnhancedTag) {
-      this.el.styleChoiceEnhancedTag.textContent = !isClassic ? 'Đang xem' : 'Mới';
+      this.el.styleChoiceEnhancedTag.textContent = !isClassic ? 'Đang nghe' : 'Tách bè';
     }
     if (this.el.styleChoiceClassicTag) {
-      this.el.styleChoiceClassicTag.textContent = isClassic ? 'Đang xem' : 'Gốc';
+      this.el.styleChoiceClassicTag.textContent = isClassic ? 'Đang nghe' : 'Nguyên bè';
     }
 
     openAnimated(this.el.styleChoiceModal);

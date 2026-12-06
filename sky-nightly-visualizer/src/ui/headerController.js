@@ -41,6 +41,18 @@ export class HeaderController {
     store.on('midi:status', () => this.syncMidiStatus());
     store.on('layer:updated', () => this.updateAudioStatusBadge());
     store.on('midiStyle:changed', () => this.syncMidiStyleBadge());
+    store.on('view:home', ({ homeViewActive }) => {
+      if (homeViewActive) {
+        this.cancelTitleEdit();
+        this.el.editSongTitleBtn?.classList.add('hidden');
+        this.el.songTitle?.classList.remove('editable');
+      } else {
+        const curSong = store.getState().song;
+        const canRename = Boolean(curSong && !curSong.isFreePlay);
+        this.el.editSongTitleBtn?.classList.toggle('hidden', !canRename);
+        this.el.songTitle?.classList.toggle('editable', canRename);
+      }
+    });
 
     this.syncSettingsUI();
     this.syncMidiStatus();
@@ -286,6 +298,33 @@ export class HeaderController {
     this.el.viewToggleBtn.addEventListener('click', () => this.actions.toggleViewMode());
     this.el.songStyleSwitchBtn?.addEventListener('click', () => this.actions.switchActiveMidiStyle?.());
 
+    const triggerTitleEdit = (e) => {
+      e.stopPropagation();
+      const s = store.getState();
+      if (!s.song || s.song.isFreePlay || s.homeViewActive) return;
+      this.beginTitleEdit();
+    };
+    this.el.songTitle?.addEventListener('click', triggerTitleEdit);
+    this.el.editSongTitleBtn?.addEventListener('click', triggerTitleEdit);
+
+    if (this.el.songTitleInput) {
+      this.el.songTitleInput.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this.commitTitleEdit(true);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          this.cancelTitleEdit();
+        }
+      });
+      this.el.songTitleInput.addEventListener('blur', () => {
+        if (this._editingTitle) {
+          this.commitTitleEdit(true);
+        }
+      });
+    }
+
     if (this.el.audioStatus) {
       const triggerRetry = () => {
         if (this.el.audioStatus.classList.contains('retryable')) {
@@ -482,8 +521,12 @@ export class HeaderController {
     this.el.practiceHeaderBtn?.classList.toggle('hidden', isFree);
     this.el.viewToggleBtn?.classList.toggle('hidden', isSingleLayer);
 
+    this.cancelTitleEdit();
+    const canRename = !isFree;
     this.el.songTitle.textContent = song.name;
-    this.el.songTitle.title = song.name;
+    this.el.songTitle.title = canRename ? `${song.name} — bấm để đổi tên` : song.name;
+    this.el.songTitle.classList.toggle('editable', canRename);
+    this.el.editSongTitleBtn?.classList.toggle('hidden', !canRename);
     if (song.isFreePlay) {
       this.el.metaBpm.classList.add('hidden');
       this.el.metaNotes.classList.add('hidden');
@@ -521,6 +564,44 @@ export class HeaderController {
     this.updateAudioStatusBadge();
   }
 
+  beginTitleEdit() {
+    const s = store.getState();
+    if (!s.song || s.song.isFreePlay || !this.el.songTitleInput) return;
+    this._editingTitle = true;
+    this.el.songTitle?.classList.add('hidden');
+    this.el.editSongTitleBtn?.classList.add('hidden');
+    this.el.songTitleInput.value = s.song.name || '';
+    this.el.songTitleInput.classList.remove('hidden');
+    requestAnimationFrame(() => {
+      this.el.songTitleInput?.focus();
+      this.el.songTitleInput?.select();
+    });
+  }
+
+  cancelTitleEdit() {
+    if (!this._editingTitle && this.el.songTitleInput?.classList.contains('hidden')) return;
+    this._editingTitle = false;
+    this.el.songTitleInput?.classList.add('hidden');
+    this.el.songTitle?.classList.remove('hidden');
+    const s = store.getState();
+    const canRename = Boolean(s.song && !s.song.isFreePlay && !s.homeViewActive);
+    this.el.editSongTitleBtn?.classList.toggle('hidden', !canRename);
+  }
+
+  commitTitleEdit(save = true) {
+    if (!this._editingTitle) return;
+    this._editingTitle = false;
+    const raw = (this.el.songTitleInput?.value || '').trim();
+    this.el.songTitleInput?.classList.add('hidden');
+    this.el.songTitle?.classList.remove('hidden');
+    const s = store.getState();
+    const canRename = Boolean(s.song && !s.song.isFreePlay && !s.homeViewActive);
+    this.el.editSongTitleBtn?.classList.toggle('hidden', !canRename);
+    if (save && raw && s.song && raw !== s.song.name) {
+      this.actions.renameCurrentSong?.(raw);
+    }
+  }
+
   syncMidiStyleBadge() {
     if (!this.el.songStyleSwitchBtn) return;
     const s = store.getState();
@@ -533,8 +614,8 @@ export class HeaderController {
     this.el.songStyleSwitchBtn.classList.toggle('hidden', !hasDual);
     if (hasDual && this.el.songStyleSwitchLabel) {
       this.el.songStyleSwitchLabel.textContent = s.activeMidiStyle === 'classic'
-        ? 'Phong cách: Nguyên bản'
-        : 'Phong cách: Tinh chỉnh';
+        ? 'Phối: Nguyên bè'
+        : 'Phối: Tách bè';
     }
   }
 

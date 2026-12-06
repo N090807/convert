@@ -35,7 +35,7 @@ import { DEFAULT_ACCENT_RGB } from './config/palette.js';
 import { store } from './state/store.js';
 import { loadSettings, saveSettings } from './state/persistence.js';
 import { parseSkysheet } from './parser/skysheetParser.js';
-import { MIDI_CONVERSION_STYLES, parseLrc, findActiveLyric } from './parser/midiParser.js';
+import { MIDI_CONVERSION_STYLES, parseLrc, findActiveLyric } from './parser/midiStyleMeta.js';
 import {
   cleanFileBaseTitle,
   exportModifiedSkysheet,
@@ -72,6 +72,7 @@ import { TransportDock } from './ui/transportDock.js';
 import { ShortcutsManager } from './ui/shortcutsManager.js';
 import { MidiStudioModal } from './ui/midiStudioModal.js';
 import { StyleChoiceModal } from './ui/styleChoiceModal.js';
+import { StageNoteStripController } from './ui/stageNoteStripController.js';
 import { LayerFocusController } from './ui/layerFocusController.js';
 import { AppearanceController } from './ui/appearanceModal.js';
 import { PracticeStudioController } from './practice/practiceStudioController.js';
@@ -115,7 +116,10 @@ function gatherElements() {
     navVisualizerBtn: byId('navVisualizerBtn'),
     sidebarPlaylistCount: byId('sidebarPlaylistCount'),
 
+    songTitleGroup: byId('songTitleGroup'),
     songTitle: byId('songTitle'),
+    editSongTitleBtn: byId('editSongTitleBtn'),
+    songTitleInput: byId('songTitleInput'),
     songBadges: byId('songBadges'),
     metaBpm: byId('metaBpm'),
     metaPitch: byId('metaPitch'),
@@ -298,6 +302,8 @@ function gatherElements() {
     focusSoloBtn: byId('focusSoloBtn'),
     focusPracticeBtn: byId('focusPracticeBtn'),
     focusExitBtn: byId('focusExitBtn'),
+    stageNoteStripWrap: byId('stageNoteStripWrap'),
+    stageNoteStripCanvas: byId('stageNoteStripCanvas'),
     multiGrid: byId('multiGrid'),
     mergedView: byId('mergedView'),
     mergedCanvas: byId('mergedCanvas'),
@@ -313,6 +319,7 @@ function gatherElements() {
     practiceHintChk: byId('practiceHintChk'),
     practiceSpeedWrap: byId('practiceSpeedWrap'),
     practiceSpeedSelect: byId('practiceSpeedSelect'),
+    practiceSpeedInput: byId('practiceSpeedInput'),
     practiceSelfPlayWrap: byId('practiceSelfPlayWrap'),
     practiceSelfPlayChk: byId('practiceSelfPlayChk'),
     practiceExitBtn: byId('practiceExitBtn'),
@@ -429,7 +436,14 @@ function gatherElements() {
     loopClearBtn: byId('loopClearBtn'),
     loopRangeLabel: byId('loopRangeLabel'),
     speedGroup: byId('speedGroup'),
-    speedSelect: byId('speedSelect'),
+    speedMenuBtn: byId('speedMenuBtn'),
+    speedBtnLabel: byId('speedBtnLabel'),
+    speedPopover: byId('speedPopover'),
+    speedStepDownBtn: byId('speedStepDownBtn'),
+    speedCustomInput: byId('speedCustomInput'),
+    speedStepUpBtn: byId('speedStepUpBtn'),
+    speedRangeSlider: byId('speedRangeSlider'),
+    speedPresetGrid: byId('speedPresetGrid'),
     resetMixBtn: byId('resetMixBtn'),
     masterVol: byId('masterVol'),
     masterVolLabel: byId('masterVolLabel'),
@@ -610,6 +624,8 @@ function bootstrap() {
   let composer = null;
   let sheetRecorder = null;
   let appearance = null;
+  let transport = null;
+  let stageNoteStrip = null;
 
   const restoreSongStageIfLoaded = () => {
     const cur = store.getState();
@@ -629,8 +645,10 @@ function bootstrap() {
     el.viewToggleBtn?.classList.toggle('hidden', isSingle);
     if (el.songTitle) {
       el.songTitle.textContent = cur.song.name;
-      el.songTitle.title = cur.song.name;
+      el.songTitle.title = `${cur.song.name} — bấm để đổi tên`;
+      el.songTitle.classList.add('editable');
     }
+    el.editSongTitleBtn?.classList.remove('hidden');
     store.setState({ homeViewActive: false }, 'view:home', { homeViewActive: false });
     return true;
   };
@@ -638,8 +656,44 @@ function bootstrap() {
   const actions = {
     closeHeaderMenus() {
       header?.closeAllMenus();
+      transport?.closeSpeedPopover?.();
       appearance?.close();
       closeLayerInfoPopover();
+    },
+
+    async renameCurrentSong(newName) {
+      const s = store.getState();
+      const trimmed = String(newName || '').trim();
+      if (!s.song || s.song.isFreePlay || !trimmed) return;
+
+      const patchJsonName = (jsonData) => {
+        if (!jsonData) return;
+        if (Array.isArray(jsonData) && jsonData[0] && typeof jsonData[0] === 'object') {
+          jsonData[0].name = trimmed;
+        } else if (typeof jsonData === 'object') {
+          jsonData.name = trimmed;
+        }
+      };
+
+      s.song.name = trimmed;
+      patchJsonName(s.rawJson);
+      if (s.midiVariants) {
+        patchJsonName(s.midiVariants.enhanced);
+        patchJsonName(s.midiVariants.classic);
+      }
+
+      if (el.songTitle) {
+        el.songTitle.textContent = trimmed;
+        el.songTitle.title = `${trimmed} — bấm để đổi tên`;
+      }
+      if (el.phoneSongTitle) el.phoneSongTitle.textContent = trimmed;
+      if (el.ytTitleChip) el.ytTitleChip.textContent = trimmed;
+
+      if (playlist) {
+        await playlist.renameCurrentSong(trimmed, s.rawJson, s.midiVariants);
+      }
+      store.emit('playback:state', { isPlaying: engine.isPlaying });
+      showToast(`Đã đổi tên: ${trimmed}`, { type: 'success', duration: 2000 });
     },
 
     closeMobileSidebar() {
@@ -1727,7 +1781,8 @@ function bootstrap() {
   playlist = new PlaylistController(el, actions);
   styleChoiceModal = new StyleChoiceModal(el);
   midiStudio = new MidiStudioModal(el, actions);
-  const transport = new TransportDock(el, engine, actions);
+  stageNoteStrip = new StageNoteStripController(el, engine);
+  transport = new TransportDock(el, engine, actions);
   const countdown = new CountdownOverlay(el);
   const youtubeHud = new YoutubeHudController(el, engine, actions);
   const phoneStudio = new PhoneStudioController(el, engine, youtubeHud, countdown, actions);
@@ -1798,25 +1853,61 @@ function bootstrap() {
     }
   };
 
-  // Global Drag & Drop for .json / .mid / .lrc files
-  let dragDepth = 0;
-  window.addEventListener('dragenter', (e) => {
-    e.preventDefault();
-    dragDepth++;
-    el.dropOverlay.classList.add('show');
-  });
-  window.addEventListener('dragover', (e) => e.preventDefault());
-  window.addEventListener('dragleave', () => {
-    dragDepth = Math.max(0, dragDepth - 1);
-    if (dragDepth === 0) el.dropOverlay.classList.remove('show');
-  });
-  window.addEventListener('drop', (e) => {
-    e.preventDefault();
-    dragDepth = 0;
+  // Global Drag & Drop for .json / .skysheet / .mid / .lrc from File Explorer
+  const hasFileDrag = (ev) => {
+    const types = ev.dataTransfer?.types;
+    return Boolean(types && Array.from(types).includes('Files'));
+  };
+  const clearAllDragVisuals = () => {
     el.dropOverlay.classList.remove('show');
-    if (e.dataTransfer?.files?.length) {
-      actions.handleMultipleFiles(e.dataTransfer.files);
+    midiStudio?.setDropTargetActive(false);
+  };
+
+  window.addEventListener('dragenter', (e) => {
+    if (!hasFileDrag(e)) return;
+    e.preventDefault();
+    if (midiStudio?.isOpen()) {
+      el.dropOverlay.classList.remove('show');
+      midiStudio.setDropTargetActive(true);
+    } else {
+      el.dropOverlay.classList.add('show');
     }
+  });
+  window.addEventListener('dragover', (e) => {
+    if (!hasFileDrag(e)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    if (midiStudio?.isOpen()) {
+      el.dropOverlay.classList.remove('show');
+      midiStudio.setDropTargetActive(true);
+    } else {
+      el.dropOverlay.classList.add('show');
+    }
+  });
+  window.addEventListener('dragleave', (e) => {
+    if (!e.relatedTarget && (e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight)) {
+      clearAllDragVisuals();
+    }
+  });
+  window.addEventListener('dragend', clearAllDragVisuals);
+  window.addEventListener('blur', clearAllDragVisuals);
+  window.addEventListener('drop', (e) => {
+    if (!hasFileDrag(e) && !e.dataTransfer?.files?.length) return;
+    e.preventDefault();
+    const wasMidiOpen = Boolean(midiStudio?.isOpen());
+    clearAllDragVisuals();
+    const files = e.dataTransfer?.files;
+    if (!files?.length) return;
+    if (wasMidiOpen) {
+      const midFile = Array.from(files).find((f) => /\.(mid|midi)$/i.test(f.name));
+      if (midFile) {
+        midiStudio.loadMidiFile(midFile);
+      } else {
+        showToast('Chỉ nhận tệp .mid hoặc .midi tại hộp thoại Chuyển MIDI', { type: 'warn' });
+      }
+      return;
+    }
+    actions.handleMultipleFiles(files);
   });
 
   const unlockAndRestore = () => {
@@ -1927,7 +2018,8 @@ function bootstrap() {
       }
 
       // Idle frame skip when paused, no live touch/input, and no canvas resize pending
-      const isStaticIdle = !soundActive && !s.isRecording && !s.practiceActive && !s.song.isFreePlay;
+      const stripMoving = Boolean(stageNoteStrip && (stageNoteStrip.drag || Math.abs(stageNoteStrip.velocityPx) > 0.25));
+      const isStaticIdle = !soundActive && !stripMoving && !s.isRecording && !s.practiceActive && !s.song.isFreePlay;
       if (isStaticIdle && !canvasManager.hasAnyDirty()) {
         const idleSig = `${s.song.name}|${Math.round(nowMs)}|${s.viewMode}|${s.focusLayer}|${s.waitingKeys?.length || 0}|${idleDirtyVersion}`;
         if (idleSig === lastIdleSig) {
@@ -2010,6 +2102,7 @@ function bootstrap() {
       const activeKeyLabels = getKeyboardLayout(s.keyboardLayout).labels;
 
       if (s.practiceActive && practice?.active && !s.isRecording) {
+        if (stageNoteStrip?.visible) stageNoteStrip.syncVisibility();
         practice.render(
           perfNow,
           nowMs,
@@ -2018,7 +2111,11 @@ function bootstrap() {
           hitScaled,
           s
         );
-      } else if (s.viewMode === 'multi') {
+      } else {
+        if (!s.isRecording && stageNoteStrip) {
+          stageNoteStrip.render(perfNow, nowMs, s);
+        }
+        if (s.viewMode === 'multi') {
         for (let l = 0; l < multiGrid.cards.length; l++) {
           if (s.focusLayer >= 0 && l !== s.focusLayer) continue;
           const cardObj = multiGrid.cards[l];
@@ -2062,33 +2159,34 @@ function bootstrap() {
             nowPerf: perfNow
           });
         }
-      } else {
-        const mergedLegendEl = el.mergedLegend;
-        for (let l = 0; l < mergedLegendEl.children.length; l++) {
-          const chipEl = mergedLegendEl.children[l];
-          const audible = engine.isLayerAudible(l);
-          const active = Boolean(layerIsActive[l]) && audible;
-          if (chipEl._lastActive !== active) {
-            chipEl._lastActive = active;
-            chipEl.classList.toggle('active-layer', active);
+        } else {
+          const mergedLegendEl = el.mergedLegend;
+          for (let l = 0; l < mergedLegendEl.children.length; l++) {
+            const chipEl = mergedLegendEl.children[l];
+            const audible = engine.isLayerAudible(l);
+            const active = Boolean(layerIsActive[l]) && audible;
+            if (chipEl._lastActive !== active) {
+              chipEl._lastActive = active;
+              chipEl.classList.toggle('active-layer', active);
+            }
           }
+          renderSkyBoard(el.mergedCanvas, {
+            notesWindow: mergedNotes,
+            showApproach: s.showApproach,
+            approachWindowMs: approachScaled,
+            hitFadeMs: hitScaled,
+            mergedMode: true,
+            singleLayerColor: '#7dd3fc',
+            manualFlashes: interaction.mergedManualFlashes,
+            liveHolds: interaction.mergedLiveHolds,
+            globalSustain: engine.globalSustainEnabled,
+            showKeyLabels: s.showKeyLabels,
+            keyLabels: activeKeyLabels,
+            waitingKeys: s.waitingKeys,
+            particlesEnabled: s.particlesEnabled,
+            nowPerf: perfNow
+          });
         }
-        renderSkyBoard(el.mergedCanvas, {
-          notesWindow: mergedNotes,
-          showApproach: s.showApproach,
-          approachWindowMs: approachScaled,
-          hitFadeMs: hitScaled,
-          mergedMode: true,
-          singleLayerColor: '#7dd3fc',
-          manualFlashes: interaction.mergedManualFlashes,
-          liveHolds: interaction.mergedLiveHolds,
-          globalSustain: engine.globalSustainEnabled,
-          showKeyLabels: s.showKeyLabels,
-          keyLabels: activeKeyLabels,
-          waitingKeys: s.waitingKeys,
-          particlesEnabled: s.particlesEnabled,
-          nowPerf: perfNow
-        });
       }
 
       if (s.isRecording) {

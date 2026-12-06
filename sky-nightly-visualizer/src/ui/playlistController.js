@@ -133,6 +133,23 @@ export class PlaylistController {
     this.render();
   }
 
+  async renameCurrentSong(newName, updatedRawJson = null, updatedMidiVariants = null) {
+    const { currentSongId, playlist } = store.getState();
+    if (!currentSongId || !newName) return;
+    const item = playlist.find((p) => p.id === currentSongId);
+    if (!item) return;
+    await saveSongToLibrary({
+      ...item,
+      name: newName,
+      rawJson: updatedRawJson || item.rawJson,
+      midiVariants: updatedMidiVariants || item.midiVariants || null,
+      updatedAt: Date.now()
+    });
+    const updated = await loadSongLibrary();
+    store.setState({ playlist: updated }, 'playlist:changed');
+    this.render();
+  }
+
   async attachLyricsToCurrent(lyrics) {
     const { currentSongId, playlist } = store.getState();
     store.setState({ lyrics }, 'lyrics:changed');
@@ -204,7 +221,7 @@ export class PlaylistController {
     if (playlist.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'playlist-empty';
-      empty.textContent = 'Chưa có bài nào. Kéo-thả nhiều tệp .json hoặc .mid để tạo danh sách phát.';
+      empty.textContent = 'Chưa có bài. Thả tệp .json hoặc .mid để thêm vào danh sách.';
       this.el.playlistList.appendChild(empty);
       return;
     }

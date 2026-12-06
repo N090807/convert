@@ -7,7 +7,7 @@
 
 import { BUILTIN_INSTRUMENTS } from '../config/instruments.js';
 import { formatTime } from '../config/skyConstants.js';
-import { MIDI_CONVERSION_STYLES } from '../parser/midiParser.js';
+import { MIDI_CONVERSION_STYLES } from '../parser/midiStyleMeta.js';
 import { parseSkysheet } from '../parser/skysheetParser.js';
 import {
   cleanFileBaseTitle,
@@ -155,8 +155,13 @@ export class MidiStudioModal {
   close() {
     this.closeAudioExportMenu();
     this.stopWavPreview();
+    this.setDropTargetActive(false);
     if (!this.el.midiStudioModal) return;
     closeAnimated(this.el.midiStudioModal, 155);
+  }
+
+  setDropTargetActive(active) {
+    this.el.midiDropCard?.classList.toggle('dragover', Boolean(active));
   }
 
   populateSelects() {
@@ -217,26 +222,45 @@ export class MidiStudioModal {
       this.setStyle(btn.dataset.style, true);
     });
 
-    // Local drag & drop inside modal dialog
-    const dialog = this.el.midiStudioModal.querySelector('.midi-modal-dialog');
-    if (dialog) {
-      dialog.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        this.el.midiDropCard?.classList.add('dragover');
-      });
-      dialog.addEventListener('dragleave', () => {
-        this.el.midiDropCard?.classList.remove('dragover');
-      });
-      dialog.addEventListener('drop', async (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        this.el.midiDropCard?.classList.remove('dragover');
-        const files = Array.from(e.dataTransfer?.files || []);
-        const midFile = files.find((f) => /\.(mid|midi)$/i.test(f.name));
-        if (midFile) await this.loadMidiFile(midFile);
-      });
-    }
+    // Drag & drop inside modal: highlight the entire "Tệp MIDI" card cleanly without child-element flicker
+    const modalBackdrop = this.el.midiStudioModal;
+    const hasFileTransfer = (ev) => {
+      const types = ev.dataTransfer?.types;
+      return Boolean(types && Array.from(types).includes('Files'));
+    };
+
+    modalBackdrop.addEventListener('dragenter', (e) => {
+      if (!this.isOpen() || !hasFileTransfer(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.setDropTargetActive(true);
+    });
+    modalBackdrop.addEventListener('dragover', (e) => {
+      if (!this.isOpen() || !hasFileTransfer(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      this.setDropTargetActive(true);
+    });
+    modalBackdrop.addEventListener('dragleave', (e) => {
+      if (!this.isOpen()) return;
+      if (!e.relatedTarget || !modalBackdrop.contains(e.relatedTarget)) {
+        this.setDropTargetActive(false);
+      }
+    });
+    modalBackdrop.addEventListener('drop', async (e) => {
+      if (!this.isOpen()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.setDropTargetActive(false);
+      const files = Array.from(e.dataTransfer?.files || []);
+      const midFile = files.find((f) => /\.(mid|midi)$/i.test(f.name));
+      if (midFile) {
+        await this.loadMidiFile(midFile);
+      } else if (files.length > 0) {
+        showToast('Chỉ nhận tệp .mid hoặc .midi tại hộp thoại Chuyển MIDI', { type: 'warn' });
+      }
+    });
 
     // Mode cards
     this.el.midiModeCards?.addEventListener('click', (e) => {
@@ -753,11 +777,11 @@ export class MidiStudioModal {
       if (on && this.state.auditStats) {
         const st = this.state.auditStats;
         this.el.midiAudioMeta.textContent =
-          `Đã tự chuyển WAV gốc (${st.audioDurationSec}s) · Lọc ${st.ghostNotesRemoved} nốt chìm · Cắt ${st.pedalTailsTrimmed} đuôi pedal`;
+          `WAV gốc (${st.audioDurationSec}s) · Lọc ${st.ghostNotesRemoved} nốt chìm · Gọn ${st.pedalTailsTrimmed} đuôi ngân`;
       } else if (on) {
-        this.el.midiAudioMeta.textContent = 'Đang bật — chọn tệp .mid để tự tổng hợp WAV gốc & đối chiếu';
+        this.el.midiAudioMeta.textContent = 'Đang bật — chọn tệp .mid để tạo WAV gốc & lọc nốt thừa';
       } else {
-        this.el.midiAudioMeta.textContent = 'Bật để tự tạo WAV 12 bán cung từ tệp MIDI, lọc đuôi vang thừa và nghe đối chiếu trực tiếp';
+        this.el.midiAudioMeta.textContent = 'Tạo âm thanh gốc từ MIDI để lọc nốt thừa và nghe so sánh A/B';
       }
     }
     this.syncPreviewBtn();
@@ -933,8 +957,8 @@ export class MidiStudioModal {
     };
 
     const nodes = [];
-    const styleLabel = MIDI_CONVERSION_STYLES[r.style]?.label || 'Tinh chỉnh (Mới)';
-    nodes.push(makePill(`Phong cách: ${styleLabel}`, 'ok'));
+    const styleShort = MIDI_CONVERSION_STYLES[r.style]?.shortLabel || 'Tách bè';
+    nodes.push(makePill(`Phối: ${styleShort}`, 'ok'));
     nodes.push(
       makePill(
         `${r.layerCount} nhạc cụ · ${r.noteCount.toLocaleString()} nốt${r.heldNoteCount > 0 ? ` (${r.heldNoteCount} ngân)` : ''}`,

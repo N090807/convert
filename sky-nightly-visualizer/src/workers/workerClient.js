@@ -5,11 +5,6 @@
 
 import { yieldToMain } from '../utils/asyncYield.js';
 import {
-  parseMidiBinary,
-  inspectMidiSummary,
-  convertMidiDualStyles
-} from '../parser/midiParser.js';
-import {
   buildSplitLayersEntries,
   buildZipUint8Array,
   cleanFileBaseTitle,
@@ -18,12 +13,24 @@ import {
 } from '../parser/skysheetExporter.js';
 import { encodeWavChannels16Bit } from '../audio/wavExporter.js';
 import { encodeFlacChannels16Bit, encodeMp3Channels } from '../audio/audioFormatEncoders.js';
-import { encodeSongToMidiBytes } from '../audio/midiExporter.js';
 import {
   importSkysheetToComposerDoc,
   compileComposerDocToHybrid,
   quantizeLiveRecordingToHybrid
 } from '../composer/composerModel.js';
+
+// Lazy-loaded fallback module cache (0 KB parsed on main thread when Web Worker is active!)
+let _midiParserMod = null;
+let _midiExporterMod = null;
+
+async function getMidiParserMod() {
+  if (!_midiParserMod) _midiParserMod = await import('../parser/midiParser.js');
+  return _midiParserMod;
+}
+async function getMidiExporterMod() {
+  if (!_midiExporterMod) _midiExporterMod = await import('../audio/midiExporter.js');
+  return _midiExporterMod;
+}
 
 let workerInstance = null;
 let workerFailed = false;
@@ -123,6 +130,7 @@ async function runFallbackOperation(op, payload, onProgress) {
   }
 
   if (op === 'export:midi') {
+    const { encodeSongToMidiBytes } = await getMidiExporterMod();
     const midiBytes = encodeSongToMidiBytes(payload.songSnapshot, {
       ...(payload.options || {}),
       onProgress: (p, stage) => report(p, stage)
@@ -182,7 +190,10 @@ async function runFallbackOperation(op, payload, onProgress) {
   }
 
   if (op === 'midi:synthesizeWav') {
-    const { synthesizeMidiToMonoPcm } = await import('../audio/midiWavAudit.js');
+    const [{ parseMidiBinary }, { synthesizeMidiToMonoPcm }] = await Promise.all([
+      getMidiParserMod(),
+      import('../audio/midiWavAudit.js')
+    ]);
     const { buffer, fileName, usePedal = true } = payload;
     report(12, 'Đang đọc tệp MIDI');
     const parsedMidi = parseMidiBinary(buffer, fileName || 'MIDI Song.mid', { usePedal });
@@ -194,7 +205,10 @@ async function runFallbackOperation(op, payload, onProgress) {
   }
 
   if (op === 'midi:directConvert') {
-    const { synthesizeMidiToMonoPcm } = await import('../audio/midiWavAudit.js');
+    const [{ parseMidiBinary, convertMidiDualStyles }, { synthesizeMidiToMonoPcm }] = await Promise.all([
+      getMidiParserMod(),
+      import('../audio/midiWavAudit.js')
+    ]);
     const { buffer, fileName, options = {}, wantReferenceWav = true } = payload;
     report(12, 'Đang đọc tệp MIDI');
     const parsedMidi = parseMidiBinary(buffer, fileName, { usePedal: options.usePedal !== false });
@@ -232,7 +246,10 @@ async function runFallbackOperation(op, payload, onProgress) {
   }
 
   if (op.startsWith('midi:studio')) {
-    const { autoSynthesizeAndAuditMidi, synthesizeMidiToMonoPcm } = await import('../audio/midiWavAudit.js');
+    const [{ inspectMidiSummary, convertMidiDualStyles }, { autoSynthesizeAndAuditMidi, synthesizeMidiToMonoPcm }] = await Promise.all([
+      getMidiParserMod(),
+      import('../audio/midiWavAudit.js')
+    ]);
 
     const stripSummary = (s) => {
       if (!s) return null;
