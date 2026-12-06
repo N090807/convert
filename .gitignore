@@ -1,0 +1,6 @@
+node_modules/
+sky-nightly-visualizer/node_modules/
+sky-nightly-visualizer/dist/
+.DS_Store
+Thumbs.db
+*.log
