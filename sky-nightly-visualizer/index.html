@@ -161,6 +161,7 @@
               <span class="sidebar-nav-label">Lưu &amp; Xuất</span>
             </button>
             <div class="dropdown-menu hidden" id="fileMenuDropdown" role="menu">
+              <div class="menu-group-label">Bản nhạc Sky</div>
               <button type="button" class="menu-item accent" id="exportJsonBtn" role="menuitem">
                 <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5v9M6.5 9.25L10 12.75l3.5-3.5"/><path d="M4 15.5h12"/></svg>
                 <span>Lưu bản nhạc (.json)</span>
@@ -173,9 +174,23 @@
                 <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="13" height="12" rx="1.75"/><path d="M10 4v12M8.25 7h3.5M8.25 10h3.5"/></svg>
                 <span>Tách từng đàn (.zip)</span>
               </button>
+              <div class="menu-divider"></div>
+              <div class="menu-group-label">Âm thanh &amp; MIDI</div>
+              <button type="button" class="menu-item accent" id="exportMidiBtn" role="menuitem">
+                <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v10M10 5v10M16 5v10"/><circle cx="4" cy="8.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="10" cy="12.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="16" cy="7.5" r="1.75" fill="currentColor" stroke="none"/></svg>
+                <span>Xuất MIDI đa track (.mid)</span>
+              </button>
+              <button type="button" class="menu-item accent" id="exportMp3Btn" role="menuitem">
+                <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10v0M6.75 6.5v7M10 4v12M13.25 7v6M16.5 9v2"/></svg>
+                <span>Xuất âm thanh (.mp3)</span>
+              </button>
               <button type="button" class="menu-item accent" id="exportWavBtn" role="menuitem">
                 <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10v0M6.75 6.5v7M10 4v12M13.25 7v6M16.5 9v2"/></svg>
                 <span>Xuất âm thanh (.wav)</span>
+              </button>
+              <button type="button" class="menu-item accent" id="exportFlacBtn" role="menuitem">
+                <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10v0M6.75 6.5v7M10 4v12M13.25 7v6M16.5 9v2"/></svg>
+                <span>Xuất Lossless (.flac)</span>
               </button>
               <div class="menu-divider"></div>
               <button type="button" class="menu-item" id="newSheetMenuBtn" role="menuitem">
@@ -763,10 +778,42 @@
               <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 10.5l3.75 3.75L15.5 6.5"/></svg>
               <span>Áp dụng</span>
             </button>
-            <button type="button" id="composerExportBtn" class="export-btn" title="Tải tệp Hybrid JSON (.json)">
-              <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5v9M6.5 9.25L10 12.75l3.5-3.5"/><path d="M4 15.5h12"/></svg>
-              <span>Xuất .json</span>
-            </button>
+            <div class="menu-anchor" id="composerExportMenuAnchor">
+              <button type="button" id="composerExportBtn" class="export-btn" aria-haspopup="true" aria-expanded="false" title="Xuất bản nhạc sang JSON, Skysheet, MIDI, MP3, WAV hoặc FLAC">
+                <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5v9M6.5 9.25L10 12.75l3.5-3.5"/><path d="M4 15.5h12"/></svg>
+                <span>Xuất tệp</span>
+                <svg class="ui-icon ui-icon-trailing" width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 8l4.5 4.5L14.5 8"/></svg>
+              </button>
+              <div class="dropdown-menu hidden" id="composerExportDropdown" role="menu">
+                <div class="menu-group-label">Bản nhạc Sky</div>
+                <button type="button" class="menu-item accent" id="composerExportJsonBtn" role="menuitem">
+                  <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5v9M6.5 9.25L10 12.75l3.5-3.5"/><path d="M4 15.5h12"/></svg>
+                  <span>Lưu bản nhạc (.json)</span>
+                </button>
+                <button type="button" class="menu-item accent" id="composerExportV5Btn" role="menuitem">
+                  <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5v9M6.5 9.25L10 12.75l3.5-3.5"/><path d="M4 15.5h12"/></svg>
+                  <span>Sky Nightly (.skysheet)</span>
+                </button>
+                <div class="menu-divider"></div>
+                <div class="menu-group-label">Âm thanh &amp; MIDI</div>
+                <button type="button" class="menu-item accent" id="composerExportMidiBtn" role="menuitem">
+                  <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v10M10 5v10M16 5v10"/><circle cx="4" cy="8.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="10" cy="12.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="16" cy="7.5" r="1.75" fill="currentColor" stroke="none"/></svg>
+                  <span>Xuất MIDI (.mid)</span>
+                </button>
+                <button type="button" class="menu-item accent" id="composerExportMp3Btn" role="menuitem">
+                  <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10v0M6.75 6.5v7M10 4v12M13.25 7v6M16.5 9v2"/></svg>
+                  <span>Xuất âm thanh (.mp3)</span>
+                </button>
+                <button type="button" class="menu-item accent" id="composerExportWavBtn" role="menuitem">
+                  <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10v0M6.75 6.5v7M10 4v12M13.25 7v6M16.5 9v2"/></svg>
+                  <span>Xuất âm thanh (.wav)</span>
+                </button>
+                <button type="button" class="menu-item accent" id="composerExportFlacBtn" role="menuitem">
+                  <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10v0M6.75 6.5v7M10 4v12M13.25 7v6M16.5 9v2"/></svg>
+                  <span>Xuất Lossless (.flac)</span>
+                </button>
+              </div>
+            </div>
             <button type="button" id="composerExitBtn" title="Đóng Chỉnh sửa (Esc)">
               <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
               <span>Thoát</span>
@@ -1427,6 +1474,28 @@
             <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="13" height="12" rx="1.75"/><path d="M10 4v12M8.25 7h3.5M8.25 10h3.5"/></svg>
             <span>Tách đàn (.zip)</span>
           </button>
+          <div class="menu-anchor" id="midiExportAudioAnchor">
+            <button type="button" id="midiExportAudioBtn" class="export-btn" disabled aria-haspopup="true" aria-expanded="false"
+              title="Kết xuất âm thanh nhạc cụ Sky sang MP3, WAV hoặc FLAC">
+              <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10v0M6.75 6.5v7M10 4v12M13.25 7v6M16.5 9v2"/></svg>
+              <span>Xuất âm thanh</span>
+              <svg class="ui-icon ui-icon-trailing" width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 8l4.5 4.5L14.5 8"/></svg>
+            </button>
+            <div class="dropdown-menu midi-audio-dropdown hidden" id="midiExportAudioDropdown" role="menu">
+              <button type="button" class="menu-item accent" id="midiDownloadMp3Btn" role="menuitem">
+                <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10v0M6.75 6.5v7M10 4v12M13.25 7v6M16.5 9v2"/></svg>
+                <span>Âm thanh (.mp3)</span>
+              </button>
+              <button type="button" class="menu-item accent" id="midiDownloadWavBtn" role="menuitem">
+                <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10v0M6.75 6.5v7M10 4v12M13.25 7v6M16.5 9v2"/></svg>
+                <span>Âm thanh (.wav)</span>
+              </button>
+              <button type="button" class="menu-item accent" id="midiDownloadFlacBtn" role="menuitem">
+                <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10v0M6.75 6.5v7M10 4v12M13.25 7v6M16.5 9v2"/></svg>
+                <span>Lossless (.flac)</span>
+              </button>
+            </div>
+          </div>
         </div>
         <button type="button" id="midiLoadVisualizerBtn" class="primary" disabled style="padding: 8px 16px;">
           <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M6.5 4.75l9.5 5.25-9.5 5.25z" fill="currentColor"/></svg>

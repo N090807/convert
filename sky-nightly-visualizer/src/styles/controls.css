@@ -636,6 +636,7 @@ body.phone-studio .chip-pitch-select {
   z-index: 130;
   min-width: 244px;
   max-width: min(350px, calc(100vw - 28px));
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -684,9 +685,12 @@ body.phone-studio .chip-pitch-select {
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
 
 .task-progress-title {
+  flex: 1 1 80px;
+  min-width: 0;
   font-size: 12px;
   font-weight: 600;
   color: #f8fafc;
@@ -696,11 +700,14 @@ body.phone-studio .chip-pitch-select {
 }
 
 .task-progress-meta {
+  flex: 0 1 56%;
+  min-width: 0;
   font-family: var(--font-mono);
   font-size: 10.5px;
   color: var(--text-muted);
   white-space: nowrap;
-  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .task-progress-track,

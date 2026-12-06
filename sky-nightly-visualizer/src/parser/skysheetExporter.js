@@ -75,11 +75,16 @@ export function composeSongTitleWithInstruments(baseName, instrumentNames = [], 
   return `${title} - ${instSummary}`;
 }
 
-export function sanitizeExportBaseName(sourceFileName, songName) {
-  const rawName = (sourceFileName || songName || 'skysheet')
-    .replace(/\.(json|txt|skysheet|mid|midi)$/i, '')
+export function sanitizeExportBaseName(sourceFileName, songName, maxLen = 100) {
+  let rawName = String(sourceFileName || songName || 'skysheet')
+    .replace(/\.(json|txt|skysheet|mid|midi|wav|mp3|flac|webm)$/i, '')
     .replace(/[\\/:*?"<>|]/g, '_')
+    .replace(/\s+/g, ' ')
     .trim();
+  const limit = Number.isFinite(Number(maxLen)) && Number(maxLen) >= 16 ? Math.floor(Number(maxLen)) : 100;
+  if (rawName.length > limit) {
+    rawName = rawName.slice(0, limit).replace(/[\s._-]+$/g, '').trim();
+  }
   return rawName || 'skysheet';
 }
 
@@ -316,7 +321,10 @@ export function buildSplitLayersEntries(rawJson, song, reverbEnabled, sourceFile
     const tr = tracks[idx];
     if (!tr || !Array.isArray(tr.notes) || tr.notes.length === 0) continue;
     const inst = tr.instrument || {};
-    const rawLabel = (inst.alias || inst.name || `Layer_${idx + 1}`).replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
+    const rawLabel = (inst.alias || inst.name || `Layer_${idx + 1}`)
+      .replace(/[^A-Za-z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 64);
     const fname = `${String(idx + 1).padStart(2, '0')}_${rawLabel || `Layer_${idx + 1}`}.json`;
     const single = buildSingleLayerHybrid(baseSong, tr, idx);
     entries.push({ name: fname, content: JSON.stringify(single, null, 2) });

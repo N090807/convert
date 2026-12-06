@@ -9,6 +9,40 @@ import { store } from '../state/store.js';
 import { saveSettings } from '../state/persistence.js';
 import { svgIcon } from './icons.js';
 
+/**
+ * Position a sidebar dropdown/popover using fixed coordinates on desktop (> 860px)
+ * so .sidebar-scroll vertical scrolling NEVER clips flyout menus horizontally or vertically.
+ * Clears inline positioning on mobile (<= 860px) so the responsive sheet CSS takes over.
+ */
+export function positionSidebarFlyout(triggerEl, panelEl) {
+  if (!triggerEl || !panelEl || typeof window === 'undefined') return;
+  if (window.innerWidth <= 860) {
+    panelEl.style.position = '';
+    panelEl.style.left = '';
+    panelEl.style.right = '';
+    panelEl.style.top = '';
+    panelEl.style.bottom = '';
+    return;
+  }
+  const rect = triggerEl.getBoundingClientRect();
+  const sidebarEl = triggerEl.closest('.app-sidebar');
+  const sbRect = sidebarEl ? sidebarEl.getBoundingClientRect() : rect;
+  const pad = 12;
+
+  panelEl.style.position = 'fixed';
+  panelEl.style.right = 'auto';
+  panelEl.style.bottom = 'auto';
+
+  const panelW = Math.max(248, panelEl.offsetWidth || 280);
+  const panelH = Math.max(120, panelEl.offsetHeight || 260);
+  const left = Math.min(window.innerWidth - panelW - pad, Math.max(pad, Math.round(sbRect.right + 10)));
+  const maxTop = Math.max(pad, window.innerHeight - panelH - pad);
+  const top = Math.max(pad, Math.min(maxTop, Math.round(rect.top)));
+
+  panelEl.style.left = `${left}px`;
+  panelEl.style.top = `${top}px`;
+}
+
 export class SidebarController {
   constructor(el, actions) {
     this.el = el;

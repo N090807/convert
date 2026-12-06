@@ -11,6 +11,7 @@ import { store } from '../state/store.js';
 import { getCachedSampleStats, saveSettings } from '../state/persistence.js';
 import { showToast } from './toast.js';
 import { setButtonIconText } from './icons.js';
+import { positionSidebarFlyout } from './sidebarController.js';
 
 export class HeaderController {
   constructor(el, engine, actions) {
@@ -138,6 +139,7 @@ export class HeaderController {
       if (willOpen) {
         this.el.fileMenuDropdown.classList.remove('hidden');
         this.el.fileMenuBtn.setAttribute('aria-expanded', 'true');
+        positionSidebarFlyout(this.el.fileMenuBtn, this.el.fileMenuDropdown);
       }
     });
 
@@ -167,6 +169,7 @@ export class HeaderController {
         this.el.settingsPopover.classList.remove('hidden');
         this.el.settingsMenuBtn.setAttribute('aria-expanded', 'true');
         this.refreshCacheStats();
+        positionSidebarFlyout(this.el.settingsMenuBtn, this.el.settingsPopover);
       }
     });
 
@@ -252,7 +255,10 @@ export class HeaderController {
     this.el.exportJsonBtn.addEventListener('click', () => this.actions.exportJson());
     this.el.exportV5Btn?.addEventListener('click', () => this.actions.exportV5?.());
     this.el.exportLayersZipBtn?.addEventListener('click', () => this.actions.exportLayersZip?.());
+    this.el.exportMidiBtn?.addEventListener('click', () => this.actions.exportMidi?.());
+    this.el.exportMp3Btn?.addEventListener('click', () => this.actions.exportAudio?.('mp3', this.el.exportMp3Btn));
     this.el.exportWavBtn.addEventListener('click', () => this.actions.exportWav(this.el.exportWavBtn));
+    this.el.exportFlacBtn?.addEventListener('click', () => this.actions.exportAudio?.('flac', this.el.exportFlacBtn));
 
     this.el.viewToggleBtn.addEventListener('click', () => this.actions.toggleViewMode());
 
@@ -433,6 +439,7 @@ export class HeaderController {
     this.el.viewToggleBtn?.classList.toggle('hidden', isSingleLayer);
 
     this.el.songTitle.textContent = song.name;
+    this.el.songTitle.title = song.name;
     if (song.isFreePlay) {
       this.el.metaBpm.classList.add('hidden');
       this.el.metaNotes.classList.add('hidden');

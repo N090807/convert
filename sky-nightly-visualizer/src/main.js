@@ -44,7 +44,7 @@ import {
   triggerBlobDownload
 } from './parser/skysheetExporter.js';
 import { SkyAudioEngine } from './audio/audioEngine.js';
-import { renderSongToWavBlob } from './audio/wavExporter.js';
+import { renderSongToAudioBlob } from './audio/wavExporter.js';
 import { WebMidiInput } from './audio/webMidiInput.js';
 import { workerClient } from './workers/workerClient.js';
 import { waitNextPaint, yieldToMain } from './utils/asyncYield.js';
@@ -136,7 +136,10 @@ function gatherElements() {
     exportJsonBtn: byId('exportJsonBtn'),
     exportV5Btn: byId('exportV5Btn'),
     exportLayersZipBtn: byId('exportLayersZipBtn'),
+    exportMidiBtn: byId('exportMidiBtn'),
+    exportMp3Btn: byId('exportMp3Btn'),
     exportWavBtn: byId('exportWavBtn'),
+    exportFlacBtn: byId('exportFlacBtn'),
 
     midiStudioModal: byId('midiStudioModal'),
     midiStudioCloseBtn: byId('midiStudioCloseBtn'),
@@ -172,6 +175,12 @@ function gatherElements() {
     midiDownloadHybridBtn: byId('midiDownloadHybridBtn'),
     midiDownloadV5Btn: byId('midiDownloadV5Btn'),
     midiDownloadZipBtn: byId('midiDownloadZipBtn'),
+    midiExportAudioAnchor: byId('midiExportAudioAnchor'),
+    midiExportAudioBtn: byId('midiExportAudioBtn'),
+    midiExportAudioDropdown: byId('midiExportAudioDropdown'),
+    midiDownloadMp3Btn: byId('midiDownloadMp3Btn'),
+    midiDownloadWavBtn: byId('midiDownloadWavBtn'),
+    midiDownloadFlacBtn: byId('midiDownloadFlacBtn'),
 
     playlistMenuAnchor: byId('playlistMenuAnchor'),
     playlistMenuBtn: byId('playlistMenuBtn'),
@@ -318,7 +327,15 @@ function gatherElements() {
     composerRedoBtn: byId('composerRedoBtn'),
     composerPlayBtn: byId('composerPlayBtn'),
     composerApplyBtn: byId('composerApplyBtn'),
+    composerExportMenuAnchor: byId('composerExportMenuAnchor'),
     composerExportBtn: byId('composerExportBtn'),
+    composerExportDropdown: byId('composerExportDropdown'),
+    composerExportJsonBtn: byId('composerExportJsonBtn'),
+    composerExportV5Btn: byId('composerExportV5Btn'),
+    composerExportMidiBtn: byId('composerExportMidiBtn'),
+    composerExportMp3Btn: byId('composerExportMp3Btn'),
+    composerExportWavBtn: byId('composerExportWavBtn'),
+    composerExportFlacBtn: byId('composerExportFlacBtn'),
     composerExitBtn: byId('composerExitBtn'),
     composerAddLayerBtn: byId('composerAddLayerBtn'),
     composerLayerList: byId('composerLayerList'),
@@ -569,7 +586,10 @@ function bootstrap() {
           el.mergedView?.classList.add('hidden');
           el.songBadges?.classList.add('hidden');
           el.viewToggleBtn?.classList.add('hidden');
-          if (el.songTitle) el.songTitle.textContent = 'Sky Visualizer';
+          if (el.songTitle) {
+            el.songTitle.textContent = 'Sky Visualizer';
+            el.songTitle.title = '';
+          }
           store.setState({ song: null, rawJson: null, focusLayer: -1 }, 'song:loaded', null);
         }
       }
@@ -1146,43 +1166,88 @@ function bootstrap() {
       }
     },
 
-    async exportWav(btnEl) {
+    async exportMidi(songOverride = null, sourceFileNameOverride = null) {
       const s = store.getState();
-      if (!s.song) {
-        showToast('Hãy mở tệp Skysheet .json trước khi xuất audio', { type: 'warn' });
+      const targetSong = songOverride || s.song;
+      if (!targetSong || targetSong.isFreePlay) {
+        showToast('Hãy mở bản nhạc trước khi xuất MIDI (.mid)', { type: 'warn' });
+        return;
+      }
+      try {
+        const midiBuffer = await taskProgress.run(
+          'Xuất MIDI đa track (.mid)',
+          (update) => workerClient.exportMidi(
+            targetSong,
+            {
+              playbackRate: engine.playbackRate || 1.0,
+              transposeSemitones: engine.transposeSemitones || 0,
+              globalSustainEnabled: engine.globalSustainEnabled,
+              stereoAutoStage: engine.stereoAutoStage
+            },
+            (pct, stage) => update(pct, stage)
+          ),
+          { detail: targetSong.name }
+        );
+        const blob = new Blob([midiBuffer], { type: 'audio/midi' });
+        const outName = `${sanitizeExportBaseName(targetSong.name, sourceFileNameOverride || s.sourceFileName)}.mid`;
+        triggerBlobDownload(blob, outName);
+        const kb = (blob.size / 1024).toFixed(1);
+        showToast(`Đã xuất MIDI: ${outName} (${kb} KB)`, { duration: 3400, type: 'success' });
+      } catch (err) {
+        console.error(err);
+        showToast(`Lỗi xuất MIDI: ${err.message}`, { duration: 4000, type: 'error' });
+      }
+    },
+
+    async exportAudio(format = 'wav', btnEl = null, { songOverride = null, sourceFileNameOverride = null } = {}) {
+      const s = store.getState();
+      const targetSong = songOverride || s.song;
+      const fmt = String(format || 'wav').toLowerCase();
+      const fmtUpper = fmt.toUpperCase();
+      if (!targetSong || targetSong.isFreePlay) {
+        showToast(`Hãy mở bản nhạc trước khi xuất âm thanh .${fmt}`, { type: 'warn' });
         return;
       }
       if (btnEl) btnEl.disabled = true;
       const prevHtml = btnEl ? btnEl.innerHTML : '';
-      if (btnEl) btnEl.textContent = 'Đang kết xuất WAV...';
+      if (btnEl) btnEl.textContent = `Đang xuất ${fmtUpper}...`;
 
       try {
-        const wavBlob = await taskProgress.run(
-          'Xuất âm thanh (.wav)',
+        const { blob, ext } = await taskProgress.run(
+          `Xuất âm thanh (.${fmt})`,
           async (update) => {
             update(2, 'Kiểm tra bộ mẫu âm thanh');
             await ensureCachedSamplesRestored();
-            return renderSongToWavBlob(engine, {
+            return renderSongToAudioBlob(engine, fmt, {
+              song: targetSong,
+              kbps: 192,
               onProgress: (pct, stage) => update(pct, stage),
-              encodeOffThread: (channels, sr, onEncPct) =>
-                workerClient.encodeWav16Bit(channels, sr, (p) => onEncPct?.(p))
+              encodeOffThread: (channels, sr, onEncPct) => {
+                if (fmt === 'mp3') return workerClient.encodeMp3(channels, sr, { kbps: 192 }, (p) => onEncPct?.(p));
+                if (fmt === 'flac') return workerClient.encodeFlac16Bit(channels, sr, (p) => onEncPct?.(p));
+                return workerClient.encodeWav16Bit(channels, sr, (p) => onEncPct?.(p));
+              }
             });
           },
-          { detail: s.song.name }
+          { detail: targetSong.name }
         );
-        const outName = `${sanitizeExportBaseName(s.song.name, s.sourceFileName)}_mix.wav`;
-        triggerBlobDownload(wavBlob, outName);
-        const mb = (wavBlob.size / (1024 * 1024)).toFixed(1);
-        showToast(`Đã xuất audio: ${outName} (${mb} MB)`, { duration: 3600, type: 'success' });
+        const outName = `${sanitizeExportBaseName(targetSong.name, sourceFileNameOverride || s.sourceFileName)}_mix.${ext}`;
+        triggerBlobDownload(blob, outName);
+        const mb = (blob.size / (1024 * 1024)).toFixed(1);
+        showToast(`Đã xuất ${fmtUpper}: ${outName} (${mb} MB)`, { duration: 3600, type: 'success' });
       } catch (err) {
         console.error(err);
-        showToast(`Lỗi kết xuất WAV: ${err.message}`, { duration: 4000, type: 'error' });
+        showToast(`Lỗi kết xuất ${fmtUpper}: ${err.message}`, { duration: 4000, type: 'error' });
       } finally {
         if (btnEl) {
           btnEl.disabled = false;
           btnEl.innerHTML = prevHtml;
         }
       }
+    },
+
+    async exportWav(btnEl) {
+      return actions.exportAudio('wav', btnEl);
     },
 
     setFocusLayer(idx, { silent = false } = {}) {

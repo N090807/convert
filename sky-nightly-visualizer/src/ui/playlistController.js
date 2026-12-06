@@ -12,6 +12,7 @@ import {
 } from '../state/persistence.js';
 import { showToast } from './toast.js';
 import { svgIcon, setButtonIconText } from './icons.js';
+import { positionSidebarFlyout } from './sidebarController.js';
 
 export class PlaylistController {
   constructor(el, actions) {
@@ -46,6 +47,7 @@ export class PlaylistController {
           this.el.playlistPopover.classList.remove('hidden');
           this.el.playlistMenuBtn.setAttribute('aria-expanded', 'true');
           this.render();
+          positionSidebarFlyout(this.el.playlistMenuBtn, this.el.playlistPopover);
         }
       });
     }

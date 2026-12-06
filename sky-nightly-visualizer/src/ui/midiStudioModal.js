@@ -7,7 +7,9 @@
 
 import { BUILTIN_INSTRUMENTS } from '../config/instruments.js';
 import { formatTime } from '../config/skyConstants.js';
+import { parseSkysheet } from '../parser/skysheetParser.js';
 import {
+  cleanFileBaseTitle,
   exportModifiedSkysheet,
   exportPureV5Skysheet,
   triggerBlobDownload
@@ -138,7 +140,13 @@ export class MidiStudioModal {
     this.el.midiStudioModal.classList.remove('hidden');
   }
 
+  closeAudioExportMenu() {
+    this.el.midiExportAudioDropdown?.classList.add('hidden');
+    this.el.midiExportAudioBtn?.setAttribute('aria-expanded', 'false');
+  }
+
   close() {
+    this.closeAudioExportMenu();
     this.stopWavPreview();
     if (!this.el.midiStudioModal) return;
     this.el.midiStudioModal.classList.add('hidden');
@@ -362,6 +370,42 @@ export class MidiStudioModal {
         showToast(`Lỗi xuất ZIP: ${err.message}`, { type: 'error' });
       } finally {
         this.setActionButtonsEnabled(Boolean(this.state.lastResult && !this.state.busy));
+      }
+    });
+
+    this.el.midiExportAudioBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!this.state.lastResult || this.state.busy || !this.el.midiExportAudioDropdown) return;
+      const willOpen = this.el.midiExportAudioDropdown.classList.contains('hidden');
+      this.closeAudioExportMenu();
+      if (willOpen) {
+        this.el.midiExportAudioDropdown.classList.remove('hidden');
+        this.el.midiExportAudioBtn.setAttribute('aria-expanded', 'true');
+      }
+    });
+
+    const bindAudioExport = (btnEl, fmt) => {
+      btnEl?.addEventListener('click', async () => {
+        this.closeAudioExportMenu();
+        if (!this.state.lastResult || this.state.busy) return;
+        try {
+          const parsed = parseSkysheet(this.state.lastResult.skysheetJson);
+          await this.actions.exportAudio?.(fmt, btnEl, {
+            songOverride: parsed,
+            sourceFileNameOverride: this.state.fileName
+          });
+        } catch (err) {
+          showToast(`Lỗi xuất ${fmt.toUpperCase()}: ${err.message}`, { type: 'error' });
+        }
+      });
+    };
+    bindAudioExport(this.el.midiDownloadMp3Btn, 'mp3');
+    bindAudioExport(this.el.midiDownloadWavBtn, 'wav');
+    bindAudioExport(this.el.midiDownloadFlacBtn, 'flac');
+
+    document.addEventListener('click', (e) => {
+      if (this.el.midiExportAudioAnchor && !this.el.midiExportAudioAnchor.contains(e.target)) {
+        this.closeAudioExportMenu();
       }
     });
   }
@@ -611,17 +655,30 @@ export class MidiStudioModal {
     const s = this.state.summary;
     if (!s) {
       this.el.midiDropCard?.classList.remove('has-file');
-      if (this.el.midiSourceName) this.el.midiSourceName.textContent = 'Chưa chọn tệp .mid / .midi';
-      if (this.el.midiSourceMeta) this.el.midiSourceMeta.textContent = 'Kéo-thả trực tiếp vào đây hoặc bấm Chọn tệp';
+      if (this.el.midiSourceName) {
+        this.el.midiSourceName.textContent = 'Chưa chọn tệp .mid / .midi';
+        this.el.midiSourceName.title = '';
+      }
+      if (this.el.midiSourceMeta) {
+        this.el.midiSourceMeta.textContent = 'Kéo-thả trực tiếp vào đây hoặc bấm Chọn tệp';
+        this.el.midiSourceMeta.title = '';
+      }
       return;
     }
     this.el.midiDropCard?.classList.add('has-file');
-    if (this.el.midiSourceName) this.el.midiSourceName.textContent = `${s.songName} (${this.state.fileName})`;
+    const cleanFileBase = cleanFileBaseTitle(this.state.fileName);
+    const sameName = cleanFileBase && s.songName && cleanFileBase.toLowerCase() === s.songName.trim().toLowerCase();
+    const displayTitle = sameName ? this.state.fileName : `${s.songName} (${this.state.fileName})`;
+    if (this.el.midiSourceName) {
+      this.el.midiSourceName.textContent = displayTitle;
+      this.el.midiSourceName.title = displayTitle;
+    }
     const pedalTag = s.hasPedalEvents ? ' · Có CC64 Pedal' : '';
     const tempoTag = s.tempoChangeCount > 1 ? ` · ${s.tempoChangeCount} mốc tempo` : '';
+    const metaText = `${formatTime(s.durationMs)} · ${s.dominantBpm} BPM · ${s.sourceTracks.length} track · ${s.totalNotes.toLocaleString()} nốt gốc${pedalTag}${tempoTag}`;
     if (this.el.midiSourceMeta) {
-      this.el.midiSourceMeta.textContent =
-        `${formatTime(s.durationMs)} · ${s.dominantBpm} BPM · ${s.sourceTracks.length} track · ${s.totalNotes.toLocaleString()} nốt gốc${pedalTag}${tempoTag}`;
+      this.el.midiSourceMeta.textContent = metaText;
+      this.el.midiSourceMeta.title = metaText;
     }
   }
 
@@ -717,11 +774,16 @@ export class MidiStudioModal {
       this.el.midiLoadVisualizerBtn,
       this.el.midiDownloadHybridBtn,
       this.el.midiDownloadV5Btn,
-      this.el.midiDownloadZipBtn
+      this.el.midiDownloadZipBtn,
+      this.el.midiExportAudioBtn,
+      this.el.midiDownloadMp3Btn,
+      this.el.midiDownloadWavBtn,
+      this.el.midiDownloadFlacBtn
     ];
     for (const b of btns) {
       if (b) b.disabled = !enabled;
     }
+    if (!enabled) this.closeAudioExportMenu();
   }
 
   async recomputePreview({ pedalChanged = false } = {}) {

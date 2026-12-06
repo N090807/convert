@@ -27,6 +27,8 @@ body.composer-active .controls-dock {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
   padding: 7px 11px;
   border-radius: var(--radius);
   background: var(--bg-card);
@@ -35,17 +37,30 @@ body.composer-active .controls-dock {
   flex-shrink: 0;
 }
 
-.composer-meta-group,
+.composer-meta-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
 .composer-action-group {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 .composer-title-input {
+  flex: 0 1 190px;
   width: 190px;
+  min-width: 100px;
   max-width: 100%;
+  text-overflow: ellipsis;
   padding: 5px 9px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);

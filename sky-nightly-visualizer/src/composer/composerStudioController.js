@@ -13,7 +13,7 @@ import { PITCH_OFFSETS, getKeyboardLayout } from '../config/skyConstants.js';
 import { getLayerColorEntry } from '../config/palette.js';
 import { store } from '../state/store.js';
 import { parseSkysheet } from '../parser/skysheetParser.js';
-import { exportModifiedSkysheet, sanitizeExportBaseName } from '../parser/skysheetExporter.js';
+import { exportModifiedSkysheet, exportPureV5Skysheet, sanitizeExportBaseName } from '../parser/skysheetExporter.js';
 import { canvasManager } from '../renderer/canvasManager.js';
 import { hitTestSkyKey, renderSkyBoard } from '../renderer/skyBoardRenderer.js';
 import { WaterfallFxPool, dampScroll } from '../renderer/waterfallFx.js';
@@ -279,6 +279,7 @@ export class ComposerStudioController {
 
   close({ applied = false } = {}) {
     if (!this.active) return;
+    this.closeExportMenu();
     this.stopPreview();
     this.active = false;
     this.dragState = null;
@@ -311,11 +312,60 @@ export class ComposerStudioController {
     this.el.openComposerBtn?.classList.remove('active');
   }
 
+  closeExportMenu() {
+    this.el.composerExportDropdown?.classList.add('hidden');
+    this.el.composerExportBtn?.setAttribute('aria-expanded', 'false');
+  }
+
   bindEvents() {
     this.el.composerExitBtn?.addEventListener('click', () => this.close({ applied: false }));
     this.el.composerPlayBtn?.addEventListener('click', () => this.togglePreviewPlay());
     this.el.composerApplyBtn?.addEventListener('click', () => this.applyToPlayer());
-    this.el.composerExportBtn?.addEventListener('click', () => this.exportJson());
+
+    this.el.composerExportBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!this.el.composerExportDropdown) {
+        this.exportJson();
+        return;
+      }
+      const willOpen = this.el.composerExportDropdown.classList.contains('hidden');
+      this.closeExportMenu();
+      if (willOpen) {
+        this.el.composerExportDropdown.classList.remove('hidden');
+        this.el.composerExportBtn.setAttribute('aria-expanded', 'true');
+      }
+    });
+
+    this.el.composerExportJsonBtn?.addEventListener('click', () => {
+      this.closeExportMenu();
+      this.exportJson();
+    });
+    this.el.composerExportV5Btn?.addEventListener('click', () => {
+      this.closeExportMenu();
+      this.exportV5();
+    });
+    this.el.composerExportMidiBtn?.addEventListener('click', () => {
+      this.closeExportMenu();
+      this.exportMidi();
+    });
+    this.el.composerExportMp3Btn?.addEventListener('click', () => {
+      this.closeExportMenu();
+      this.exportAudioFormat('mp3', this.el.composerExportMp3Btn);
+    });
+    this.el.composerExportWavBtn?.addEventListener('click', () => {
+      this.closeExportMenu();
+      this.exportAudioFormat('wav', this.el.composerExportWavBtn);
+    });
+    this.el.composerExportFlacBtn?.addEventListener('click', () => {
+      this.closeExportMenu();
+      this.exportAudioFormat('flac', this.el.composerExportFlacBtn);
+    });
+
+    document.addEventListener('click', (e) => {
+      if (this.el.composerExportMenuAnchor && !this.el.composerExportMenuAnchor.contains(e.target)) {
+        this.closeExportMenu();
+      }
+    });
 
     this.el.composerTitleInput?.addEventListener('change', () => {
       const val = this.el.composerTitleInput.value.trim() || 'Bản nhạc';
@@ -1154,6 +1204,36 @@ export class ComposerStudioController {
     );
     const outName = exportModifiedSkysheet(hybrid, null, reverbFlag, docName);
     showToast(`Đã xuất tệp Hybrid JSON: ${outName}`, { type: 'success' });
+  }
+
+  async exportV5() {
+    const docName = this.history.doc.name;
+    const reverbFlag = Boolean(this.history.doc.reverb);
+    const hybrid = await taskProgress.run(
+      'Xuất Sky Nightly (.skysheet)',
+      (update) => workerClient.compileComposerDoc(this.history.doc, 100, (pct, stage) => update(pct, stage)),
+      { detail: docName }
+    );
+    const outName = exportPureV5Skysheet(hybrid, null, reverbFlag, docName);
+    showToast(`Đã xuất .skysheet (v5): ${outName}`, { type: 'success' });
+  }
+
+  async exportMidi() {
+    const docName = this.history.doc.name;
+    const hybrid = await workerClient.compileComposerDoc(this.history.doc, 100);
+    const parsed = parseSkysheet(hybrid);
+    await this.actions.exportMidi?.(parsed, docName);
+  }
+
+  async exportAudioFormat(format, btnEl) {
+    this.stopPreview();
+    const docName = this.history.doc.name;
+    const hybrid = await workerClient.compileComposerDoc(this.history.doc, 100);
+    const parsed = parseSkysheet(hybrid);
+    await this.actions.exportAudio?.(format, btnEl, {
+      songOverride: parsed,
+      sourceFileNameOverride: docName
+    });
   }
 
   handleKeyDown(e) {

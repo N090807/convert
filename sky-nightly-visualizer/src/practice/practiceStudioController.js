@@ -492,6 +492,7 @@ export class PracticeStudioController {
 
     if (this.el.practiceSongName) {
       this.el.practiceSongName.textContent = s.song.name;
+      this.el.practiceSongName.title = s.song.name;
     }
     if (this.el.practiceTotalTime) {
       this.el.practiceTotalTime.textContent = formatTime(s.song.durationMs);
@@ -671,10 +672,14 @@ export class PracticeStudioController {
     const layer = song?.layers?.[this.layerIdx];
     if (!layer) return;
     if (this.el.practiceLayerName) {
-      this.el.practiceLayerName.textContent = `#${this.layerIdx + 1} · ${layer.alias}`;
+      const txt = `#${this.layerIdx + 1} · ${layer.alias}`;
+      this.el.practiceLayerName.textContent = txt;
+      this.el.practiceLayerName.title = txt;
     }
     if (this.el.practiceInstName) {
-      this.el.practiceInstName.textContent = `${layer.name} [${layer.pitch}]`;
+      const txt = `${layer.displayName || layer.name} [${layer.pitch}]`;
+      this.el.practiceInstName.textContent = txt;
+      this.el.practiceInstName.title = txt;
     }
   }
 

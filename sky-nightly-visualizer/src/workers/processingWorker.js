@@ -22,6 +22,8 @@ import {
   autoSynthesizeAndAuditMidi
 } from '../audio/midiWavAudit.js';
 import { encodeWavChannels16Bit } from '../audio/wavExporter.js';
+import { encodeFlacChannels16Bit, encodeMp3Channels } from '../audio/audioFormatEncoders.js';
+import { encodeSongToMidiBytes } from '../audio/midiExporter.js';
 import {
   importSkysheetToComposerDoc,
   compileComposerDocToHybrid,
@@ -81,7 +83,7 @@ function runConvertFromSession(options) {
   });
 }
 
-function handleOperation(op, payload, reportProgress) {
+async function handleOperation(op, payload, reportProgress) {
   const transfer = [];
 
   if (op === 'midi:studioLoad') {
@@ -308,6 +310,35 @@ function handleOperation(op, payload, reportProgress) {
     return { data: { wavBuffer }, transfer };
   }
 
+  if (op === 'audio:encodeMp3') {
+    const { channels, sampleRate, kbps = 192 } = payload;
+    const mp3Buffer = await encodeMp3Channels(channels, sampleRate, {
+      kbps,
+      onProgress: (p) => reportProgress(p, `Đang nén MP3 ${kbps} kbps`)
+    });
+    transfer.push(mp3Buffer);
+    return { data: { audioBuffer: mp3Buffer }, transfer };
+  }
+
+  if (op === 'audio:encodeFlac') {
+    const { channels, sampleRate } = payload;
+    const flacBuffer = encodeFlacChannels16Bit(channels, sampleRate, (p) => {
+      reportProgress(p, 'Đang nén FLAC Lossless');
+    });
+    transfer.push(flacBuffer);
+    return { data: { audioBuffer: flacBuffer }, transfer };
+  }
+
+  if (op === 'export:midi') {
+    const { songSnapshot, options = {} } = payload;
+    const midiBytes = encodeSongToMidiBytes(songSnapshot, {
+      ...options,
+      onProgress: (p, stage) => reportProgress(p, stage)
+    });
+    transfer.push(midiBytes.buffer);
+    return { data: { midiBuffer: midiBytes.buffer }, transfer };
+  }
+
   if (op === 'export:splitZip') {
     const { rawJson, songSnapshot, reverbEnabled, sourceFileName } = payload;
     reportProgress(18, 'Đang tách từng tầng khớp 0ms');
@@ -363,7 +394,7 @@ function handleOperation(op, payload, reportProgress) {
   throw new Error(`Tác vụ worker không hỗ trợ: ${op}`);
 }
 
-self.onmessage = (event) => {
+self.onmessage = async (event) => {
   const { id, op, payload } = event.data || {};
   if (id === undefined || !op) return;
 
@@ -373,7 +404,7 @@ self.onmessage = (event) => {
   };
 
   try {
-    const { data, transfer } = handleOperation(op, payload, reportProgress);
+    const { data, transfer } = await handleOperation(op, payload, reportProgress);
     self.postMessage({ type: 'result', id, data }, transfer);
   } catch (err) {
     self.postMessage({

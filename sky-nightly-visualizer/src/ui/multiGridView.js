@@ -163,7 +163,7 @@ export class MultiGridView {
       populatePitchSelect(pitchSelect, layer.pitch);
 
       subEl.append(idxSpan, instSelect, pitchSelect);
-      titleWrap.append(aliasEl, subEl);
+      titleWrap.append(aliasEl);
       idWrap.append(iconBadge, titleWrap);
 
       const controls = document.createElement('div');
@@ -289,7 +289,7 @@ export class MultiGridView {
       canvasWrap.appendChild(canvas);
       canvasManager.register(canvas);
 
-      card.append(head, volRow, canvasWrap);
+      card.append(head, subEl, volRow, canvasWrap);
       this.containerEl.appendChild(card);
 
       // Bind events

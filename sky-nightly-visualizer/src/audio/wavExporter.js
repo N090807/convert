@@ -6,6 +6,7 @@
 import { REVERB_PRESETS } from '../config/skyConstants.js';
 import { createFrameBudgetYielder } from '../utils/asyncYield.js';
 import { createImpulseResponse } from './audioEngine.js';
+import { encodeFlacChannels16Bit, encodeMp3Channels } from './audioFormatEncoders.js';
 
 /**
  * Pure 16-bit PCM WAV encoder (Worker & Node safe).
@@ -72,19 +73,30 @@ export function encodeAudioBufferToWav(audioBuffer) {
   return new Blob([buffer], { type: 'audio/wav' });
 }
 
-export async function renderSongToWavBlob(engine, opts = {}) {
+export async function renderSongToStereoPcm(engine, opts = {}) {
   const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
-  const encodeOffThread = typeof opts.encodeOffThread === 'function' ? opts.encodeOffThread : null;
+  const targetSong = opts.song || engine.song;
 
-  if (!engine.song) throw new Error('Chưa có bài nhạc để xuất.');
+  if (!targetSong) throw new Error('Chưa có bài nhạc để xuất.');
   const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   if (!OfflineCtx) throw new Error('Trình duyệt không hỗ trợ OfflineAudioContext.');
 
-  if (onProgress) onProgress(4, 'Đang khởi tạo bộ trộn offline');
+  if (onProgress) onProgress(3, 'Kiểm tra bộ mẫu nhạc cụ Sky');
+  if (typeof location !== 'undefined' && location.protocol !== 'file:' && typeof engine.autoFetchSamples === 'function') {
+    const instNames = [...new Set(targetSong.layers.map((l) => l.name).filter(Boolean))];
+    const missing = instNames.filter((n) => !engine.hasSampleForInstrument(n));
+    if (missing.length > 0) {
+      try {
+        await engine.autoFetchSamples(missing);
+      } catch (_) {}
+    }
+  }
+
+  if (onProgress) onProgress(6, 'Đang khởi tạo bộ trộn offline');
 
   const sampleRate = engine.ctx ? engine.ctx.sampleRate : 44100;
   const rate = engine.playbackRate || 1.0;
-  const songDurSec = (engine.song.durationMs / 1000) / rate;
+  const songDurSec = (targetSong.durationMs / 1000) / rate;
   const preset = REVERB_PRESETS[engine.reverbPreset] || REVERB_PRESETS.forest;
   const reverbGain = engine.getEffectiveReverbSendGain();
   const tailSec = reverbGain > 0 ? Math.max(2.6, preset.duration + 0.8) : 2.2;
@@ -117,10 +129,22 @@ export async function renderSongToWavBlob(engine, opts = {}) {
   compressor.connect(masterGain);
   masterGain.connect(offCtx.destination);
 
+  const anySolo = targetSong.layers.some((l) => l && l.solo);
+  const isAudible = (idx) => {
+    const l = targetSong.layers[idx];
+    if (!l) return false;
+    return anySolo ? Boolean(l.solo) : !l.muted;
+  };
+  const isSustained = (idx) => {
+    if (!engine.globalSustainEnabled) return false;
+    const l = targetSong.layers[idx];
+    return Boolean(l && l.sustainEnabled);
+  };
+
   const supportsPanner = typeof offCtx.createStereoPanner === 'function';
-  const layerGains = engine.song.layers.map((layer, idx) => {
+  const layerGains = targetSong.layers.map((layer, idx) => {
     const g = offCtx.createGain();
-    const audible = engine.isLayerAudible(idx);
+    const audible = isAudible(idx);
     const target = audible ? Math.max(0, (layer.volume / 100) * 0.44) : 0;
     g.gain.setValueAtTime(target, 0);
 
@@ -140,7 +164,7 @@ export async function renderSongToWavBlob(engine, opts = {}) {
     return g;
   });
 
-  const notes = engine.song.notes;
+  const notes = targetSong.notes;
   const startPadSec = 0.06;
   const transpose = engine.transposeSemitones || 0;
   const maybeYield = createFrameBudgetYielder(10);
@@ -150,19 +174,19 @@ export async function renderSongToWavBlob(engine, opts = {}) {
     if (i > 0 && (i & 63) === 0) {
       const yielded = await maybeYield();
       if (yielded && onProgress) {
-        const pct = 5 + Math.round((i / Math.max(1, totalNotes)) * 32);
+        const pct = 7 + Math.round((i / Math.max(1, totalNotes)) * 31);
         onProgress(pct, `Đang dựng nốt âm thanh (${i.toLocaleString()} / ${totalNotes.toLocaleString()})`);
       }
     }
     const note = notes[i];
-    if (!engine.isLayerAudible(note.layer)) continue;
-    const layer = engine.song.layers[note.layer];
+    if (!isAudible(note.layer)) continue;
+    const layer = targetSong.layers[note.layer];
     const dest = layerGains[note.layer];
     if (!layer || !dest) continue;
 
     const tSec = startPadSec + (note.time / 1000) / rate;
     const holdSec = note.durationMs > 0 ? (note.durationMs / 1000) / rate : 0;
-    const sustain = engine.isLayerSustained(note.layer);
+    const sustain = isSustained(note.layer);
     const instKey = layer.name.toLowerCase();
     const resolved = engine.sampleLoader.resolveSampleForPlayback(layer.name, note.key);
 
@@ -214,15 +238,50 @@ export async function renderSongToWavBlob(engine, opts = {}) {
     channels.push(renderedBuffer.getChannelData(ch).slice(0));
   }
 
+  return { channels, sampleRate: renderedBuffer.sampleRate };
+}
+
+export async function renderSongToAudioBlob(engine, format = 'wav', opts = {}) {
+  const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
+  const encodeOffThread = typeof opts.encodeOffThread === 'function' ? opts.encodeOffThread : null;
+  const fmt = String(format || 'wav').toLowerCase();
+
+  const { channels, sampleRate } = await renderSongToStereoPcm(engine, {
+    song: opts.song,
+    onProgress
+  });
+
+  if (fmt === 'mp3') {
+    const kbps = opts.kbps || 192;
+    if (onProgress) onProgress(76, `Đang nén MP3 ${kbps} kbps`);
+    const mapPct = onProgress ? (p) => onProgress(76 + Math.round(p * 0.24), `Đang nén MP3 ${kbps} kbps`) : null;
+    const buf = encodeOffThread
+      ? await encodeOffThread(channels, sampleRate, mapPct)
+      : await encodeMp3Channels(channels, sampleRate, { kbps, onProgress: mapPct });
+    if (onProgress) onProgress(100, 'Hoàn tất xuất MP3');
+    return { blob: new Blob([buf], { type: 'audio/mpeg' }), ext: 'mp3', mime: 'audio/mpeg' };
+  }
+
+  if (fmt === 'flac') {
+    if (onProgress) onProgress(76, 'Đang nén FLAC Lossless');
+    const mapPct = onProgress ? (p) => onProgress(76 + Math.round(p * 0.24), 'Đang nén FLAC Lossless') : null;
+    const buf = encodeOffThread
+      ? await encodeOffThread(channels, sampleRate, mapPct)
+      : encodeFlacChannels16Bit(channels, sampleRate, mapPct);
+    if (onProgress) onProgress(100, 'Hoàn tất xuất FLAC');
+    return { blob: new Blob([buf], { type: 'audio/flac' }), ext: 'flac', mime: 'audio/flac' };
+  }
+
   if (onProgress) onProgress(76, 'Đang đóng gói WAV 16-bit');
-  const mapEncodePct = onProgress
-    ? (p) => onProgress(76 + Math.round(p * 0.24), 'Đang đóng gói WAV 16-bit')
-    : null;
-
+  const mapPct = onProgress ? (p) => onProgress(76 + Math.round(p * 0.24), 'Đang đóng gói WAV 16-bit') : null;
   const wavBuffer = encodeOffThread
-    ? await encodeOffThread(channels, renderedBuffer.sampleRate, mapEncodePct)
-    : encodeWavChannels16Bit(channels, renderedBuffer.sampleRate, mapEncodePct);
-
+    ? await encodeOffThread(channels, sampleRate, mapPct)
+    : encodeWavChannels16Bit(channels, sampleRate, mapPct);
   if (onProgress) onProgress(100, 'Hoàn tất xuất WAV');
-  return new Blob([wavBuffer], { type: 'audio/wav' });
+  return { blob: new Blob([wavBuffer], { type: 'audio/wav' }), ext: 'wav', mime: 'audio/wav' };
+}
+
+export async function renderSongToWavBlob(engine, opts = {}) {
+  const { blob } = await renderSongToAudioBlob(engine, 'wav', opts);
+  return blob;
 }

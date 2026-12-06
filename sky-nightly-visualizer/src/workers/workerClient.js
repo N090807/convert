@@ -17,6 +17,8 @@ import {
   stripTrailingInstrumentSuffix
 } from '../parser/skysheetExporter.js';
 import { encodeWavChannels16Bit } from '../audio/wavExporter.js';
+import { encodeFlacChannels16Bit, encodeMp3Channels } from '../audio/audioFormatEncoders.js';
+import { encodeSongToMidiBytes } from '../audio/midiExporter.js';
 import {
   importSkysheetToComposerDoc,
   compileComposerDocToHybrid,
@@ -102,6 +104,30 @@ async function runFallbackOperation(op, payload, onProgress) {
       report(p, 'Đang đóng gói WAV 16-bit');
     });
     return { wavBuffer };
+  }
+
+  if (op === 'audio:encodeMp3') {
+    const kbps = payload.kbps || 192;
+    const audioBuffer = await encodeMp3Channels(payload.channels, payload.sampleRate, {
+      kbps,
+      onProgress: (p) => report(p, `Đang nén MP3 ${kbps} kbps`)
+    });
+    return { audioBuffer };
+  }
+
+  if (op === 'audio:encodeFlac') {
+    const audioBuffer = encodeFlacChannels16Bit(payload.channels, payload.sampleRate, (p) => {
+      report(p, 'Đang nén FLAC Lossless');
+    });
+    return { audioBuffer };
+  }
+
+  if (op === 'export:midi') {
+    const midiBytes = encodeSongToMidiBytes(payload.songSnapshot, {
+      ...(payload.options || {}),
+      onProgress: (p, stage) => report(p, stage)
+    });
+    return { midiBuffer: midiBytes.buffer };
   }
 
   if (op === 'export:splitZip') {
@@ -458,6 +484,60 @@ export const workerClient = {
       { transfer, onProgress }
     );
     return res.wavBuffer;
+  },
+
+  async encodeMp3(channels, sampleRate, opts = {}, onProgress = null) {
+    const copies = channels.map((ch) => (ch instanceof Float32Array ? ch.slice(0) : new Float32Array(ch)));
+    const transfer = copies.map((c) => c.buffer);
+    const res = await runWorkerTask(
+      'audio:encodeMp3',
+      { channels: copies, sampleRate, kbps: opts.kbps || 192 },
+      { transfer, onProgress }
+    );
+    return res.audioBuffer;
+  },
+
+  async encodeFlac16Bit(channels, sampleRate, onProgress = null) {
+    const copies = channels.map((ch) => (ch instanceof Float32Array ? ch.slice(0) : new Float32Array(ch)));
+    const transfer = copies.map((c) => c.buffer);
+    const res = await runWorkerTask(
+      'audio:encodeFlac',
+      { channels: copies, sampleRate },
+      { transfer, onProgress }
+    );
+    return res.audioBuffer;
+  },
+
+  async exportMidi(song, options = {}, onProgress = null) {
+    const songSnapshot = {
+      name: song?.name || 'Skysheet',
+      bpm: song?.bpm || 120,
+      pitch: song?.pitch || 'C',
+      layers: (song?.layers || []).map((l) => ({
+        name: l.name,
+        displayName: l.displayName,
+        alias: l.alias,
+        pitch: l.pitch,
+        semitone: l.semitone,
+        volume: l.volume,
+        pan: l.pan,
+        muted: Boolean(l.muted),
+        solo: Boolean(l.solo),
+        sustainEnabled: Boolean(l.sustainEnabled)
+      })),
+      notes: (song?.notes || []).map((n) => ({
+        layer: n.layer,
+        key: n.key,
+        time: n.time,
+        durationMs: n.durationMs || 0
+      }))
+    };
+    const res = await runWorkerTask(
+      'export:midi',
+      { songSnapshot, options },
+      { onProgress }
+    );
+    return res.midiBuffer;
   },
 
   buildSplitZip(rawJson, song, reverbEnabled, sourceFileName = '', onProgress = null) {
