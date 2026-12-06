@@ -1,10 +1,20 @@
 /**
  * Live Appearance & Dynamic Background Customizer:
- * Lets users freely edit background themes, custom gradient colors, custom uploaded image/GIF wallpapers,
- * full-web dynamic effects (density, speed, audio-reactivity), accent colors, glass opacity, blur, and corner radius.
+ * - 15 curated built-in Sky backgrounds (`./bg/*`) with calibrated focal points (`posX`, `posY`)
+ *   and per-artwork matched dynamic effects (`stars`, `orbs`, `snow`, `meteor`, `aurora`, `rain`, `sakura`)
+ * - Persistent user modes (`preset` / `random` / `slideshow` / `custom` / `none`) that NEVER reset on reload
+ * - Untouched default (`bgUserCustomized: false`): picks a fresh random background + matched effect on every web open
+ *   (and whenever `Khôi phục gốc` is clicked)
  */
 
 import { BG_EFFECT_MODES, SKY_THEMES } from '../config/skyConstants.js';
+import {
+  BUILTIN_BACKGROUNDS,
+  getBuiltinBackgroundById,
+  getBuiltinBackgroundUrl,
+  getNextBuiltinBackground,
+  pickRandomBuiltinBackground
+} from '../config/backgrounds.js';
 import { store } from '../state/store.js';
 import {
   saveSettings,
@@ -12,25 +22,48 @@ import {
   loadCustomWallpaper,
   clearCustomWallpaper
 } from '../state/persistence.js';
+import { syncAllRangeSliders } from './formControls.js';
 import { taskProgress } from './taskProgress.js';
 import { showToast } from './toast.js';
 import { openAnimated, closeAnimated, isElementOpen } from './motion.js';
 
-const DEFAULT_APPEARANCE = {
+const SESSION_LAST_BG_KEY = 'sky_nightly_last_random_bg';
+
+export const DEFAULT_APPEARANCE = {
   themeId: 'night',
+  bgSourceMode: 'random',
+  bgBuiltinId: '',
+  bgSlideshowSec: 30,
+  bgUserCustomized: false,
   bgEffect: 'stars',
   bgEffectDensity: 100,
   bgEffectSpeed: 100,
   bgAudioReactive: true,
   bgCustomTop: '#132044',
   bgCustomBottom: '#050814',
-  bgDim: 35,
+  bgDim: 0,
   bgBlur: 0,
   uiAccentColor: '#7dd3fc',
-  uiCardOpacity: 48,
-  uiCardBlur: 12,
-  uiCardRadius: 14
+  uiCardOpacity: 25,
+  uiCardBlur: 0,
+  uiCardRadius: 26
 };
+
+function readSessionLastBg() {
+  if (typeof sessionStorage === 'undefined') return '';
+  try {
+    return sessionStorage.getItem(SESSION_LAST_BG_KEY) || '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function writeSessionLastBg(id) {
+  if (typeof sessionStorage === 'undefined' || !id) return;
+  try {
+    sessionStorage.setItem(SESSION_LAST_BG_KEY, id);
+  } catch (_) { }
+}
 
 function hexToRgbTuple(hex) {
   const clean = String(hex || '#7dd3fc').replace('#', '').trim();
@@ -55,12 +88,17 @@ export class AppearanceController {
     this.starfield = starfield;
     this.actions = actions;
     this.wallpaperUrl = null;
+    this.wallpaperPosX = 50;
+    this.wallpaperPosY = 50;
+    this._wpLoadSeq = 0;
+    this.slideshowTimer = null;
 
     this.populateSelects();
+    this.buildThumbnailGrid();
     this.bindEvents();
     this.applyAllToDocument();
     this.syncUI();
-    this.restoreSavedWallpaper();
+    this.initBackgroundOnStartup();
 
     store.on('settings:changed', () => {
       this.applyAllToDocument();
@@ -87,6 +125,41 @@ export class AppearanceController {
         this.el.bgEffectSelect.appendChild(opt);
       }
     }
+    if (this.el.bgBuiltinSelect) {
+      this.el.bgBuiltinSelect.innerHTML = '';
+      for (const bg of BUILTIN_BACKGROUNDS) {
+        const opt = document.createElement('option');
+        opt.value = bg.id;
+        opt.textContent = bg.label;
+        this.el.bgBuiltinSelect.appendChild(opt);
+      }
+    }
+  }
+
+  buildThumbnailGrid() {
+    const grid = this.el.bgThumbGrid;
+    if (!grid) return;
+    grid.replaceChildren();
+    for (const bg of BUILTIN_BACKGROUNDS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'bg-thumb-btn';
+      btn.dataset.bgId = bg.id;
+      btn.title = bg.label;
+      btn.setAttribute('aria-label', `Chọn nền ${bg.label}`);
+
+      const img = document.createElement('img');
+      img.src = getBuiltinBackgroundUrl(bg);
+      img.alt = bg.label;
+      img.width = 64;
+      img.height = 38;
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.style.objectPosition = `${bg.posX}% ${bg.posY}%`;
+
+      btn.appendChild(img);
+      grid.appendChild(btn);
+    }
   }
 
   isOpen() {
@@ -109,6 +182,148 @@ export class AppearanceController {
   toggle() {
     if (this.isOpen()) this.close();
     else this.open();
+  }
+
+  stopSlideshowTimer() {
+    if (this.slideshowTimer) {
+      clearInterval(this.slideshowTimer);
+      this.slideshowTimer = null;
+    }
+  }
+
+  startSlideshowTimer() {
+    this.stopSlideshowTimer();
+    const s = store.getState();
+    if (s.bgSourceMode !== 'slideshow') return;
+    const sec = Math.max(10, Math.min(300, Number(s.bgSlideshowSec) || 30));
+    this.slideshowTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const cur = store.getState();
+      if (cur.bgSourceMode !== 'slideshow') {
+        this.stopSlideshowTimer();
+        return;
+      }
+      const nextBg = getNextBuiltinBackground(cur.bgBuiltinId);
+      this.activateBuiltinBackground(nextBg, {
+        mode: 'slideshow',
+        userCustomized: true,
+        applyMatchedEffect: true,
+        persistEffect: true
+      });
+    }, sec * 1000);
+  }
+
+  /**
+   * Apply a curated built-in background (`./bg/*`), its focal coordinates, and optionally its matched effect.
+   */
+  activateBuiltinBackground(bg, opts = {}) {
+    if (!bg) return;
+    const {
+      mode = 'preset',
+      userCustomized = true,
+      applyMatchedEffect = true,
+      persistEffect = true
+    } = opts;
+
+    writeSessionLastBg(bg.id);
+    const url = getBuiltinBackgroundUrl(bg);
+    this.applyWallpaperUrl(url, bg.posX, bg.posY);
+
+    const nextEffect = applyMatchedEffect ? bg.effect : (store.getState().bgEffect || bg.effect);
+    const statePatch = {
+      bgSourceMode: mode,
+      bgBuiltinId: bg.id,
+      bgUserCustomized: userCustomized,
+      bgEffect: nextEffect,
+      hasCustomWallpaper: false
+    };
+    store.setState(statePatch, null);
+
+    if (userCustomized) {
+      const storagePatch = {
+        bgSourceMode: mode,
+        bgBuiltinId: bg.id,
+        bgUserCustomized: true
+      };
+      if (persistEffect) storagePatch.bgEffect = nextEffect;
+      saveSettings(storagePatch);
+    }
+
+    this.applyAllToDocument();
+    store.emit('settings:changed', store.getState());
+  }
+
+  async initBackgroundOnStartup() {
+    const s = store.getState();
+    const lastId = readSessionLastBg() || s.bgBuiltinId || '';
+
+    // 1. Untouched default: pick a fresh random built-in background (+ matched effect) every web open
+    if (!s.bgUserCustomized) {
+      const chosen = pickRandomBuiltinBackground(lastId);
+      this.activateBuiltinBackground(chosen, {
+        mode: 'random',
+        userCustomized: false,
+        applyMatchedEffect: true,
+        persistEffect: false
+      });
+      return;
+    }
+
+    // 2. User explicitly customized background mode/image: restore without resetting!
+    if (s.bgSourceMode === 'custom') {
+      const savedDataUrl = await loadCustomWallpaper();
+      if (savedDataUrl) {
+        this.applyWallpaperUrl(savedDataUrl, 50, 50);
+        store.setState({ hasCustomWallpaper: true }, 'settings:changed');
+        return;
+      }
+      // Fallback if custom IndexedDB blob was cleared externally
+      const fallbackBg = getBuiltinBackgroundById(s.bgBuiltinId) || BUILTIN_BACKGROUNDS[0];
+      this.activateBuiltinBackground(fallbackBg, {
+        mode: 'preset',
+        userCustomized: true,
+        applyMatchedEffect: false
+      });
+      return;
+    }
+
+    if (s.bgSourceMode === 'none') {
+      this.applyWallpaperUrl(null, 50, 50);
+      store.setState({ hasCustomWallpaper: false }, 'settings:changed');
+      return;
+    }
+
+    if (s.bgSourceMode === 'preset') {
+      const chosen = getBuiltinBackgroundById(s.bgBuiltinId) || BUILTIN_BACKGROUNDS[0];
+      this.activateBuiltinBackground(chosen, {
+        mode: 'preset',
+        userCustomized: true,
+        applyMatchedEffect: false, // keep user's saved bgEffect (which already matched chosen or user's custom tweak)
+        persistEffect: false
+      });
+      return;
+    }
+
+    if (s.bgSourceMode === 'slideshow') {
+      const startBg = getBuiltinBackgroundById(s.bgBuiltinId) || pickRandomBuiltinBackground(lastId);
+      this.activateBuiltinBackground(startBg, {
+        mode: 'slideshow',
+        userCustomized: true,
+        applyMatchedEffect: true,
+        persistEffect: true
+      });
+      this.startSlideshowTimer();
+      return;
+    }
+
+    // Explicit 'random' mode chosen by user
+    const chosen = pickRandomBuiltinBackground(lastId);
+    this.activateBuiltinBackground(chosen, {
+      mode: 'random',
+      userCustomized: true,
+      applyMatchedEffect: true,
+      persistEffect: true
+    });
   }
 
   updatePatch(patch) {
@@ -146,6 +361,105 @@ export class AppearanceController {
       this.updatePatch({ themeId: 'custom', bgCustomBottom: e.target.value });
     });
 
+    // 3-mode selector: Chọn ảnh (preset) | Ngẫu nhiên (random) | Slideshow
+    this.el.bgModeTabs?.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-bg-mode]');
+      if (!btn) return;
+      const mode = btn.dataset.bgMode;
+      const s = store.getState();
+
+      if (mode === 'preset') {
+        this.stopSlideshowTimer();
+        const curBg = getBuiltinBackgroundById(s.bgBuiltinId) || BUILTIN_BACKGROUNDS[0];
+        this.activateBuiltinBackground(curBg, {
+          mode: 'preset',
+          userCustomized: true,
+          applyMatchedEffect: true,
+          persistEffect: true
+        });
+      } else if (mode === 'random') {
+        this.stopSlideshowTimer();
+        const nextBg = pickRandomBuiltinBackground(s.bgBuiltinId);
+        this.activateBuiltinBackground(nextBg, {
+          mode: 'random',
+          userCustomized: true,
+          applyMatchedEffect: true,
+          persistEffect: true
+        });
+      } else if (mode === 'slideshow') {
+        const startBg = getBuiltinBackgroundById(s.bgBuiltinId) || pickRandomBuiltinBackground('');
+        this.activateBuiltinBackground(startBg, {
+          mode: 'slideshow',
+          userCustomized: true,
+          applyMatchedEffect: true,
+          persistEffect: true
+        });
+        this.startSlideshowTimer();
+      }
+    });
+
+    // Built-in dropdown select
+    this.el.bgBuiltinSelect?.addEventListener('change', (e) => {
+      const chosen = getBuiltinBackgroundById(e.target.value);
+      e.target.blur();
+      if (!chosen) return;
+      const s = store.getState();
+      const keepSlideshow = s.bgSourceMode === 'slideshow';
+      if (!keepSlideshow) this.stopSlideshowTimer();
+      this.activateBuiltinBackground(chosen, {
+        mode: keepSlideshow ? 'slideshow' : 'preset',
+        userCustomized: true,
+        applyMatchedEffect: true,
+        persistEffect: true
+      });
+      if (keepSlideshow) this.startSlideshowTimer();
+    });
+
+    // 1-click shuffle button
+    this.el.bgShuffleBtn?.addEventListener('click', () => {
+      const s = store.getState();
+      const nextBg = pickRandomBuiltinBackground(s.bgBuiltinId);
+      const targetMode = s.bgSourceMode === 'slideshow'
+        ? 'slideshow'
+        : (s.bgSourceMode === 'preset' ? 'preset' : 'random');
+      this.activateBuiltinBackground(nextBg, {
+        mode: targetMode,
+        userCustomized: true,
+        applyMatchedEffect: true,
+        persistEffect: true
+      });
+      if (targetMode === 'slideshow') this.startSlideshowTimer();
+    });
+
+    // Thumbnail click -> lock preset (or jump slide if in slideshow)
+    this.el.bgThumbGrid?.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-bg-id]');
+      if (!btn) return;
+      const chosen = getBuiltinBackgroundById(btn.dataset.bgId);
+      if (!chosen) return;
+      const s = store.getState();
+      const keepSlideshow = s.bgSourceMode === 'slideshow';
+      if (!keepSlideshow) this.stopSlideshowTimer();
+      this.activateBuiltinBackground(chosen, {
+        mode: keepSlideshow ? 'slideshow' : 'preset',
+        userCustomized: true,
+        applyMatchedEffect: true,
+        persistEffect: true
+      });
+      if (keepSlideshow) this.startSlideshowTimer();
+    });
+
+    // Slideshow interval selector (15s / 30s / 1p / 2p)
+    this.el.bgSlideshowGroup?.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-sec]');
+      if (!btn) return;
+      const bgSlideshowSec = Math.max(10, Math.min(300, parseInt(btn.dataset.sec, 10) || 30));
+      this.updatePatch({ bgSlideshowSec, bgUserCustomized: true });
+      if (store.getState().bgSourceMode === 'slideshow') {
+        this.startSlideshowTimer();
+      }
+    });
+
     this.el.bgWallpaperInput?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       e.target.value = '';
@@ -158,10 +472,15 @@ export class AppearanceController {
     });
 
     this.el.bgWallpaperClearBtn?.addEventListener('click', async () => {
+      this.stopSlideshowTimer();
       await clearCustomWallpaper();
-      this.applyWallpaperDataUrl(null);
-      store.setState({ hasCustomWallpaper: false }, 'settings:changed');
-      showToast('Đã gỡ ảnh nền tùy chỉnh');
+      this.applyWallpaperUrl(null, 50, 50);
+      this.updatePatch({
+        bgSourceMode: 'none',
+        hasCustomWallpaper: false,
+        bgUserCustomized: true
+      });
+      showToast('Đã gỡ ảnh nền — đang dùng nền màu chủ đề');
     });
 
     this.el.bgDimSlider?.addEventListener('input', (e) => {
@@ -204,16 +523,33 @@ export class AppearanceController {
       this.updatePatch({ uiCardRadius: Number(e.target.value) });
     });
 
+    // Reset to defaults -> restores exact preset values AND rolls a fresh random built-in background (bgUserCustomized: false)
     this.el.uiResetAppearanceBtn?.addEventListener('click', async () => {
+      this.stopSlideshowTimer();
       await clearCustomWallpaper();
-      this.applyWallpaperDataUrl(null);
-      this.updatePatch({ ...DEFAULT_APPEARANCE, hasCustomWallpaper: false });
-      showToast('Đã khôi phục giao diện & nền mặc định');
+      const prevId = store.getState().bgBuiltinId;
+      saveSettings({
+        ...DEFAULT_APPEARANCE,
+        bgUserCustomized: false
+      });
+      store.setState({
+        ...DEFAULT_APPEARANCE,
+        hasCustomWallpaper: false
+      }, null);
+      const freshBg = pickRandomBuiltinBackground(prevId);
+      this.activateBuiltinBackground(freshBg, {
+        mode: 'random',
+        userCustomized: false,
+        applyMatchedEffect: true,
+        persistEffect: false
+      });
+      showToast('Đã khôi phục mặc định & chọn ngẫu nhiên hình nền mới');
     });
   }
 
   async loadWallpaperFile(file) {
     try {
+      this.stopSlideshowTimer();
       await taskProgress.run(
         'Tải hình nền tùy chỉnh',
         async (update) => {
@@ -231,8 +567,12 @@ export class AppearanceController {
           update(78, 'Đang lưu bộ nhớ đệm');
           await saveCustomWallpaper(dataUrl);
           update(94, 'Đang áp dụng hình nền');
-          this.applyWallpaperDataUrl(dataUrl);
-          store.setState({ hasCustomWallpaper: true }, 'settings:changed');
+          this.applyWallpaperUrl(dataUrl, 50, 50);
+          this.updatePatch({
+            bgSourceMode: 'custom',
+            hasCustomWallpaper: true,
+            bgUserCustomized: true
+          });
           update(100, 'Hoàn tất');
         },
         { detail: file.name }
@@ -243,37 +583,45 @@ export class AppearanceController {
     }
   }
 
-  async restoreSavedWallpaper() {
-    const saved = await loadCustomWallpaper();
-    if (saved) {
-      this.applyWallpaperDataUrl(saved);
-      store.setState({ hasCustomWallpaper: true }, 'settings:changed');
-    }
-  }
-
-  applyWallpaperDataUrl(dataUrl) {
-    this.wallpaperUrl = dataUrl || null;
+  applyWallpaperUrl(url, posX = 50, posY = 50) {
+    const seq = ++this._wpLoadSeq;
+    this.wallpaperUrl = url || null;
+    this.wallpaperPosX = posX;
+    this.wallpaperPosY = posY;
     const el = this.el.skyWallpaper;
-    if (!dataUrl) {
+
+    if (!url) {
       if (el) {
         el.style.backgroundImage = '';
         el.classList.remove('has-wallpaper');
       }
-      this.starfield.setWallpaperImage(null, 0, 0);
+      this.starfield.setWallpaperImage(null, 0, 0, 50, 50);
       return;
     }
 
-    if (el) {
-      el.style.backgroundImage = `url("${dataUrl}")`;
-      el.classList.add('has-wallpaper');
-    }
-
-    const s = store.getState();
+    const rootStyle = document.documentElement.style;
     const img = new Image();
     img.onload = () => {
-      this.starfield.setWallpaperImage(img, s.bgDim, s.bgBlur);
+      if (seq !== this._wpLoadSeq) return;
+      rootStyle.setProperty('--wallpaper-pos', `${posX}% ${posY}%`);
+      if (el) {
+        el.style.backgroundImage = `url("${url}")`;
+        const curTheme = SKY_THEMES[store.getState().themeId] || SKY_THEMES.night;
+        el.classList.toggle('has-wallpaper', Boolean(curTheme.showStars));
+      }
+      const s = store.getState();
+      this.starfield.setWallpaperImage(img, s.bgDim ?? 0, s.bgBlur ?? 0, posX, posY);
     };
-    img.src = dataUrl;
+    img.onerror = () => {
+      if (seq !== this._wpLoadSeq) return;
+      rootStyle.setProperty('--wallpaper-pos', `${posX}% ${posY}%`);
+      if (el) {
+        el.style.backgroundImage = `url("${url}")`;
+        const curTheme = SKY_THEMES[store.getState().themeId] || SKY_THEMES.night;
+        el.classList.toggle('has-wallpaper', Boolean(curTheme.showStars));
+      }
+    };
+    img.src = url;
   }
 
   applyAllToDocument() {
@@ -295,29 +643,31 @@ export class AppearanceController {
     rootStyle.setProperty('--accent-glow', `rgba(${accentRgbStr}, 0.36)`);
     rootStyle.setProperty('--border-bright', `rgba(${accentRgbStr}, 0.42)`);
 
-    const opacity = Math.max(0.08, Math.min(0.95, Number(s.uiCardOpacity ?? 48) / 100));
+    const opacity = Math.max(0.08, Math.min(0.95, Number(s.uiCardOpacity ?? 25) / 100));
     const activeOpacity = Math.min(0.88, opacity + 0.14);
     const softOpacity = Math.max(0.05, opacity * 0.55);
     rootStyle.setProperty('--bg-card', `rgba(15, 23, 44, ${opacity.toFixed(2)})`);
     rootStyle.setProperty('--bg-card-active', `rgba(20, 31, 58, ${activeOpacity.toFixed(2)})`);
     rootStyle.setProperty('--bg-surface-soft', `rgba(12, 19, 38, ${softOpacity.toFixed(2)})`);
 
-    const cardBlur = Math.max(0, Math.min(24, Number(s.uiCardBlur ?? 12)));
+    const cardBlur = Math.max(0, Math.min(24, Number(s.uiCardBlur ?? 0)));
     rootStyle.setProperty('--card-blur', `${cardBlur}px`);
 
-    const radius = Math.max(4, Math.min(26, Number(s.uiCardRadius ?? 14)));
+    const radius = Math.max(4, Math.min(26, Number(s.uiCardRadius ?? 26)));
     rootStyle.setProperty('--radius', `${radius}px`);
     rootStyle.setProperty('--radius-sm', `${Math.max(4, Math.round(radius * 0.65))}px`);
 
-    // Wallpaper overlay dim/blur & Chroma Key safety
+    // Wallpaper overlay dim/blur/scale & Chroma Key safety
     const wp = this.el.skyWallpaper;
     if (wp) {
-      const showWp = Boolean(this.wallpaperUrl && theme.showStars);
+      const showWp = Boolean(this.wallpaperUrl && theme.showStars && s.bgSourceMode !== 'none');
       wp.classList.toggle('has-wallpaper', showWp);
       const blurPx = Math.max(0, Math.min(24, Number(s.bgBlur ?? 0)));
-      const dimAlpha = Math.max(0, Math.min(0.85, (Number(s.bgDim ?? 35)) / 100));
+      const dimAlpha = Math.max(0, Math.min(0.85, (Number(s.bgDim ?? 0)) / 100));
       rootStyle.setProperty('--wallpaper-blur', `${blurPx}px`);
+      rootStyle.setProperty('--wallpaper-scale', blurPx > 0 ? '1.03' : '1');
       rootStyle.setProperty('--wallpaper-dim', dimAlpha.toFixed(2));
+      rootStyle.setProperty('--wallpaper-pos', `${this.wallpaperPosX}% ${this.wallpaperPosY}%`);
     }
 
     this.starfield.setTheme(theme.id);
@@ -329,7 +679,13 @@ export class AppearanceController {
       accentRgb: accentRgbStr
     });
     if (this.starfield.wallpaperImg) {
-      this.starfield.setWallpaperImage(this.starfield.wallpaperImg, s.bgDim, s.bgBlur);
+      this.starfield.setWallpaperImage(
+        this.starfield.wallpaperImg,
+        s.bgDim ?? 0,
+        s.bgBlur ?? 0,
+        this.wallpaperPosX,
+        this.wallpaperPosY
+      );
     }
   }
 
@@ -338,13 +694,54 @@ export class AppearanceController {
     if (this.el.appThemeSelect) this.el.appThemeSelect.value = s.themeId;
     if (this.el.bgCustomTopInput) this.el.bgCustomTopInput.value = s.bgCustomTop || '#132044';
     if (this.el.bgCustomBottomInput) this.el.bgCustomBottomInput.value = s.bgCustomBottom || '#050814';
-    if (this.el.bgWallpaperClearBtn) {
-      this.el.bgWallpaperClearBtn.classList.toggle('hidden', !s.hasCustomWallpaper);
+
+    const mode = s.bgSourceMode || 'random';
+    if (this.el.bgModeTabs) {
+      const tabIdxMap = { preset: 0, random: 1, slideshow: 2 };
+      const idx = tabIdxMap[mode];
+      if (idx !== undefined) {
+        this.el.bgModeTabs.style.setProperty('--tab-idx', String(idx));
+        this.el.bgModeTabs.dataset.noPill = '0';
+      } else {
+        this.el.bgModeTabs.dataset.noPill = '1';
+      }
+      this.el.bgModeTabs.querySelectorAll('button[data-bg-mode]').forEach((btn) => {
+        const active = btn.dataset.bgMode === mode;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
     }
-    if (this.el.bgDimSlider) this.el.bgDimSlider.value = String(s.bgDim ?? 35);
-    if (this.el.bgDimVal) this.el.bgDimVal.textContent = `${s.bgDim ?? 35}%`;
-    if (this.el.bgBlurSlider) this.el.bgBlurSlider.value = String(s.bgBlur ?? 0);
-    if (this.el.bgBlurVal) this.el.bgBlurVal.textContent = `${s.bgBlur ?? 0}px`;
+
+    const activeBgId = (mode !== 'custom' && mode !== 'none') ? (s.bgBuiltinId || '') : '';
+    if (this.el.bgBuiltinSelect && activeBgId) {
+      this.el.bgBuiltinSelect.value = activeBgId;
+    }
+    if (this.el.bgThumbGrid) {
+      this.el.bgThumbGrid.querySelectorAll('button[data-bg-id]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.bgId === activeBgId);
+      });
+    }
+    if (this.el.bgSlideshowRow) {
+      this.el.bgSlideshowRow.classList.toggle('hidden', mode !== 'slideshow');
+    }
+    if (this.el.bgSlideshowGroup) {
+      const curSec = Number(s.bgSlideshowSec) || 30;
+      this.el.bgSlideshowGroup.querySelectorAll('button[data-sec]').forEach((btn) => {
+        btn.classList.toggle('active', parseInt(btn.dataset.sec, 10) === curSec);
+      });
+    }
+
+    if (this.el.bgWallpaperClearBtn) {
+      const hasAnyWp = mode !== 'none' && Boolean(this.wallpaperUrl || s.bgBuiltinId || s.hasCustomWallpaper);
+      this.el.bgWallpaperClearBtn.classList.toggle('hidden', !hasAnyWp);
+    }
+
+    const dim = s.bgDim ?? 0;
+    const blur = s.bgBlur ?? 0;
+    if (this.el.bgDimSlider) this.el.bgDimSlider.value = String(dim);
+    if (this.el.bgDimVal) this.el.bgDimVal.textContent = `${dim}%`;
+    if (this.el.bgBlurSlider) this.el.bgBlurSlider.value = String(blur);
+    if (this.el.bgBlurVal) this.el.bgBlurVal.textContent = `${blur}px`;
 
     if (this.el.bgEffectSelect) this.el.bgEffectSelect.value = s.bgEffect || 'stars';
     if (this.el.bgDensitySlider) this.el.bgDensitySlider.value = String(s.bgEffectDensity ?? 100);
@@ -360,11 +757,19 @@ export class AppearanceController {
         btn.classList.toggle('active', btn.dataset.accent.toLowerCase() === cur);
       });
     }
-    if (this.el.uiOpacitySlider) this.el.uiOpacitySlider.value = String(s.uiCardOpacity ?? 78);
-    if (this.el.uiOpacityVal) this.el.uiOpacityVal.textContent = `${s.uiCardOpacity ?? 78}%`;
-    if (this.el.uiBlurSlider) this.el.uiBlurSlider.value = String(s.uiCardBlur ?? 12);
-    if (this.el.uiBlurVal) this.el.uiBlurVal.textContent = `${s.uiCardBlur ?? 12}px`;
-    if (this.el.uiRadiusSlider) this.el.uiRadiusSlider.value = String(s.uiCardRadius ?? 14);
-    if (this.el.uiRadiusVal) this.el.uiRadiusVal.textContent = `${s.uiCardRadius ?? 14}px`;
+
+    const op = s.uiCardOpacity ?? 25;
+    const cBlur = s.uiCardBlur ?? 0;
+    const rad = s.uiCardRadius ?? 26;
+    if (this.el.uiOpacitySlider) this.el.uiOpacitySlider.value = String(op);
+    if (this.el.uiOpacityVal) this.el.uiOpacityVal.textContent = `${op}%`;
+    if (this.el.uiBlurSlider) this.el.uiBlurSlider.value = String(cBlur);
+    if (this.el.uiBlurVal) this.el.uiBlurVal.textContent = `${cBlur}px`;
+    if (this.el.uiRadiusSlider) this.el.uiRadiusSlider.value = String(rad);
+    if (this.el.uiRadiusVal) this.el.uiRadiusVal.textContent = `${rad}px`;
+
+    if (this.el.appearanceDrawer) {
+      syncAllRangeSliders(this.el.appearanceDrawer);
+    }
   }
 }

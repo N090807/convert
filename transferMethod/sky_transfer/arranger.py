@@ -20,9 +20,9 @@ import instruments as inst_lib  # noqa: E402
 ICONS = ("border", "line", "circle")
 VITERBI_SHIFTS = (-36, -24, -12, 0, 12, 24, 36)
 
-BOWED_FALLBACK_LADDER = ("Contrabass", "Cello", "Violin", "WinterPiano", "SFX_ChimeSynth")
-WIND_VOCAL_FALLBACK_LADDER = ("Contrabass", "Horn", "Saxophone", "Flute", "WinterPiano", "SFX_ChimeSynth")
-PLUCKED_KEY_FALLBACK_LADDER = ("Contrabass", "Harp", "GrandPiano", "WinterPiano", "SFX_ChimeSynth")
+BOWED_FALLBACK_LADDER = ("Contrabass", "Cello", "Violin", "WinterPiano", "SFX_ChimeSynth", "SFX_BassSynth")
+WIND_VOCAL_FALLBACK_LADDER = ("Contrabass", "Horn", "Saxophone", "Flute", "WinterPiano", "SFX_ChimeSynth", "SFX_BassSynth")
+PLUCKED_KEY_FALLBACK_LADDER = ("Contrabass", "Harp", "GrandPiano", "WinterPiano", "SFX_ChimeSynth", "SFX_BassSynth")
 
 BOWED_INST_SET = frozenset({"Violin", "Cello"})
 WIND_VOCAL_INST_SET = frozenset(
@@ -642,7 +642,8 @@ def _split_bimanual_track_if_needed(
     meta: dict[str, Any],
     alias_base: str,
     has_override: bool,
-    slack: int,
+    slack: int | float,
+    allow_arpeggio_split: bool = False,
 ) -> list[dict[str, Any]]:
     """Pillar 2: Split wide single-track Piano/keyboard MIDIs into RH + LH via inertia-smoothed pivot."""
     single = [{"tid": tid, "spec": spec, "notes": tnotes, "alias": alias_base, "split": False}]
@@ -652,7 +653,7 @@ def _split_bimanual_track_if_needed(
     sorted_midis = sorted(n["midi"] for n in tnotes)
     p05 = sorted_midis[int(len(sorted_midis) * 0.05)]
     p95 = sorted_midis[min(len(sorted_midis) - 1, int(len(sorted_midis) * 0.95))]
-    if p95 - p05 < 26:
+    if p95 - p05 < (25 if allow_arpeggio_split else 26):
         return single
 
     by_col: dict[int, list[dict[str, Any]]] = {}
@@ -664,7 +665,7 @@ def _split_bimanual_track_if_needed(
         cl = by_col[c]
         if len(cl) >= 2 and (max(n["midi"] for n in cl) - min(n["midi"] for n in cl)) >= 12:
             wide_clusters += 1
-    if wide_clusters < max(3, int(math.ceil(len(cols_sorted) * 0.12))):
+    if not allow_arpeggio_split and wide_clusters < max(3, int(math.ceil(len(cols_sorted) * 0.12))):
         return single
 
     median_midi = sorted_midis[len(sorted_midis) // 2]
@@ -716,7 +717,8 @@ def _solve_free_pitch_for_group(
     alias_base: str,
     vol_scale: float,
     auto_balance: bool,
-    max_layers_budget: int,
+    max_layers_budget: int | float,
+    unlimited: bool = False,
 ) -> list[dict[str, Any]]:
     """Exact Chromatic Set-Cover assigning notes to minimal timbre-coherent `(inst_id, pitch_name)` layers."""
     pref_spec = inst_lib.resolve_instrument_spec(preferred_inst)
@@ -780,9 +782,9 @@ def _solve_free_pitch_for_group(
         chosen_layers.append((inst_id, p, assigned))
         uncovered = still_uncovered
 
-    # Prune 1-2 stray non-melody micro-layers on sizable tracks
+    # Prune 1-2 stray non-melody micro-layers on sizable tracks (skipped in unlimited mode)
     min_micro = max(2, int(len(normalized_notes) * 0.005))
-    if len(chosen_layers) > 1 and len(normalized_notes) >= 40:
+    if not unlimited and len(chosen_layers) > 1 and len(normalized_notes) >= 40:
         pruned = [
             layer
             for idx, layer in enumerate(chosen_layers)
@@ -1012,8 +1014,9 @@ def arrange_quantized_midi(
         ordered_tids = sorted(grouped.keys(), key=lambda tid: -len(grouped[tid]))
 
         if mode == "free":
-            remaining_budget = max(2, max_layers)
-            bimanual_slack = max(0, max_layers - len(ordered_tids))
+            is_unlimited = max_layers <= 0
+            remaining_budget: int | float = math.inf if is_unlimited else max(2, max_layers)
+            bimanual_slack: int | float = math.inf if is_unlimited else max(0, max_layers - len(ordered_tids))
             for tid in ordered_tids:
                 if remaining_budget <= 0:
                     break
@@ -1034,7 +1037,7 @@ def arrange_quantized_midi(
                     continue
 
                 hands = _split_bimanual_track_if_needed(
-                    tid, tnotes, spec, meta, alias_base, bool(overrides.get(tid)), bimanual_slack
+                    tid, tnotes, spec, meta, alias_base, bool(overrides.get(tid)), bimanual_slack, is_unlimited
                 )
                 if len(hands) > 1:
                     bimanual_splits += 1
@@ -1067,6 +1070,7 @@ def arrange_quantized_midi(
                             v_scale,
                             auto_balance,
                             remaining_budget,
+                            is_unlimited,
                         )
                         tracks_out.extend(built)
                         remaining_budget -= len(built)
@@ -1077,8 +1081,9 @@ def arrange_quantized_midi(
 
         else:
             # Mode == "1pitch" (Pillar 2 bimanual split + Pillar 4 two-pass mapped anti-clash)
-            selected_tids = ordered_tids[: max(1, max_layers)]
-            bimanual_slack = max(0, max_layers - len(selected_tids))
+            is_unlimited = max_layers <= 0
+            selected_tids = ordered_tids if is_unlimited else ordered_tids[: max(1, max_layers)]
+            bimanual_slack = math.inf if is_unlimited else max(0, max_layers - len(selected_tids))
             pitched_jobs: list[dict[str, Any]] = []
             perc_ordered: list[tuple[int, dict[str, Any]]] = []
 
@@ -1099,7 +1104,7 @@ def arrange_quantized_midi(
                     continue
 
                 hands = _split_bimanual_track_if_needed(
-                    tid, tnotes, spec, meta, alias_base, bool(overrides.get(tid)), bimanual_slack
+                    tid, tnotes, spec, meta, alias_base, bool(overrides.get(tid)), bimanual_slack, is_unlimited
                 )
                 if len(hands) > 1:
                     bimanual_splits += 1
@@ -1123,7 +1128,10 @@ def arrange_quantized_midi(
                             shifted -= 12
                         indexed_all.append((i, n, shifted))
 
-                    can_sf = soft_forte and (len(pitched_jobs) + len(perc_ordered) + (len(selected_tids) - idx_t) + 1 <= max_layers)
+                    can_sf = soft_forte and (
+                        is_unlimited
+                        or (len(pitched_jobs) + len(perc_ordered) + (len(selected_tids) - idx_t) + 1 <= max_layers)
+                    )
                     sub_buckets = []
                     if can_sf:
                         forte = [x for x in indexed_all if x[1].get("velocity", 80) >= velocity_split]

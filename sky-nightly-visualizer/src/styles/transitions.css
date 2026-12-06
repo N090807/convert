@@ -416,6 +416,7 @@ body.phone-studio .phone-studio-panel {
   }
 
   .settings-tabs::before,
+  .bg-mode-tabs::before,
   .sidebar-nav-item,
   .sidebar-nav-item .ui-icon,
   .menu-item,

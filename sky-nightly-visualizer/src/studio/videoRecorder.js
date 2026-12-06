@@ -153,7 +153,6 @@ export class VideoRecorder {
 
     if (s.phoneStudio) {
       this.youtubeHud.forceHideCursorAndHud();
-      document.body.classList.remove('phone-safe-zone-on');
     }
 
     const countdownPrompt = s.song.isFreePlay ? 'Chuẩn bị quay Đánh tự do...' : 'Chuẩn bị quay video...';

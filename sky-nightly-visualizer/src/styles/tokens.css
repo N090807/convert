@@ -3,9 +3,9 @@
   --bg-top: #132044;
   --bg-deep: #050814;
   --bg-mid: #0c1429;
-  --bg-card: rgba(15, 23, 44, 0.46);
-  --bg-card-active: rgba(20, 31, 58, 0.62);
-  --bg-surface-soft: rgba(12, 19, 38, 0.28);
+  --bg-card: rgba(15, 23, 44, 0.25);
+  --bg-card-active: rgba(20, 31, 58, 0.39);
+  --bg-surface-soft: rgba(12, 19, 38, 0.14);
   --border-subtle: rgba(148, 163, 184, 0.16);
   --border-bright: rgba(186, 230, 253, 0.35);
   --text-main: #f1f5f9;
@@ -17,11 +17,13 @@
   --emerald: #34d399;
 
   /* Spacing & Radii */
-  --radius: 14px;
-  --radius-sm: 9px;
-  --card-blur: 12px;
+  --radius: 26px;
+  --radius-sm: 17px;
+  --card-blur: 0px;
   --wallpaper-blur: 0px;
-  --wallpaper-dim: 0.35;
+  --wallpaper-dim: 0;
+  --wallpaper-pos: 50% 50%;
+  --wallpaper-scale: 1;
   --space-xs: 4px;
   --space-sm: 8px;
   --space-md: 12px;

@@ -163,50 +163,6 @@ body.phone-studio.phone-hide-title .phone-top-banner {
   opacity: 0.88;
 }
 
-/* Safe Zone Guide (TikTok / Reels / Shorts overlay) */
-.phone-safe-zone {
-  display: none;
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-safe-zone);
-  pointer-events: none;
-}
-body.phone-studio.phone-safe-zone-on .phone-safe-zone {
-  display: block;
-}
-.safe-zone-top,
-.safe-zone-bottom,
-.safe-zone-right {
-  position: absolute;
-  border: 1px dashed rgba(251, 113, 133, 0.55);
-  background: rgba(251, 113, 133, 0.09);
-  color: rgba(254, 205, 211, 0.88);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  display: grid;
-  place-items: center;
-  text-align: center;
-}
-.safe-zone-top {
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 11%;
-}
-.safe-zone-bottom {
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 20%;
-}
-.safe-zone-right {
-  top: 42%;
-  right: 0;
-  width: 14%;
-  height: 36%;
-  line-height: 1.5;
-}
-
 /* Multi-grid sizing inside Phone Studio */
 body.phone-studio .multi-grid {
   width: min(100%, calc(100% * var(--phone-board-scale, 1)));

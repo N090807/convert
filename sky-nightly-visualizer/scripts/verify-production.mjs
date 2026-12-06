@@ -133,7 +133,18 @@ check(
   `Case-sensitive instrument mismatches: ${missingInstFiles.slice(0, 10).join(', ')}`
 );
 
-// 7. No leftover console.log() calls in src/
+// 7. Built-in backgrounds parity (case-sensitive check for Linux/GitHub Pages)
+const { BUILTIN_BACKGROUNDS } = await import('../src/config/backgrounds.js');
+const bgRoot = path.join(PUBLIC_DIR, 'bg');
+const bgOnDisk = fs.existsSync(bgRoot) ? new Set(fs.readdirSync(bgRoot)) : new Set();
+const missingBgFiles = BUILTIN_BACKGROUNDS.map((b) => b.file).filter((f) => !bgOnDisk.has(f));
+check(
+  BUILTIN_BACKGROUNDS.length === 15 && missingBgFiles.length === 0,
+  `Built-in backgrounds parity (case-sensitive): ${BUILTIN_BACKGROUNDS.length} artworks verified in public/bg/`,
+  `Missing or mismatched background files: ${missingBgFiles.join(', ')}`
+);
+
+// 8. No leftover console.log() calls in src/
 const jsFiles = walkFiles(SRC_DIR, ['.js']);
 const consoleLogHits = [];
 for (const file of jsFiles) {

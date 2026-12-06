@@ -20,22 +20,22 @@ html, body {
   inset: 0;
   z-index: var(--z-bg);
   background-size: cover;
-  background-position: center;
+  background-position: var(--wallpaper-pos, 50% 50%);
   background-repeat: no-repeat;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.28s ease;
+  transition: opacity 0.36s ease, background-position 0.3s ease;
 }
 #sky-wallpaper.has-wallpaper {
   opacity: 1;
   filter: blur(var(--wallpaper-blur, 0px));
-  transform: scale(1.03);
+  transform: scale(var(--wallpaper-scale, 1));
 }
 #sky-wallpaper.has-wallpaper::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: rgba(4, 8, 20, var(--wallpaper-dim, 0.35));
+  background: rgba(4, 8, 20, var(--wallpaper-dim, 0));
 }
 
 #sky-bg {

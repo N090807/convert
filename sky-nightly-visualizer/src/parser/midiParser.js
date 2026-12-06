@@ -31,7 +31,8 @@ const BOWED_FALLBACK_LADDER = [
   'Cello',
   'Violin',
   'WinterPiano',
-  'SFX_ChimeSynth'
+  'SFX_ChimeSynth',
+  'SFX_BassSynth'
 ];
 
 const WIND_VOCAL_FALLBACK_LADDER = [
@@ -40,7 +41,8 @@ const WIND_VOCAL_FALLBACK_LADDER = [
   'Saxophone',
   'Flute',
   'WinterPiano',
-  'SFX_ChimeSynth'
+  'SFX_ChimeSynth',
+  'SFX_BassSynth'
 ];
 
 const PLUCKED_KEY_FALLBACK_LADDER = [
@@ -48,7 +50,8 @@ const PLUCKED_KEY_FALLBACK_LADDER = [
   'Harp',
   'GrandPiano',
   'WinterPiano',
-  'SFX_ChimeSynth'
+  'SFX_ChimeSynth',
+  'SFX_BassSynth'
 ];
 
 const BOWED_INST_SET = new Set(['Violin', 'Cello']);
@@ -1479,7 +1482,7 @@ function dedupAndTrimOverlaps(rawEntries, sustainable) {
  * Pillar 2: Auto bimanual split for wide single-track Piano / keyboard MIDIs.
  * Uses inertia-smoothed dynamic pivot so LH accompaniment and RH melody don't collide onto 15 keys.
  */
-function splitBimanualTrackIfNeeded(tid, tnotes, spec, meta, hasOverride, slack) {
+function splitBimanualTrackIfNeeded(tid, tnotes, spec, meta, hasOverride, slack, allowArpeggioSplit = false) {
   const baseSource = {
     trackName: meta.name || '',
     program: meta.program ?? 0,
@@ -1496,7 +1499,7 @@ function splitBimanualTrackIfNeeded(tid, tnotes, spec, meta, hasOverride, slack)
   const sortedMidis = tnotes.map((n) => n.midi).sort((a, b) => a - b);
   const p05 = sortedMidis[Math.floor(sortedMidis.length * 0.05)];
   const p95 = sortedMidis[Math.min(sortedMidis.length - 1, Math.floor(sortedMidis.length * 0.95))];
-  if (p95 - p05 < 26) return single;
+  if (p95 - p05 < (allowArpeggioSplit ? 25 : 26)) return single;
 
   const byCol = new Map();
   for (let i = 0; i < tnotes.length; i++) {
@@ -1517,7 +1520,7 @@ function splitBimanualTrackIfNeeded(tid, tnotes, spec, meta, hasOverride, slack)
     }
     if (mx - mn >= 12) wideClusters++;
   }
-  if (wideClusters < Math.max(3, Math.ceil(colsSorted.length * 0.12))) {
+  if (!allowArpeggioSplit && wideClusters < Math.max(3, Math.ceil(colsSorted.length * 0.12))) {
     return single;
   }
 
@@ -1585,7 +1588,7 @@ function splitBimanualTrackIfNeeded(tid, tnotes, spec, meta, hasOverride, slack)
   ];
 }
 
-function solveFreePitchForGroup(groupNotes, preferredInstId, midiSourceBase, volScale, autoBalance, budget) {
+function solveFreePitchForGroup(groupNotes, preferredInstId, midiSourceBase, volScale, autoBalance, budget, unlimited = false) {
   const prefSpec = getInstrumentSpec(preferredInstId);
   const familyLadder = getFallbackLadder(prefSpec.id);
   const candInsts = [prefSpec.id];
@@ -1653,9 +1656,9 @@ function solveFreePitchForGroup(groupNotes, preferredInstId, midiSourceBase, vol
     uncovered = nextUncovered;
   }
 
-  // Prune 1-2 stray non-melody micro-layers on sizable tracks so extra keyboards aren't wasted on passing tones
+  // Prune 1-2 stray non-melody micro-layers on sizable tracks (skipped in Unlimited mode for 100% note preservation)
   const minMicroCount = Math.max(2, Math.floor(normalized.length * 0.005));
-  const filteredLayers = (chosenLayers.length > 1 && normalized.length >= 40)
+  const filteredLayers = (!unlimited && chosenLayers.length > 1 && normalized.length >= 40)
     ? chosenLayers.filter((layer, idx) => (
         idx === 0
         || layer.assigned.length > minMicroCount
@@ -1819,7 +1822,16 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
   const velocitySplit = Number.isFinite(options.velocitySplit) ? options.velocitySplit : 72;
   const soloInstName = options.soloInstrument || 'GrandPiano';
   const maxPolyphony = Math.max(1, Math.min(4, Number(options.maxPolyphony) || 3));
-  const maxLayers = Math.max(1, Math.min(28, Number(options.maxLayers) || (mode === 'free' ? 16 : 12)));
+  const rawMaxLayers = options.maxLayers;
+  const isUnlimitedLayers =
+    rawMaxLayers === 0 ||
+    rawMaxLayers === '0' ||
+    rawMaxLayers === 'unlimited' ||
+    rawMaxLayers === Infinity ||
+    (rawMaxLayers !== undefined && rawMaxLayers !== null && rawMaxLayers !== '' && Number(rawMaxLayers) <= 0);
+  const maxLayers = isUnlimitedLayers
+    ? Infinity
+    : Math.max(1, Math.min(64, Number(rawMaxLayers) || (mode === 'free' ? 16 : 12)));
   const enabledTrackIds = options.enabledTrackIds instanceof Set ? options.enabledTrackIds : null;
   const overrides = options.trackInstrumentOverrides || {};
 
@@ -2007,8 +2019,8 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
     const orderedTids = [...grouped.keys()].sort((a, b) => grouped.get(b).length - grouped.get(a).length);
 
     if (mode === 'free') {
-      let budget = Math.max(2, maxLayers);
-      let bimanualSlack = Math.max(0, maxLayers - orderedTids.length);
+      let budget = isUnlimitedLayers ? Infinity : Math.max(2, maxLayers);
+      let bimanualSlack = isUnlimitedLayers ? Infinity : Math.max(0, maxLayers - orderedTids.length);
       for (let ti = 0; ti < orderedTids.length && budget > 0; ti++) {
         const tid = orderedTids[ti];
         const tnotes = grouped.get(tid);
@@ -2039,7 +2051,15 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
           continue;
         }
 
-        const hands = splitBimanualTrackIfNeeded(tid, tnotes, spec, meta, Boolean(overrides[tid]), bimanualSlack);
+        const hands = splitBimanualTrackIfNeeded(
+          tid,
+          tnotes,
+          spec,
+          meta,
+          Boolean(overrides[tid]),
+          bimanualSlack,
+          isUnlimitedLayers
+        );
         if (hands.length > 1) {
           bimanualSplits++;
           bimanualSlack = Math.max(0, bimanualSlack - 1);
@@ -2064,7 +2084,15 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
 
           for (let bi = 0; bi < buckets.length && budget > 0; bi++) {
             const b = buckets[bi];
-            const built = solveFreePitchForGroup(b.notes, hand.spec.id, b.source, b.scale, autoBalance, budget);
+            const built = solveFreePitchForGroup(
+              b.notes,
+              hand.spec.id,
+              b.source,
+              b.scale,
+              autoBalance,
+              budget,
+              isUnlimitedLayers
+            );
             builtTracks.push(...built);
             budget -= built.length;
           }
@@ -2078,8 +2106,8 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
       }
     } else {
       // mode === '1pitch' (with Pillar 2 bimanual split + Pillar 4 two-pass mapped anti-clash)
-      const selectedTids = orderedTids.slice(0, maxLayers);
-      let bimanualSlack = Math.max(0, maxLayers - selectedTids.length);
+      const selectedTids = isUnlimitedLayers ? orderedTids : orderedTids.slice(0, maxLayers);
+      let bimanualSlack = isUnlimitedLayers ? Infinity : Math.max(0, maxLayers - selectedTids.length);
       const pitchedJobs = [];
       const percussionBuilt = [];
 
@@ -2115,7 +2143,15 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
           continue;
         }
 
-        const hands = splitBimanualTrackIfNeeded(tid, tnotes, spec, meta, Boolean(overrides[tid]), bimanualSlack);
+        const hands = splitBimanualTrackIfNeeded(
+          tid,
+          tnotes,
+          spec,
+          meta,
+          Boolean(overrides[tid]),
+          bimanualSlack,
+          isUnlimitedLayers
+        );
         if (hands.length > 1) {
           bimanualSplits++;
           bimanualSlack = Math.max(0, bimanualSlack - 1);
@@ -2136,7 +2172,10 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
             return { i, n, shifted };
           });
 
-          const canSoftForte = softForte && (pitchedJobs.length + percussionBuilt.length + (selectedTids.length - ti) + 1 <= maxLayers);
+          const canSoftForte = softForte && (
+            isUnlimitedLayers ||
+            (pitchedJobs.length + percussionBuilt.length + (selectedTids.length - ti) + 1 <= maxLayers)
+          );
           const subBuckets = canSoftForte
             ? [
                 {
@@ -2326,6 +2365,7 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
 
   const report = {
     mode,
+    unlimitedLayers: isUnlimitedLayers,
     rootPitch,
     autoRootPitch,
     bpm: grid.bpm,

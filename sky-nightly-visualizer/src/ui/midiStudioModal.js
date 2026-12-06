@@ -256,7 +256,11 @@ export class MidiStudioModal {
     });
 
     this.el.midiMaxLayersSelect?.addEventListener('change', (e) => {
-      this.state.maxLayers = Number(e.target.value) || 12;
+      const raw = e.target.value;
+      const parsed = Number(raw);
+      this.state.maxLayers = raw === '0' || parsed === 0
+        ? 0
+        : (Number.isFinite(parsed) && parsed > 0 ? parsed : 12);
       this.recomputePreview();
     });
 

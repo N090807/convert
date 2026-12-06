@@ -36,8 +36,8 @@
   <meta name="twitter:title" content="Sky Nightly Visualizer" />
   <meta name="twitter:description" content="Trực quan hóa Skysheet đa tầng, chuyển đổi MIDI, luyện tập và chỉnh sửa bản nhạc với 44 nhạc cụ Sky." />
   <meta name="twitter:image" content="https://n090807.github.io/convert/og-preview.png" />
-  <script type="module" crossorigin src="./assets/index-DLkGp_99.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-2o1noOrV.css">
+  <script type="module" crossorigin src="./assets/index-BCOCq91M.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Cob2BKyL.css">
 </head>
 
 <body>
@@ -241,12 +241,6 @@
       <div class="phone-song-title" id="phoneSongTitle">Sky Visualizer</div>
       <div class="phone-song-sub" id="phoneSongSub">BPM: -- · Pitch: C</div>
       <canvas class="phone-spectrum-canvas" id="phoneSpectrumCanvas"></canvas>
-    </div>
-
-    <div class="phone-safe-zone" id="phoneSafeZone" aria-hidden="true">
-      <div class="safe-zone-top">Vùng UI trên (Reels / TikTok)</div>
-      <div class="safe-zone-right">Nút<br />Tim<br />BL<br />Share</div>
-      <div class="safe-zone-bottom">Vùng mô tả &amp; tiêu đề video</div>
     </div>
 
     <main>
@@ -1251,13 +1245,6 @@
             </span>
             <input type="checkbox" id="phoneShowBorder" checked />
           </label>
-          <label class="phone-toggle-item">
-            <span class="row-label-with-icon">
-              <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3l6 2.5v4.6c0 3.5-2.55 6.25-6 7.15-3.45-.9-6-3.65-6-7.15V5.5z"/></svg>
-              <span>Khung an toàn</span>
-            </span>
-            <input type="checkbox" id="phoneSafeZoneChk" />
-          </label>
         </div>
       </div>
 
@@ -1500,6 +1487,7 @@
               <div class="midi-field" id="midiMaxLayersField">
                 <label class="midi-field-label" for="midiMaxLayersSelect">Số đàn tối đa</label>
                 <select id="midiMaxLayersSelect" class="midi-select">
+                  <option value="0">Không giới hạn (Tối ưu nhất)</option>
                   <option value="6">6 đàn</option>
                   <option value="12" selected>12 đàn</option>
                   <option value="16">16 đàn</option>
@@ -1721,20 +1709,46 @@
             <input type="color" id="bgCustomBottomInput" class="appearance-color-input" value="#050814" title="Màu nền dưới" />
           </div>
         </div>
+
+        <div class="bg-mode-tabs" id="bgModeTabs" role="tablist" aria-label="Chế độ ảnh nền mặc định" style="--tab-idx:1;">
+          <button type="button" class="bg-mode-tab" role="tab" aria-selected="false" data-bg-mode="preset">Chọn ảnh</button>
+          <button type="button" class="bg-mode-tab active" role="tab" aria-selected="true" data-bg-mode="random">Ngẫu nhiên</button>
+          <button type="button" class="bg-mode-tab" role="tab" aria-selected="false" data-bg-mode="slideshow">Slideshow</button>
+        </div>
+
+        <div class="popover-row" id="bgPresetRow">
+          <select id="bgBuiltinSelect" class="popover-select" style="flex:1;max-width:none;" aria-label="Chọn ảnh nền có sẵn"></select>
+          <button type="button" id="bgShuffleBtn" class="mini-btn" aria-label="Đổi ảnh nền ngẫu nhiên" title="Đổi sang ảnh nền ngẫu nhiên khác">
+            <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4.5h3v3"/><path d="M3 15.5l14.5-11"/><path d="M17.5 12.5v3h-3"/><path d="M12.5 12.5l5 3"/><path d="M3 4.5l4.5 3.5"/></svg>
+          </button>
+        </div>
+
+        <div class="bg-thumb-grid" id="bgThumbGrid" aria-label="Bộ sưu tập ảnh nền mặc định"></div>
+
+        <div class="popover-row hidden" id="bgSlideshowRow">
+          <span class="popover-sub-label">Chu kỳ chuyển</span>
+          <div class="bg-slideshow-group" id="bgSlideshowGroup">
+            <button type="button" data-sec="15">15s</button>
+            <button type="button" data-sec="30" class="active">30s</button>
+            <button type="button" data-sec="60">1p</button>
+            <button type="button" data-sec="120">2p</button>
+          </div>
+        </div>
+
         <div class="popover-row">
           <label class="btn-label" for="bgWallpaperInput" style="flex:1;justify-content:center;">
             <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><circle cx="7.25" cy="8" r="1.25" fill="currentColor" stroke="none"/><path d="M3.75 14l3.75-3.5 2.75 2.5 2.5-2.25 3.5 3.25"/></svg>
             <span>Chọn ảnh / GIF nền</span>
           </label>
           <input type="file" id="bgWallpaperInput" accept="image/*" />
-          <button type="button" id="bgWallpaperClearBtn" class="mini-btn hidden" style="width:auto;padding:0 8px;" title="Gỡ ảnh nền">Gỡ</button>
+          <button type="button" id="bgWallpaperClearBtn" class="mini-btn" style="width:auto;padding:0 8px;" title="Gỡ ảnh nền">Gỡ</button>
         </div>
         <div class="popover-row">
           <span class="popover-sub-label row-label-with-icon">
             <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 3.5v13" opacity="0.5"/></svg>
-            <span>Độ tối phủ ảnh (<span id="bgDimVal">35%</span>)</span>
+            <span>Độ tối phủ ảnh (<span id="bgDimVal">0%</span>)</span>
           </span>
-          <input type="range" id="bgDimSlider" min="0" max="85" step="1" value="35" class="popover-slider" />
+          <input type="range" id="bgDimSlider" min="0" max="85" step="1" value="0" class="popover-slider" />
         </div>
         <div class="popover-row">
           <span class="popover-sub-label row-label-with-icon">
@@ -1807,23 +1821,23 @@
         <div class="popover-row">
           <span class="popover-sub-label row-label-with-icon">
             <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5L17 7.25 10 11 3 7.25z"/><path d="M3 11.25L10 15l7-3.75"/></svg>
-            <span>Độ đục khung (<span id="uiOpacityVal">48%</span>)</span>
+            <span>Độ đục khung (<span id="uiOpacityVal">25%</span>)</span>
           </span>
-          <input type="range" id="uiOpacitySlider" min="8" max="95" step="1" value="48" class="popover-slider" />
+          <input type="range" id="uiOpacitySlider" min="8" max="95" step="1" value="25" class="popover-slider" />
         </div>
         <div class="popover-row">
           <span class="popover-sub-label row-label-with-icon">
             <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.25s5 5.35 5 8.6a5 5 0 1 1-10 0c0-3.25 5-8.6 5-8.6z"/></svg>
-            <span>Kính mờ (<span id="uiBlurVal">12px</span>)</span>
+            <span>Kính mờ (<span id="uiBlurVal">0px</span>)</span>
           </span>
-          <input type="range" id="uiBlurSlider" min="0" max="24" step="1" value="12" class="popover-slider" />
+          <input type="range" id="uiBlurSlider" min="0" max="24" step="1" value="0" class="popover-slider" />
         </div>
         <div class="popover-row">
           <span class="popover-sub-label row-label-with-icon">
             <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 15.5V9.5a5 5 0 0 1 5-5h6"/></svg>
-            <span>Bo góc (<span id="uiRadiusVal">14px</span>)</span>
+            <span>Bo góc (<span id="uiRadiusVal">26px</span>)</span>
           </span>
-          <input type="range" id="uiRadiusSlider" min="4" max="26" step="1" value="14" class="popover-slider" />
+          <input type="range" id="uiRadiusSlider" min="4" max="26" step="1" value="26" class="popover-slider" />
         </div>
       </div>
     </div>

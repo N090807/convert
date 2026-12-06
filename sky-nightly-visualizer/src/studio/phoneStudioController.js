@@ -219,13 +219,11 @@ export class PhoneStudioController {
     if (this.el.phoneShowProgress) this.el.phoneShowProgress.checked = s.phoneShowProgress;
     if (this.el.phoneHideMuted) this.el.phoneHideMuted.checked = s.phoneHideMuted;
     if (this.el.phoneShowBorder) this.el.phoneShowBorder.checked = s.phoneShowBorder;
-    if (this.el.phoneSafeZoneChk) this.el.phoneSafeZoneChk.checked = s.phoneSafeZone;
 
     document.body.classList.toggle('phone-hide-title', !s.phoneShowTitle);
     document.body.classList.toggle('phone-hide-progress', !s.phoneShowProgress);
     document.body.classList.toggle('phone-hide-muted', s.phoneHideMuted);
     document.body.classList.toggle('phone-no-border', !s.phoneShowBorder);
-    document.body.classList.toggle('phone-safe-zone-on', Boolean(s.phoneSafeZone && s.phoneStudio));
     document.body.classList.toggle('phone-spectrum-on', Boolean(s.spectrumEnabled && s.phoneStudio));
   }
 
@@ -343,7 +341,6 @@ export class PhoneStudioController {
     }
 
     this.youtubeHud.forceHideCursorAndHud();
-    document.body.classList.remove('phone-safe-zone-on');
 
     const proceeded = await this.countdown.run(
       s.countdownSec,
@@ -386,7 +383,7 @@ export class PhoneStudioController {
       this.youtubeHud.revealHud(!this.engine.isPlaying);
       showToast('Đã bật Studio Quay Video · Nhấn P hoặc Esc để thoát', 2400);
     } else {
-      document.body.classList.remove('phone-safe-zone-on', 'phone-spectrum-on', 'phone-panel-collapsed');
+      document.body.classList.remove('phone-spectrum-on', 'phone-panel-collapsed');
       store.setState({ phonePanelCollapsed: false }, null);
       if (!this.youtubeHud.isImmersiveMode()) {
         this.youtubeHud.clearIdleState();
@@ -508,7 +505,6 @@ export class PhoneStudioController {
     bindToggle(this.el.phoneShowProgress, 'phoneShowProgress');
     bindToggle(this.el.phoneHideMuted, 'phoneHideMuted');
     bindToggle(this.el.phoneShowBorder, 'phoneShowBorder');
-    bindToggle(this.el.phoneSafeZoneChk, 'phoneSafeZone');
 
     if (this.el.phoneCountdownGroup) {
       this.el.phoneCountdownGroup.addEventListener('click', (e) => {

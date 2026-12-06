@@ -100,19 +100,30 @@ export class YoutubeHudController {
     document.body.classList.toggle('yt-fullscreen', isFs);
     if (this.el.fullscreenBtn) {
       this.el.fullscreenBtn.classList.toggle('active', isFs);
-      setButtonIconText(
-        this.el.fullscreenBtn,
-        isFs ? 'exitFullscreen' : 'fullscreen',
-        isFs ? 'Thoát toàn màn hình (F)' : 'Toàn màn hình (F)'
-      );
+      const navLabel = isFs ? 'Thoát toàn màn hình' : 'Toàn màn hình';
+      const tipText = `${navLabel} (F)`;
+      this.el.fullscreenBtn.dataset.tip = tipText;
+      this.el.fullscreenBtn.setAttribute('aria-label', tipText);
+      this.el.fullscreenBtn.innerHTML =
+        `${svgIcon(isFs ? 'exitFullscreen' : 'fullscreen', 16)}` +
+        `<span class="sidebar-nav-label">${navLabel}</span>` +
+        `<span class="sidebar-nav-kbd">F</span>`;
+      if (typeof document !== 'undefined' && document.activeElement === this.el.fullscreenBtn) {
+        this.el.fullscreenBtn.blur();
+      }
     }
     if (this.el.phoneFsBtn) {
+      const phoneLabel = isFs ? 'Thoát toàn màn hình' : 'Toàn màn hình';
       setButtonIconText(
         this.el.phoneFsBtn,
         isFs ? 'exitFullscreen' : 'fullscreen',
-        isFs ? 'Thoát toàn màn hình' : 'Toàn màn hình'
+        phoneLabel
       );
+      this.el.phoneFsBtn.title = `${phoneLabel} (F)`;
       this.el.phoneFsBtn.classList.toggle('active', isFs);
+      if (typeof document !== 'undefined' && document.activeElement === this.el.phoneFsBtn) {
+        this.el.phoneFsBtn.blur();
+      }
     }
     if (this.el.ytExitFsBtn) {
       setButtonIconText(

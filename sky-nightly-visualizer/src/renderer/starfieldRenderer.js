@@ -21,8 +21,10 @@ export class StarfieldRenderer {
     this.accentRgb = '125, 211, 252';
 
     this.wallpaperImg = null;
-    this.wallpaperDim = 0.35;
+    this.wallpaperDim = 0;
     this.wallpaperBlur = 0;
+    this.wallpaperPosX = 50;
+    this.wallpaperPosY = 50;
 
     this.stars = Array.from({ length: count }, () => ({
       x: Math.random(),
@@ -107,10 +109,16 @@ export class StarfieldRenderer {
     this.audioLevel = this.audioLevel * 0.76 + clamped * 0.24;
   }
 
-  setWallpaperImage(imgEl, dimPct = 35, blurPx = 0) {
+  setWallpaperImage(imgEl, dimPct = 0, blurPx = 0, posX = 50, posY = 50) {
     this.wallpaperImg = imgEl || null;
     this.wallpaperDim = Math.max(0, Math.min(0.85, (Number(dimPct) || 0) / 100));
     this.wallpaperBlur = Math.max(0, Math.min(24, Number(blurPx) || 0));
+    if (posX !== undefined && posX !== null) {
+      this.wallpaperPosX = Math.max(0, Math.min(100, Number(posX)));
+    }
+    if (posY !== undefined && posY !== null) {
+      this.wallpaperPosY = Math.max(0, Math.min(100, Number(posY)));
+    }
   }
 
   drawWallpaperToContext(ctx, width, height) {
@@ -122,8 +130,8 @@ export class StarfieldRenderer {
     const scale = Math.max(width / iw, height / ih);
     const dw = iw * scale;
     const dh = ih * scale;
-    const dx = (width - dw) / 2;
-    const dy = (height - dh) / 2;
+    const dx = (width - dw) * (this.wallpaperPosX / 100);
+    const dy = (height - dh) * (this.wallpaperPosY / 100);
 
     ctx.save();
     if (this.wallpaperBlur > 0) {

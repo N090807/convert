@@ -71,7 +71,9 @@ function runConvertFromSession(options) {
     rootPitch: options.rootPitch || 'AUTO',
     soloInstrument: options.soloInstrument || 'GrandPiano',
     maxPolyphony: Number(options.maxPolyphony) || 3,
-    maxLayers: Number(options.maxLayers) || 12,
+    maxLayers: (options.maxLayers === 0 || options.maxLayers === '0' || options.maxLayers === 'unlimited')
+      ? 0
+      : (Number(options.maxLayers) || 12),
     softForteSplit: Boolean(options.softForteSplit),
     usePedal: studioSession.usePedal,
     autoBalanceVolume: options.autoBalanceVolume !== false,

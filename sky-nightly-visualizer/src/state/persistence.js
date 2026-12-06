@@ -31,18 +31,23 @@ const DEFAULT_SETTINGS = {
   masterVolume: 1.0,
   playbackRate: 1.0,
   themeId: 'night',
+  bgSourceMode: 'random', // 'preset' | 'random' | 'slideshow' | 'custom' | 'none'
+  bgBuiltinId: '',
+  bgSlideshowSec: 30,
+  bgUserCustomized: false,
   bgEffect: 'stars',
   bgEffectDensity: 100,
   bgEffectSpeed: 100,
   bgAudioReactive: true,
   bgCustomTop: '#132044',
   bgCustomBottom: '#050814',
-  bgDim: 35,
+  bgDim: 0,
   bgBlur: 0,
   uiAccentColor: '#7dd3fc',
-  uiCardOpacity: 48,
-  uiCardBlur: 12,
-  uiCardRadius: 14,
+  uiCardOpacity: 25,
+  uiCardBlur: 0,
+  uiCardRadius: 26,
+  appearancePresetVersion: 2,
   particlesEnabled: true,
   spectrumEnabled: true,
   adaptBoardShape: true,
@@ -76,6 +81,17 @@ export function loadSettings() {
     if (!raw) return { ...DEFAULT_SETTINGS };
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_SETTINGS };
+    // One-time migration from v1 default appearance sliders to v2 curated transparent/rounded defaults
+    if ((Number(parsed.appearancePresetVersion) || 0) < 2) {
+      if (parsed.bgDim === 35) parsed.bgDim = 0;
+      if (parsed.uiCardOpacity === 48) parsed.uiCardOpacity = 25;
+      if (parsed.uiCardBlur === 12) parsed.uiCardBlur = 0;
+      if (parsed.uiCardRadius === 14) parsed.uiCardRadius = 26;
+      parsed.appearancePresetVersion = 2;
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...DEFAULT_SETTINGS, ...parsed }));
+      } catch (_) { }
+    }
     return { ...DEFAULT_SETTINGS, ...parsed };
   } catch (_) {
     return { ...DEFAULT_SETTINGS };
