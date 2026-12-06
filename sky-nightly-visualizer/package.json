@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "check": "node scripts/verify-production.mjs",
     "build": "vite build",
     "preview": "vite preview"
   },

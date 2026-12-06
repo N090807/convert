@@ -267,6 +267,21 @@ export class HeaderController {
 
     this.el.viewToggleBtn.addEventListener('click', () => this.actions.toggleViewMode());
 
+    if (this.el.audioStatus) {
+      const triggerRetry = () => {
+        if (this.el.audioStatus.classList.contains('retryable')) {
+          this.actions.retryLoadMissingSamples?.();
+        }
+      };
+      this.el.audioStatus.addEventListener('click', triggerRetry);
+      this.el.audioStatus.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          triggerRetry();
+        }
+      });
+    }
+
     this.el.sustainToggleChk.addEventListener('change', () => {
       this.actions.setGlobalSustain(this.el.sustainToggleChk.checked);
     });
@@ -547,21 +562,37 @@ export class HeaderController {
   updateAudioStatusBadge() {
     const song = store.getState().song;
     const isFileProto = typeof location !== 'undefined' && location.protocol === 'file:';
+    const badge = this.el.audioStatus;
+    if (!badge) return;
+
+    const setRetryable = (enabled, titleText = '') => {
+      badge.classList.toggle('retryable', enabled);
+      if (enabled) {
+        badge.setAttribute('role', 'button');
+        badge.tabIndex = 0;
+        badge.title = titleText || 'Nhấn để thử tải lại mẫu âm thanh nhạc cụ';
+      } else {
+        badge.removeAttribute('role');
+        badge.removeAttribute('tabindex');
+        badge.title = titleText || '';
+      }
+    };
 
     if (!song) {
       const n = this.engine.loadedInstruments.size;
       if (!isFileProto) {
-        this.el.audioStatus.textContent = n > 0
+        badge.textContent = n > 0
           ? `${BUILTIN_FOLDER_COUNT} nhạc cụ (${n} đã nạp)`
           : `${BUILTIN_FOLDER_COUNT} nhạc cụ sẵn sàng`;
-        this.el.audioStatus.className = 'pill ok';
+        badge.className = 'pill ok';
       } else if (n > 0) {
-        this.el.audioStatus.textContent = `${n} nhạc cụ đã nạp`;
-        this.el.audioStatus.className = 'pill ok';
+        badge.textContent = `${n} nhạc cụ đã nạp`;
+        badge.className = 'pill ok';
       } else {
-        this.el.audioStatus.textContent = 'Âm thanh tổng hợp';
-        this.el.audioStatus.className = 'pill warn';
+        badge.textContent = 'Âm thanh tổng hợp';
+        badge.className = 'pill warn';
       }
+      setRetryable(false);
       return;
     }
 
@@ -570,19 +601,30 @@ export class HeaderController {
     const pendingBuiltin = needed.filter(
       (name) => !this.engine.hasSampleForInstrument(name) && Boolean(resolveBuiltinInstrument(name))
     ).length;
+    const isFetching = this.engine.sampleLoader?.pendingFetches?.size > 0;
 
     if (ready === needed.length && needed.length > 0) {
-      this.el.audioStatus.textContent = `Âm thanh chuẩn (${ready}/${needed.length})`;
-      this.el.audioStatus.className = 'pill ok';
+      badge.textContent = `Âm thanh chuẩn (${ready}/${needed.length})`;
+      badge.className = 'pill ok';
+      setRetryable(false, 'Toàn bộ mẫu nhạc cụ đã sẵn sàng');
     } else if (pendingBuiltin > 0 && !isFileProto) {
-      this.el.audioStatus.textContent = `Đang tải mẫu (${ready}/${needed.length})...`;
-      this.el.audioStatus.className = 'pill warn';
+      if (isFetching) {
+        badge.textContent = `Đang tải mẫu (${ready}/${needed.length})...`;
+        badge.className = 'pill warn';
+        setRetryable(false, 'Đang tải mẫu âm thanh nhạc cụ Sky');
+      } else {
+        badge.textContent = `Thiếu mẫu (${ready}/${needed.length}) · Thử lại`;
+        badge.className = 'pill warn retryable';
+        setRetryable(true, 'Một số mẫu chưa tải được do mạng — Nhấn để thử tải lại');
+      }
     } else if (ready > 0) {
-      this.el.audioStatus.textContent = `Âm thanh: ${ready}/${needed.length}`;
-      this.el.audioStatus.className = 'pill warn';
+      badge.textContent = `Âm thanh: ${ready}/${needed.length}`;
+      badge.className = 'pill warn';
+      setRetryable(false);
     } else {
-      this.el.audioStatus.textContent = 'Âm thanh tổng hợp';
-      this.el.audioStatus.className = 'pill warn';
+      badge.textContent = 'Âm thanh tổng hợp';
+      badge.className = 'pill warn';
+      setRetryable(false);
     }
   }
 }

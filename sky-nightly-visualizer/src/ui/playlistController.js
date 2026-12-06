@@ -188,6 +188,7 @@ export class PlaylistController {
       delBtn.className = 'mini-btn playlist-del-btn';
       delBtn.innerHTML = svgIcon('close', 12);
       delBtn.title = 'Xóa khỏi danh sách';
+      delBtn.setAttribute('aria-label', `Xóa ${item.name} khỏi danh sách phát`);
       delBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         this.removeSong(item.id);

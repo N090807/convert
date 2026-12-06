@@ -61,6 +61,17 @@
   color: #fde68a;
   background: rgba(120, 53, 15, 0.25);
 }
+.pill.retryable {
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+.pill.retryable:hover {
+  background: rgba(146, 64, 14, 0.45);
+  border-color: rgba(251, 191, 36, 0.72);
+}
+.pill.retryable:active {
+  transform: scale(0.97);
+}
 
 /* Buttons & Labels (strictly scoped to label.btn-label so inner spans never get borders) */
 button, label.btn-label {
@@ -1145,7 +1156,7 @@ button:disabled {
 }
 .help-cards-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 .help-card {
@@ -1171,6 +1182,14 @@ button:disabled {
   font-size: 12px;
   line-height: 1.48;
   color: #cbd5e1;
+}
+.help-ext-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.help-ext-link:hover {
+  color: #bae6fd;
 }
 .help-desc,
 .help-tip {

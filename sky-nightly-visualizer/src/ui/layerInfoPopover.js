@@ -128,6 +128,7 @@ export function openLayerInfoPopover(anchorEl, payload) {
   closeBtn.className = 'mini-btn';
   closeBtn.innerHTML = svgIcon('close', 13);
   closeBtn.title = 'Đóng';
+  closeBtn.setAttribute('aria-label', 'Đóng thông tin layer');
   closeBtn.addEventListener('click', () => closeLayerInfoPopover());
 
   head.append(titleWrap, closeBtn);

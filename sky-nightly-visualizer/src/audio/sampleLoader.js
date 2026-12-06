@@ -18,6 +18,7 @@ import {
   clearSamplesCache
 } from '../state/persistence.js';
 import { yieldToMain } from '../utils/asyncYield.js';
+import { fetchWithTimeout } from '../utils/safeFetch.js';
 
 const AUDIO_FILE_RE = /^(\d{1,2})\.(mp3|wav|ogg|m4a|flac)$/i;
 const AURORA_VARIANT_KEYS = ['aurora', 'aurora_eh', 'aurora_oo'];
@@ -126,7 +127,7 @@ export class SampleLoader {
     }
     const promise = (async () => {
       try {
-        const res = await fetch(url);
+        const res = await fetchWithTimeout(url, { timeoutMs: 15000, retries: 1 });
         if (!res.ok) {
           this.urlBufferCache.delete(url);
           return null;

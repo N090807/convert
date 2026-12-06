@@ -1,6 +1,11 @@
 node_modules/
 sky-nightly-visualizer/node_modules/
 sky-nightly-visualizer/dist/
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
 .DS_Store
 Thumbs.db
 *.log

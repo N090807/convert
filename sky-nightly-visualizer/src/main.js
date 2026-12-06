@@ -49,6 +49,8 @@ import { renderSongToAudioBlob } from './audio/wavExporter.js';
 import { WebMidiInput } from './audio/webMidiInput.js';
 import { workerClient } from './workers/workerClient.js';
 import { waitNextPaint, yieldToMain } from './utils/asyncYield.js';
+import { fetchWithTimeout } from './utils/safeFetch.js';
+import { initGlobalErrorBoundary, reportRuntimeError } from './utils/errorBoundary.js';
 import { canvasManager } from './renderer/canvasManager.js';
 import { StarfieldRenderer } from './renderer/starfieldRenderer.js';
 import { renderSkyBoard } from './renderer/skyBoardRenderer.js';
@@ -464,6 +466,9 @@ function applyThemeToDocument(themeId, starfield) {
 function bootstrap() {
   const el = gatherElements();
   initToast(el.toast);
+  initGlobalErrorBoundary({
+    onErrorToast: (msg) => showToast(msg, { type: 'error', duration: 4500 })
+  });
   taskProgress.bindElements(el);
   initFormControls();
 
@@ -761,8 +766,46 @@ function bootstrap() {
           }
         }
       } catch (err) {
-        console.error(err);
+        reportRuntimeError('loadSkysheetData', err);
         showToast(`Lỗi đọc tệp${sourceLabel ? ` (${sourceLabel})` : ''}: ${err.message}`, { duration: 4000, type: 'error' });
+      }
+    },
+
+    async retryLoadMissingSamples() {
+      if (actions._retryingSamples) return;
+      const song = store.getState().song;
+      if (!song || location.protocol === 'file:') return;
+      const missing = [...new Set(song.layers.map((l) => l.name))].filter(
+        (name) => !engine.hasSampleForInstrument(name) && Boolean(resolveBuiltinInstrument(name))
+      );
+      if (missing.length === 0) {
+        store.emit('samples:updated');
+        return;
+      }
+      actions._retryingSamples = true;
+      const uncachedTotal = engine.countUncachedBuiltinFiles(missing);
+      const fetchProg = taskProgress.start('Thử tải lại mẫu nhạc cụ Sky', `0 / ${Math.max(1, uncachedTotal)} tệp`, 5);
+      store.emit('samples:updated');
+      try {
+        const loaded = await engine.autoFetchSamples(missing, {
+          onProgress: ({ done, total, pct, instName }) => {
+            fetchProg.update(pct, `${instName} · ${done} / ${total}`);
+          }
+        });
+        fetchProg.done();
+        store.emit('samples:updated');
+        if (loaded > 0) {
+          showToast(`Đã tải lại ${loaded} bộ mẫu nhạc cụ Sky`, { type: 'success' });
+        } else {
+          showToast('Vẫn chưa thể tải mẫu âm thanh — Hãy kiểm tra kết nối mạng', { type: 'warn' });
+        }
+      } catch (err) {
+        fetchProg.fail();
+        reportRuntimeError('retryLoadMissingSamples', err);
+        showToast('Không thể tải mẫu nhạc cụ — Hãy kiểm tra kết nối mạng', { type: 'error' });
+      } finally {
+        actions._retryingSamples = false;
+        store.emit('samples:updated');
       }
     },
 
@@ -1319,7 +1362,7 @@ function bootstrap() {
         const kb = (blob.size / 1024).toFixed(1);
         showToast(`Đã xuất MIDI: ${outName} (${kb} KB)`, { duration: 3400, type: 'success' });
       } catch (err) {
-        console.error(err);
+        reportRuntimeError('exportMidi', err);
         showToast(`Lỗi xuất MIDI: ${err.message}`, { duration: 4000, type: 'error' });
       }
     },
@@ -1361,7 +1404,7 @@ function bootstrap() {
         const mb = (blob.size / (1024 * 1024)).toFixed(1);
         showToast(`Đã xuất ${fmtUpper}: ${outName} (${mb} MB)`, { duration: 3600, type: 'success' });
       } catch (err) {
-        console.error(err);
+        reportRuntimeError(`exportAudio:${fmt}`, err);
         showToast(`Lỗi kết xuất ${fmtUpper}: ${err.message}`, { duration: 4000, type: 'error' });
       } finally {
         if (btnEl) {
@@ -1842,7 +1885,7 @@ function bootstrap() {
     ];
     for (const url of candidates) {
       try {
-        const res = await fetch(url);
+        const res = await fetchWithTimeout(url, { timeoutMs: 8000, retries: 0 });
         if (!res.ok) continue;
         const ct = res.headers.get('content-type') || '';
         if (!ct.includes('json')) continue;

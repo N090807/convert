@@ -464,3 +464,26 @@ main {
   font-size: 13px;
   color: var(--text-muted);
 }
+
+/* Ultra-compact mobile viewport support (320px–360px) */
+@media (max-width: 360px) {
+  .app {
+    padding: max(5px, env(safe-area-inset-top)) 6px max(5px, env(safe-area-inset-bottom)) 6px;
+    gap: 5px;
+  }
+  header {
+    padding: 4px 7px;
+  }
+  .controls-dock {
+    padding: 6px 7px;
+    gap: 5px;
+  }
+  .transport-row {
+    gap: 4px;
+  }
+  .popover-panel,
+  .dropdown-menu {
+    min-width: 0;
+    max-width: calc(100vw - 16px);
+  }
+}

@@ -1452,6 +1452,7 @@ export class ComposerStudioController {
         const pitchSel = document.createElement('select');
         pitchSel.className = 'popover-select composer-layer-pitch';
         pitchSel.title = 'Tông riêng của tầng này';
+        pitchSel.setAttribute('aria-label', `Tông riêng tầng ${idx + 1}`);
         const defOpt = document.createElement('option');
         defOpt.value = '';
         defOpt.textContent = `Bài (${this.history.doc.pitch})`;
@@ -1478,6 +1479,7 @@ export class ComposerStudioController {
       muteBtn.type = 'button';
       muteBtn.className = 'mini-btn' + (layer.muted ? ' muted' : '');
       muteBtn.title = layer.muted ? 'Bật tiếng tầng này' : 'Tắt tiếng tầng này';
+      muteBtn.setAttribute('aria-label', muteBtn.title);
       muteBtn.innerHTML = svgIcon(layer.muted ? 'volumeOff' : 'volumeOn', 13);
       muteBtn.addEventListener('click', () => {
         this.stopPreview();
@@ -1489,6 +1491,7 @@ export class ComposerStudioController {
       visBtn.type = 'button';
       visBtn.className = 'mini-btn' + (layer.visible === false ? ' muted' : '');
       visBtn.title = layer.visible === false ? 'Hiện nốt mờ tầng này' : 'Ẩn nốt mờ tầng này';
+      visBtn.setAttribute('aria-label', visBtn.title);
       visBtn.innerHTML = svgIcon(layer.visible === false ? 'eyeOff' : 'eye', 13);
       visBtn.addEventListener('click', () => {
         this.history.updateLayer(idx, { visible: layer.visible === false });
@@ -1499,6 +1502,7 @@ export class ComposerStudioController {
       infoBtn.type = 'button';
       infoBtn.className = 'mini-btn';
       infoBtn.title = 'Thông tin layer';
+      infoBtn.setAttribute('aria-label', `Thông tin tầng ${idx + 1}`);
       infoBtn.innerHTML = svgIcon('info', 13);
       infoBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1525,6 +1529,7 @@ export class ComposerStudioController {
         delBtn.type = 'button';
         delBtn.className = 'mini-btn';
         delBtn.title = 'Xóa tầng này';
+        delBtn.setAttribute('aria-label', `Xóa tầng ${idx + 1}`);
         delBtn.innerHTML = svgIcon('trash', 13);
         delBtn.addEventListener('click', () => {
           this.stopPreview();

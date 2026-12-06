@@ -17,6 +17,7 @@ import {
 import { workerClient } from '../workers/workerClient.js';
 import { taskProgress } from './taskProgress.js';
 import { waitNextPaint } from '../utils/asyncYield.js';
+import { reportRuntimeError } from '../utils/errorBoundary.js';
 import { showToast } from './toast.js';
 import { setButtonIconText } from './icons.js';
 
@@ -469,13 +470,10 @@ export class MidiStudioModal {
         this.state.lastResult = null;
         this.setInlineProgress(false);
         this.setActionButtonsEnabled(false);
-        if (this.el.midiAuditBadges) {
-          this.el.midiAuditBadges.classList.add('empty');
-          this.el.midiAuditBadges.innerHTML = `<span class="pill warn">${err.message}</span>`;
-        }
+        this.renderAuditStatusMessage(err?.message || 'Lỗi xử lý tệp MIDI', 'warn');
       }
       prog.fail();
-      console.error(err);
+      reportRuntimeError('midiStudio.loadFile', err);
       showToast(`Lỗi đọc tệp MIDI (${file.name}): ${err.message}`, { type: 'error', duration: 4000 });
     }
   }
@@ -544,7 +542,7 @@ export class MidiStudioModal {
         this.setActionButtonsEnabled(Boolean(this.state.lastResult));
       }
       prog.fail();
-      console.error(err);
+      reportRuntimeError('midiStudio.autoWav', err);
       showToast(`Lỗi tự chuyển WAV đối chiếu: ${err.message}`, { type: 'error' });
     }
   }
@@ -741,12 +739,18 @@ export class MidiStudioModal {
     }
   }
 
-  renderEmptyPreview() {
+  renderAuditStatusMessage(message, variant = '') {
     const bar = this.el.midiAuditBadges;
-    if (bar) {
-      bar.classList.add('empty');
-      bar.innerHTML = '<span class="pill">Chọn tệp .mid để xem trước kết quả chuyển đổi</span>';
-    }
+    if (!bar) return;
+    bar.classList.add('empty');
+    const pill = document.createElement('span');
+    pill.className = variant ? `pill ${variant}` : 'pill';
+    pill.textContent = String(message || '');
+    bar.replaceChildren(pill);
+  }
+
+  renderEmptyPreview() {
+    this.renderAuditStatusMessage('Chọn tệp .mid để xem trước kết quả chuyển đổi');
     this.setInlineProgress(false);
     this.setActionButtonsEnabled(false);
   }
@@ -825,10 +829,7 @@ export class MidiStudioModal {
         this.state.lastResult = null;
         this.setInlineProgress(false);
         this.setActionButtonsEnabled(false);
-        if (this.el.midiAuditBadges) {
-          this.el.midiAuditBadges.classList.add('empty');
-          this.el.midiAuditBadges.innerHTML = `<span class="pill warn">${err.message}</span>`;
-        }
+        this.renderAuditStatusMessage(err?.message || 'Lỗi xử lý tệp MIDI', 'warn');
       }
       prog.fail();
     }
@@ -839,19 +840,29 @@ export class MidiStudioModal {
     if (!bar) return;
     bar.classList.remove('empty');
 
-    const pills = [];
-    pills.push(
-      `<span class="pill ok">${r.layerCount} nhạc cụ · ${r.noteCount.toLocaleString()} nốt${r.heldNoteCount > 0 ? ` (${r.heldNoteCount} ngân)` : ''}</span>`
+    const makePill = (text, variant = '') => {
+      const span = document.createElement('span');
+      span.className = variant ? `pill ${variant}` : 'pill';
+      span.textContent = text;
+      return span;
+    };
+
+    const nodes = [];
+    nodes.push(
+      makePill(
+        `${r.layerCount} nhạc cụ · ${r.noteCount.toLocaleString()} nốt${r.heldNoteCount > 0 ? ` (${r.heldNoteCount} ngân)` : ''}`,
+        'ok'
+      )
     );
     if (r.mode === 'free') {
-      pills.push('<span class="pill ok">Giữ đủ nốt bản gốc</span>');
+      nodes.push(makePill('Giữ đủ nốt bản gốc', 'ok'));
     } else {
-      pills.push(`<span class="pill">Tông ${r.rootPitch} (${r.inScalePct}% khớp)</span>`);
+      nodes.push(makePill(`Tông ${r.rootPitch} (${r.inScalePct}% khớp)`));
     }
-    pills.push(`<span class="pill">${r.bpm} BPM</span>`);
+    nodes.push(makePill(`${r.bpm} BPM`));
     if (r.ghostNotesRemoved > 0 || r.pedalTailsTrimmed > 0) {
-      pills.push(`<span class="pill ok">Đã lọc −${r.ghostNotesRemoved} nốt thừa</span>`);
+      nodes.push(makePill(`Đã lọc −${r.ghostNotesRemoved} nốt thừa`, 'ok'));
     }
-    bar.innerHTML = pills.join('');
+    bar.replaceChildren(...nodes);
   }
 }

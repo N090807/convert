@@ -12,7 +12,9 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Sky Visualizer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob: mediastream:; font-src 'self' data:; connect-src 'self' data: blob: ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <link rel="canonical" href="https://n090807.github.io/convert/" />
+  <link rel="icon" href="./favicon.ico" sizes="32x32" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -31,8 +33,8 @@
   <meta name="twitter:title" content="Sky Nightly Visualizer" />
   <meta name="twitter:description" content="Trực quan hóa Skysheet đa tầng, chuyển đổi MIDI, luyện tập và chỉnh sửa bản nhạc với 44 nhạc cụ Sky." />
   <meta name="twitter:image" content="https://n090807.github.io/convert/og-preview.png" />
-  <script type="module" crossorigin src="./assets/index-CA05qhAx.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-Bx9LlQ80.css">
+  <script type="module" crossorigin src="./assets/index-DLgokOGL.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-C9P65SJ_.css">
 </head>
 
 <body>
@@ -305,14 +307,14 @@
       </div>
 
       <div class="focus-bar hidden" id="focusBar">
-        <button type="button" id="focusPrevBtn" class="mini-btn" title="Đàn trước">
+        <button type="button" id="focusPrevBtn" class="mini-btn" title="Đàn trước" aria-label="Đàn trước">
           <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
         </button>
         <span class="focus-label" id="focusLabel">Đang xem riêng</span>
-        <button type="button" id="focusNextBtn" class="mini-btn" title="Đàn sau">
+        <button type="button" id="focusNextBtn" class="mini-btn" title="Đàn sau" aria-label="Đàn sau">
           <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5l5 5-5 5"/></svg>
         </button>
-        <button type="button" id="focusInfoBtn" class="mini-btn" title="Thông tin layer">
+        <button type="button" id="focusInfoBtn" class="mini-btn" title="Thông tin layer" aria-label="Thông tin layer">
           <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.25"/><path d="M10 9v4.5"/><circle cx="10" cy="6.4" r="0.9" fill="currentColor" stroke="none"/></svg>
         </button>
         <button type="button" id="focusSoloBtn" title="Chỉ nghe riêng đàn này">
@@ -343,14 +345,14 @@
       <section class="practice-studio hidden" id="practiceStudio" aria-label="Luyện tập đàn">
         <div class="practice-topbar">
           <div class="practice-layer-cluster">
-            <button type="button" id="practiceLayerPrevBtn" class="mini-btn" title="Chuyển tầng trước (Alt+← hoặc lướt ngang)">
+            <button type="button" id="practiceLayerPrevBtn" class="mini-btn" title="Chuyển tầng trước (Alt+← hoặc lướt ngang)" aria-label="Chuyển tầng trước">
               <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
             </button>
             <select id="practiceLayerSelect" class="popover-select practice-layer-select" aria-label="Chọn tầng luyện tập"></select>
-            <button type="button" id="practiceLayerNextBtn" class="mini-btn" title="Chuyển tầng tiếp theo (Alt+→ hoặc lướt ngang)">
+            <button type="button" id="practiceLayerNextBtn" class="mini-btn" title="Chuyển tầng tiếp theo (Alt+→ hoặc lướt ngang)" aria-label="Chuyển tầng tiếp theo">
               <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5l5 5-5 5"/></svg>
             </button>
-            <button type="button" id="practiceLayerInfoBtn" class="mini-btn" title="Thông tin layer">
+            <button type="button" id="practiceLayerInfoBtn" class="mini-btn" title="Thông tin layer" aria-label="Thông tin layer">
               <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.25"/><path d="M10 9v4.5"/><circle cx="10" cy="6.4" r="0.9" fill="currentColor" stroke="none"/></svg>
             </button>
             <div class="practice-layer-pills hidden" id="practiceLayerPills" role="tablist" aria-label="Chuyển nhanh tầng đàn"></div>
@@ -418,7 +420,7 @@
               <span class="practice-stat-chip"><span>Chuỗi</span><strong class="practice-stat-val" id="practiceStreak">0</strong></span>
               <span class="practice-stat-chip ok"><span>Đúng</span><strong class="practice-stat-val" id="practiceCorrect">0</strong></span>
               <span class="practice-stat-chip bad"><span>Sai/Lỡ</span><strong class="practice-stat-val" id="practiceWrong">0</strong></span>
-              <button type="button" id="practiceResetStatsBtn" class="mini-btn" title="Đặt lại điểm số">
+              <button type="button" id="practiceResetStatsBtn" class="mini-btn" title="Đặt lại điểm số" aria-label="Đặt lại điểm số">
                 <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7.5A6 6 0 1 1 5.6 14"/><path d="M4.5 3.75v3.75h3.75"/></svg>
               </button>
             </div>
@@ -458,7 +460,7 @@
               <button type="button" id="practiceLoopABtn" class="ab-btn" title="Đặt điểm đầu A">A [</button>
               <button type="button" id="practiceLoopBBtn" class="ab-btn" title="Đặt điểm cuối B">] B</button>
               <button type="button" id="practiceLoopToggleBtn" class="ab-btn" title="Bật / tắt lặp đoạn A–B">Lặp</button>
-              <button type="button" id="practiceLoopClearBtn" class="ab-btn hidden" title="Xóa đoạn lặp">
+              <button type="button" id="practiceLoopClearBtn" class="ab-btn hidden" title="Xóa đoạn lặp" aria-label="Xóa đoạn lặp">
                 <svg class="ui-icon" width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
               </button>
             </div>
@@ -604,10 +606,10 @@
           <span class="composer-toolbar-sep" aria-hidden="true"></span>
 
           <div class="composer-toolbar-group">
-            <button type="button" id="composerUndoBtn" class="mini-btn" title="Hoàn tác (Ctrl+Z)" disabled>
+            <button type="button" id="composerUndoBtn" class="mini-btn" title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác" disabled>
               <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 6.5H12.5a4 4 0 1 1 0 8H8"/><path d="M9 4L5.5 6.5 9 9"/></svg>
             </button>
-            <button type="button" id="composerRedoBtn" class="mini-btn" title="Làm lại (Ctrl+Y)" disabled>
+            <button type="button" id="composerRedoBtn" class="mini-btn" title="Làm lại (Ctrl+Y)" aria-label="Làm lại" disabled>
               <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5H7.5a4 4 0 1 0 0 8H12"/><path d="M11 4l3.5 2.5L11 9"/></svg>
             </button>
           </div>
@@ -624,7 +626,7 @@
                 <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5L17 7.25 10 11 3 7.25z"/><path d="M3 10.75L10 14.5l7-3.75"/><path d="M3 14.25L10 18l7-3.75"/></svg>
                 <span>Tầng nhạc cụ</span>
               </span>
-              <button type="button" id="composerAddLayerBtn" class="mini-btn" title="Thêm tầng nhạc cụ mới">
+              <button type="button" id="composerAddLayerBtn" class="mini-btn" title="Thêm tầng nhạc cụ mới" aria-label="Thêm tầng nhạc cụ mới">
                 <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>
               </button>
             </div>
@@ -756,7 +758,7 @@
             <button type="button" id="freePlayPitchUpBtn" class="mini-btn" title="Tăng nửa cung">+</button>
           </div>
           <div class="free-play-metro-wrap" title="Máy đánh nhịp & BPM khi ghi sheet">
-            <button type="button" id="freePlayMetroBtn" class="mini-btn" aria-pressed="false" title="Bật / tắt máy đánh nhịp">
+            <button type="button" id="freePlayMetroBtn" class="mini-btn" aria-pressed="false" title="Bật / tắt máy đánh nhịp" aria-label="Bật hoặc tắt máy đánh nhịp">
               <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.25 16.5l3-12.5h1.5l3 12.5z"/><path d="M5 16.5h10M10 13.25l4.25-6.5"/></svg>
             </button>
             <input type="number" id="freePlayBpmInput" class="free-play-bpm-input" min="40" max="320" step="1"
@@ -825,7 +827,7 @@
             <button type="button" id="loopABtn" class="ab-btn" title="Đặt điểm đầu A ([)">Đầu [</button>
             <button type="button" id="loopBBtn" class="ab-btn" title="Đặt điểm cuối B (])">Cuối ]</button>
             <button type="button" id="loopToggleBtn" class="ab-btn" title="Bật/tắt lặp đoạn (L)">Bật lặp</button>
-            <button type="button" id="loopClearBtn" class="ab-btn hidden" title="Xóa đoạn lặp">
+            <button type="button" id="loopClearBtn" class="ab-btn hidden" title="Xóa đoạn lặp" aria-label="Xóa đoạn lặp">
               <svg class="ui-icon" width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
             </button>
             <span class="ab-range-label hidden" id="loopRangeLabel">0:00–0:00</span>
@@ -1164,7 +1166,7 @@
         <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="2.5" width="9" height="15" rx="2"/><path d="M9 14.75h2"/></svg>
         <span>Khung quay điện thoại</span>
       </span>
-      <button type="button" id="phoneCloseBtn" class="mini-btn" style="width:auto;padding:0 6px;"
+      <button type="button" id="phoneCloseBtn" class="mini-btn" style="width:auto;padding:0 6px;" aria-label="Thoát khung quay điện thoại"
         title="Thoát khung quay (P)">
         <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
       </button>
@@ -1292,7 +1294,7 @@
           <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M6.5 4.75l9.5 5.25-9.5 5.25z" fill="currentColor"/></svg>
           <span>Phát</span>
         </button>
-        <button type="button" class="yt-icon-btn" id="ytRestartBtn" title="Phát lại từ đầu (R)">
+        <button type="button" class="yt-icon-btn" id="ytRestartBtn" title="Phát lại từ đầu (R)" aria-label="Phát lại từ đầu">
           <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.75 5.25v9.5"/><path d="M14.75 5.25L7.5 10l7.25 4.75z" fill="currentColor"/></svg>
         </button>
         <button type="button" class="yt-icon-btn" id="ytBack5Btn" title="Lùi 5s (←)">
@@ -1336,7 +1338,7 @@
             <span>Chuyển MIDI sang Sky</span>
           </div>
         </div>
-        <button type="button" id="midiStudioCloseBtn" class="mini-btn" style="width:auto;padding:0 8px;"
+        <button type="button" id="midiStudioCloseBtn" class="mini-btn" style="width:auto;padding:0 8px;" aria-label="Đóng hộp thoại chuyển đổi MIDI"
           title="Đóng (Esc)">
           <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
         </button>
@@ -1539,7 +1541,7 @@
           </div>
           <div class="midi-modal-sub">Cách đọc mặt đàn Sky, tự đánh và các phím tắt chính</div>
         </div>
-        <button type="button" id="helpModalCloseBtn" class="mini-btn" style="width:auto;padding:0 8px;"
+        <button type="button" id="helpModalCloseBtn" class="mini-btn" style="width:auto;padding:0 8px;" aria-label="Đóng hộp thoại hướng dẫn"
           title="Đóng (Esc)">
           <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
         </button>
@@ -1596,6 +1598,20 @@
               <div class="shortcut-row"><kbd>?</kbd> / <kbd>F1</kbd><span>Mở / Đóng hướng dẫn</span></div>
             </div>
           </div>
+          <div class="help-card">
+            <div class="help-card-head">4. Thông tin dự án &amp; Quyền riêng tư</div>
+            <ul class="help-list">
+              <li>
+                <strong>Sky Nightly Visualizer</strong> là công cụ nguồn mở phi thương mại dành cho cộng đồng <em>Sky: Children of the Light</em>, kế thừa hệ thống nhạc lý &amp; bộ mẫu âm từ <em>Sky Music Nightly</em> (<a class="help-ext-link" href="https://github.com/N090807/convert" target="_blank" rel="noopener noreferrer">GitHub N090807/convert</a>).
+              </li>
+              <li>
+                <strong>Chính sách quyền riêng tư (100% cục bộ):</strong> Toàn bộ tệp <code>.json</code>, <code>.skysheet</code>, <code>.mid</code>, <code>.lrc</code>, ảnh nền và bản thu âm/video của bạn được xử lý hoàn toàn trên trình duyệt (<code>localStorage</code> &amp; <code>IndexedDB</code>), không tải lên máy chủ ngoài và không dùng cookie theo dõi.
+              </li>
+              <li>
+                <strong>Điều khoản sử dụng:</strong> Ứng dụng cung cấp miễn phí phục vụ học tập, luyện đàn và sáng tạo nghệ thuật; tên gọi &amp; tài sản gốc của trò chơi thuộc quyền sở hữu của <em>thatgamecompany</em>.
+              </li>
+            </ul>
+          </div>
         </div>
       </div>
 
@@ -1612,7 +1628,7 @@
         <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="7.2" cy="8.2" r="1" fill="currentColor" stroke="none"/><circle cx="10.2" cy="6.6" r="1" fill="currentColor" stroke="none"/><circle cx="13" cy="8.4" r="1" fill="currentColor" stroke="none"/><circle cx="12.6" cy="12" r="1.3" fill="currentColor" stroke="none"/></svg>
         <span>Giao diện &amp; Nền động</span>
       </span>
-      <button type="button" id="appearanceCloseBtn" class="mini-btn" style="width:auto;padding:0 6px;" title="Đóng (Esc)">
+      <button type="button" id="appearanceCloseBtn" class="mini-btn" style="width:auto;padding:0 6px;" title="Đóng (Esc)" aria-label="Đóng bảng giao diện">
         <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
       </button>
     </div>
@@ -1716,12 +1732,12 @@
           <input type="color" id="uiAccentInput" class="appearance-color-input" value="#7dd3fc" title="Chọn màu nhấn" />
         </div>
         <div class="appearance-swatches" id="uiAccentSwatches">
-          <button type="button" class="accent-swatch active" data-accent="#7dd3fc" style="background:#7dd3fc;" title="Sky Blue"></button>
-          <button type="button" class="accent-swatch" data-accent="#f472b6" style="background:#f472b6;" title="Sakura Pink"></button>
-          <button type="button" class="accent-swatch" data-accent="#a78bfa" style="background:#a78bfa;" title="Starlight Violet"></button>
-          <button type="button" class="accent-swatch" data-accent="#34d399" style="background:#34d399;" title="Aurora Emerald"></button>
-          <button type="button" class="accent-swatch" data-accent="#fbbf24" style="background:#fbbf24;" title="Candle Gold"></button>
-          <button type="button" class="accent-swatch" data-accent="#fb7185" style="background:#fb7185;" title="Eden Rose"></button>
+          <button type="button" class="accent-swatch active" data-accent="#7dd3fc" style="background:#7dd3fc;" title="Sky Blue" aria-label="Màu nhấn Sky Blue"></button>
+          <button type="button" class="accent-swatch" data-accent="#f472b6" style="background:#f472b6;" title="Sakura Pink" aria-label="Màu nhấn Sakura Pink"></button>
+          <button type="button" class="accent-swatch" data-accent="#a78bfa" style="background:#a78bfa;" title="Starlight Violet" aria-label="Màu nhấn Starlight Violet"></button>
+          <button type="button" class="accent-swatch" data-accent="#34d399" style="background:#34d399;" title="Aurora Emerald" aria-label="Màu nhấn Aurora Emerald"></button>
+          <button type="button" class="accent-swatch" data-accent="#fbbf24" style="background:#fbbf24;" title="Candle Gold" aria-label="Màu nhấn Candle Gold"></button>
+          <button type="button" class="accent-swatch" data-accent="#fb7185" style="background:#fb7185;" title="Eden Rose" aria-label="Màu nhấn Eden Rose"></button>
         </div>
         <div class="popover-row">
           <span class="popover-sub-label row-label-with-icon">

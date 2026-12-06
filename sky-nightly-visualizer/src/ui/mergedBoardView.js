@@ -76,6 +76,7 @@ export class MergedBoardView {
       const instSelect = document.createElement('select');
       instSelect.className = 'chip-inst-select';
       instSelect.title = 'Đổi nhạc cụ cho tầng này';
+      instSelect.setAttribute('aria-label', `Nhạc cụ đàn #${idx + 1}`);
       populateInstrumentSelect(instSelect, catalog, layer.name);
 
       const pitchSelect = document.createElement('select');
@@ -91,6 +92,7 @@ export class MergedBoardView {
       muteBtn.style.height = '19px';
       muteBtn.innerHTML = svgIcon('volumeOn', 13);
       muteBtn.title = 'Tắt / Bật tiếng đàn này';
+      muteBtn.setAttribute('aria-label', `Tắt hoặc bật tiếng đàn #${idx + 1}`);
 
       const soloBtn = document.createElement('button');
       soloBtn.type = 'button';
@@ -108,6 +110,7 @@ export class MergedBoardView {
       infoBtn.style.height = '19px';
       infoBtn.innerHTML = svgIcon('info', 13);
       infoBtn.title = 'Thông tin layer';
+      infoBtn.setAttribute('aria-label', `Thông tin tầng #${idx + 1}`);
 
       const startExpanded = song.layers.length === 1;
       const mixerBtn = document.createElement('button');
@@ -117,6 +120,7 @@ export class MergedBoardView {
       mixerBtn.style.height = '19px';
       mixerBtn.innerHTML = svgIcon('sliders', 13);
       mixerBtn.title = 'Mix & Sustain';
+      mixerBtn.setAttribute('aria-label', `Mở bộ trộn tầng #${idx + 1}`);
 
       const volWrap = document.createElement('span');
       volWrap.className = `chip-vol-wrap${startExpanded ? '' : ' hidden'}`;
@@ -128,6 +132,7 @@ export class MergedBoardView {
       sustainBtn.style.height = '19px';
       sustainBtn.innerHTML = svgIcon('sustain', 13);
       sustainBtn.title = 'Bật/tắt ngân dài nốt';
+      sustainBtn.setAttribute('aria-label', `Bật hoặc tắt ngân dài tầng #${idx + 1}`);
 
       const volSlider = document.createElement('input');
       volSlider.type = 'range';
@@ -137,6 +142,7 @@ export class MergedBoardView {
       volSlider.step = '1';
       volSlider.value = String(Math.round(layer.volume));
       volSlider.title = `Chỉnh âm lượng 0%–${maxVol}% · Nhấp đúp để đặt lại (${layer.defaultVolume}%)`;
+      volSlider.setAttribute('aria-label', `Âm lượng tầng #${idx + 1}`);
 
       const volVal = document.createElement('span');
       volVal.className = 'chip-vol-val';

@@ -55,6 +55,18 @@ input[type="file"] {
   display: none;
 }
 
+/* Global Keyboard Accessibility Focus Ring (WCAG 2.2 AA) */
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[tabindex]:focus-visible,
+label.btn-label:focus-within,
+.sidebar-nav-item:focus-visible,
+.welcome-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* Subtle custom scrollbar */
 ::-webkit-scrollbar {
   width: 6px;

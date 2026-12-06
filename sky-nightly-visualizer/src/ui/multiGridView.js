@@ -170,6 +170,7 @@ export class MultiGridView {
       const instSelect = document.createElement('select');
       instSelect.className = 'layer-inst-select';
       instSelect.title = 'Đổi nhạc cụ cho tầng này';
+      instSelect.setAttribute('aria-label', `Nhạc cụ đàn #${idx + 1}`);
       populateInstrumentSelect(instSelect, catalog, layer.name);
 
       const pitchSelect = document.createElement('select');
@@ -190,6 +191,7 @@ export class MultiGridView {
       muteBtn.className = 'mini-btn mute-btn';
       muteBtn.innerHTML = svgIcon('volumeOn', 14);
       muteBtn.title = 'Tắt / Bật tiếng đàn này';
+      muteBtn.setAttribute('aria-label', `Tắt hoặc bật tiếng đàn #${idx + 1}`);
 
       const soloBtn = document.createElement('button');
       soloBtn.type = 'button';
@@ -204,24 +206,28 @@ export class MultiGridView {
       infoBtn.className = 'mini-btn info-btn';
       infoBtn.innerHTML = svgIcon('info', 14);
       infoBtn.title = 'Thông tin layer';
+      infoBtn.setAttribute('aria-label', `Thông tin tầng #${idx + 1}`);
 
       const mixerBtn = document.createElement('button');
       mixerBtn.type = 'button';
       mixerBtn.className = 'mini-btn mixer-btn';
       mixerBtn.innerHTML = svgIcon('sliders', 14);
       mixerBtn.title = 'Mix & Sustain';
+      mixerBtn.setAttribute('aria-label', `Mở bộ trộn âm lượng và ngân cho tầng #${idx + 1}`);
 
       const focusBtn = document.createElement('button');
       focusBtn.type = 'button';
       focusBtn.className = `mini-btn focus-btn${song.layers.length === 1 ? ' hidden' : ''}`;
       focusBtn.innerHTML = svgIcon('expand', 14);
       focusBtn.title = `Xem riêng (${idx < 9 ? idx + 1 : 'số'})`;
+      focusBtn.setAttribute('aria-label', `Xem riêng đàn #${idx + 1}`);
 
       const practiceBtn = document.createElement('button');
       practiceBtn.type = 'button';
       practiceBtn.className = `mini-btn practice-btn${song.isFreePlay ? ' hidden' : ''}`;
       practiceBtn.innerHTML = svgIcon('target', 14);
       practiceBtn.title = 'Luyện tập';
+      practiceBtn.setAttribute('aria-label', `Luyện tập đàn #${idx + 1}`);
 
       controls.append(muteBtn, soloBtn, infoBtn, mixerBtn, focusBtn, practiceBtn);
       head.append(idWrap, controls);
@@ -245,6 +251,7 @@ export class MultiGridView {
       volSlider.step = '1';
       volSlider.value = String(Math.round(layer.volume));
       volSlider.title = `Kéo chỉnh 0%–${maxVol}% · Nhấp đúp để đặt lại (${layer.defaultVolume}%)`;
+      volSlider.setAttribute('aria-label', `Âm lượng đàn #${idx + 1}`);
 
       const volWrap = document.createElement('div');
       volWrap.className = 'layer-vol-input-wrap';
@@ -257,6 +264,7 @@ export class MultiGridView {
       volNum.max = String(maxVol);
       volNum.step = '1';
       volNum.value = String(Math.round(layer.volume));
+      volNum.setAttribute('aria-label', `Phần trăm âm lượng đàn #${idx + 1}`);
 
       const volPct = document.createElement('span');
       volPct.className = 'layer-vol-pct';
@@ -277,6 +285,7 @@ export class MultiGridView {
       volResetBtn.className = 'mini-btn layer-vol-reset';
       volResetBtn.innerHTML = svgIcon('reset', 13);
       volResetBtn.title = `Đặt lại đàn này về gốc (${layer.defaultName} · ${layer.defaultVolume}%)`;
+      volResetBtn.setAttribute('aria-label', `Đặt lại đàn #${idx + 1} về mặc định`);
 
       const panWrap = document.createElement('div');
       panWrap.className = 'layer-pan-wrap';
@@ -289,6 +298,7 @@ export class MultiGridView {
       panSlider.max = '100';
       panSlider.step = '5';
       panSlider.value = String(Math.round(layer.pan ?? 0));
+      panSlider.setAttribute('aria-label', `Cân bằng loa Trái Phải đàn #${idx + 1}`);
 
       const panVal = document.createElement('span');
       panVal.className = 'layer-pan-val';
