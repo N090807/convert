@@ -270,6 +270,11 @@ export class HeaderController {
     this.el.sustainToggleChk.addEventListener('change', () => {
       this.actions.setGlobalSustain(this.el.sustainToggleChk.checked);
     });
+    if (this.el.speakerSafeChk) {
+      this.el.speakerSafeChk.addEventListener('change', () => {
+        this.actions.setSpeakerSafeMode?.(this.el.speakerSafeChk.checked);
+      });
+    }
     this.el.approachToggleChk.addEventListener('change', () => {
       this.actions.setShowApproach(this.el.approachToggleChk.checked);
     });
@@ -484,6 +489,7 @@ export class HeaderController {
   syncSettingsUI() {
     const s = store.getState();
     this.el.sustainToggleChk.checked = s.globalSustainEnabled;
+    if (this.el.speakerSafeChk) this.el.speakerSafeChk.checked = s.speakerSafeMode !== false;
     this.el.approachToggleChk.checked = s.showApproach;
     if (this.el.stereoStageChk) this.el.stereoStageChk.checked = s.stereoAutoStage;
     const revActive = Boolean(s.reverbEnabled && s.reverbPreset !== 'off' && s.reverbWet > 0);

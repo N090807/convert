@@ -66,6 +66,13 @@ class CanvasManager {
     this.entries.delete(canvas);
   }
 
+  hasAnyDirty() {
+    for (const entry of this.entries.values()) {
+      if (entry.dirty) return true;
+    }
+    return false;
+  }
+
   /**
    * Prepare canvas backing store and transform in O(1) without forcing reflow.
    * @param {HTMLCanvasElement} canvas

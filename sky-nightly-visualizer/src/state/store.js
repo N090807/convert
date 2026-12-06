@@ -69,6 +69,7 @@ export const store = createStore({
   stereoAutoStage: true,
   transposeSemitones: 0,
   globalSustainEnabled: true,
+  speakerSafeMode: true,
   hasReferenceWav: false,
   compareWavActive: false,
 

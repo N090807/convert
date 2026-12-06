@@ -172,7 +172,11 @@ def audit_notes_with_wav(
             continue
 
         midi = int(item["midi"])
-        attack_db = _harmonic_energy_db(samples, sr, t0, 0.065, midi)
+        f0 = midi_to_hz(midi)
+        attack_win_s = max(0.065, min(0.16, 6.0 / max(20.0, f0)))
+        decay_win_s = max(0.05, min(0.14, 5.0 / max(20.0, f0)))
+
+        attack_db = _harmonic_energy_db(samples, sr, t0, attack_win_s, midi)
         local_rms = rms_db(samples, sr, max(0.0, t0 - 0.05), 0.15)
 
         # 1. Ghost-note filter for weak AI notes absent in real WAV spectrum
@@ -190,7 +194,7 @@ def audit_notes_with_wav(
             low_streak = 0
             trimmed_t1 = t1
             while cursor_s < min(t1, wav_dur_s - 0.04):
-                cur_db = _harmonic_energy_db(samples, sr, cursor_s, 0.05, midi)
+                cur_db = _harmonic_energy_db(samples, sr, cursor_s, decay_win_s, midi)
                 if cur_db < cutoff_db:
                     low_streak += 1
                     if low_streak >= 2:

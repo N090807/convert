@@ -301,7 +301,11 @@ export function auditNotesWithMonoPcm(notes, mono, sr, opts = {}) {
       continue;
     }
 
-    const attackDb = harmonicEnergyDb(mono, sr, t0, 0.065, item.midi);
+    const f0 = 440 * Math.pow(2, (item.midi - 69) / 12);
+    const attackWinSec = Math.max(0.065, Math.min(0.16, 6.0 / Math.max(20, f0)));
+    const decayWinSec = Math.max(0.05, Math.min(0.14, 5.0 / Math.max(20, f0)));
+
+    const attackDb = harmonicEnergyDb(mono, sr, t0, attackWinSec, item.midi);
     const localRms = computeRmsDb(mono, sr, Math.max(0, t0 - 0.05), 0.15);
 
     if ((item.velocity ?? 80) < ghostVelCutoff) {
@@ -319,7 +323,7 @@ export function auditNotesWithMonoPcm(notes, mono, sr, opts = {}) {
       let trimmedT1 = t1;
       const limitSec = Math.min(t1, audioDurSec - 0.04);
       while (cursor < limitSec) {
-        const curDb = harmonicEnergyDb(mono, sr, cursor, 0.05, item.midi);
+        const curDb = harmonicEnergyDb(mono, sr, cursor, decayWinSec, item.midi);
         if (curDb < cutoffDb) {
           lowStreak++;
           if (lowStreak >= 2) {

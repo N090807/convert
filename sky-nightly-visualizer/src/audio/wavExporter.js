@@ -5,7 +5,7 @@
 
 import { REVERB_PRESETS } from '../config/skyConstants.js';
 import { createFrameBudgetYielder } from '../utils/asyncYield.js';
-import { createImpulseResponse } from './audioEngine.js';
+import { createImpulseResponse, createSoftClipCurve, computeEnsembleGainScale } from './audioEngine.js';
 import { encodeFlacChannels16Bit, encodeMp3Channels } from './audioFormatEncoders.js';
 
 /**
@@ -104,15 +104,32 @@ export async function renderSongToStereoPcm(engine, opts = {}) {
 
   const offCtx = new OfflineCtx(2, totalSamples, sampleRate);
 
+  const reverbHpFilter = offCtx.createBiquadFilter();
+  reverbHpFilter.type = 'highpass';
+  reverbHpFilter.frequency.setValueAtTime(170, 0);
+  reverbHpFilter.Q.setValueAtTime(0.707, 0);
+
+  const subHpFilter = offCtx.createBiquadFilter();
+  subHpFilter.type = 'highpass';
+  subHpFilter.frequency.setValueAtTime(36, 0);
+  subHpFilter.Q.setValueAtTime(0.707, 0);
+
   const compressor = offCtx.createDynamicsCompressor();
-  compressor.threshold.setValueAtTime(-12, 0);
-  compressor.knee.setValueAtTime(16, 0);
-  compressor.ratio.setValueAtTime(8, 0);
-  compressor.attack.setValueAtTime(0.002, 0);
-  compressor.release.setValueAtTime(0.16, 0);
+  compressor.threshold.setValueAtTime(-11, 0);
+  compressor.knee.setValueAtTime(18, 0);
+  compressor.ratio.setValueAtTime(4.2, 0);
+  compressor.attack.setValueAtTime(0.003, 0);
+  compressor.release.setValueAtTime(0.18, 0);
 
   const masterGain = offCtx.createGain();
   masterGain.gain.setValueAtTime(engine.masterVolume, 0);
+
+  const softClipPreGain = offCtx.createGain();
+  softClipPreGain.gain.setValueAtTime(0.5, 0);
+
+  const softClipper = offCtx.createWaveShaper();
+  softClipper.curve = createSoftClipCurve(2049, 2.0);
+  softClipper.oversample = 'none';
 
   const dryBus = offCtx.createGain();
   dryBus.gain.setValueAtTime(0.92, 0);
@@ -123,11 +140,15 @@ export async function renderSongToStereoPcm(engine, opts = {}) {
   const convolver = offCtx.createConvolver();
   convolver.buffer = createImpulseResponse(preset.duration, preset.decay, offCtx, preset.damp);
 
-  dryBus.connect(compressor);
-  reverbSend.connect(convolver);
-  convolver.connect(compressor);
+  dryBus.connect(subHpFilter);
+  reverbSend.connect(reverbHpFilter);
+  reverbHpFilter.connect(convolver);
+  convolver.connect(subHpFilter);
+  subHpFilter.connect(compressor);
   compressor.connect(masterGain);
-  masterGain.connect(offCtx.destination);
+  masterGain.connect(softClipPreGain);
+  softClipPreGain.connect(softClipper);
+  softClipper.connect(offCtx.destination);
 
   const anySolo = targetSong.layers.some((l) => l && l.solo);
   const isAudible = (idx) => {
@@ -141,11 +162,17 @@ export async function renderSongToStereoPcm(engine, opts = {}) {
     return Boolean(l && l.sustainEnabled);
   };
 
+  let audibleCount = 0;
+  for (let i = 0; i < targetSong.layers.length; i++) {
+    if (isAudible(i)) audibleCount++;
+  }
+  const polyScale = computeEnsembleGainScale(audibleCount);
+
   const supportsPanner = typeof offCtx.createStereoPanner === 'function';
   const layerGains = targetSong.layers.map((layer, idx) => {
     const g = offCtx.createGain();
     const audible = isAudible(idx);
-    const target = audible ? Math.max(0, (layer.volume / 100) * 0.44) : 0;
+    const target = audible ? Math.max(0, (layer.volume / 100) * 0.42 * polyScale) : 0;
     g.gain.setValueAtTime(target, 0);
 
     if (supportsPanner) {

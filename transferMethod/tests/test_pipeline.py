@@ -204,6 +204,157 @@ class TestSkyTransferPipeline(unittest.TestCase):
             with zipfile.ZipFile(zip_p) as zf:
                 self.assertGreaterEqual(len(zf.namelist()), 2)
 
+    def test_pillar1_triplet_6_8_and_multi_tempo_grid(self) -> None:
+        # 1a) Continuous triplet melody at 120 BPM (1/3 beat = 160 ticks at 480 ppqn) in 6/8
+        t0 = _make_track(
+            [
+                (0, b"\xff\x51\x03" + (500000).to_bytes(3, "big")),  # 120 BPM
+                (0, b"\xff\x58\x04\x06\x03\x18\x08"),  # 6/8 time signature
+            ]
+        )
+        ev1: list[tuple[int, bytes]] = [(0, b"\xc0\x00")]
+        pitches = [60, 62, 64, 65, 67, 69, 71, 72]
+        for i in range(18):
+            st = i * 160  # exact 1/3 beat triplets
+            m = pitches[i % len(pitches)]
+            ev1.append((st, bytes([0x90, m, 90])))
+            ev1.append((st + 130, bytes([0x80, m, 0])))
+        raw_triplet = _make_smf([t0, _make_track(ev1)], ppqn=480)
+        hyb, rep = convert_midi_bytes_to_skysheet(raw_triplet, "triplet68.mid", mode="1pitch")
+        self.assertTrue(rep["validation"]["ok"], rep["validation"])
+        self.assertEqual(rep["arrangement"]["bpm"], 180)
+        self.assertTrue(rep["arrangement"]["is_triplet_grid"])
+        self.assertLessEqual(rep["arrangement"]["median_quant_error_ms"], 1.5)
+
+        # 1b) Multi-tempo 100 BPM -> 150 BPM shares clean 200ms subdivision at 150 BPM
+        t0_mt = _make_track(
+            [
+                (0, b"\xff\x51\x03" + (600000).to_bytes(3, "big")),  # 100 BPM (600ms/beat)
+                (480 * 8, b"\xff\x51\x03" + (400000).to_bytes(3, "big")),  # 150 BPM (400ms/beat)
+            ]
+        )
+        ev_mt: list[tuple[int, bytes]] = [(0, b"\xc0\x00")]
+        for i in range(16):
+            st = i * 480
+            ev_mt.append((st, bytes([0x90, 60 + (i % 5) * 2, 88])))
+            ev_mt.append((st + 360, bytes([0x80, 60 + (i % 5) * 2, 0])))
+        raw_mt = _make_smf([t0_mt, _make_track(ev_mt)], ppqn=480)
+        hyb_mt, rep_mt = convert_midi_bytes_to_skysheet(raw_mt, "multitempo.mid", mode="1pitch")
+        self.assertTrue(rep_mt["validation"]["ok"], rep_mt["validation"])
+        self.assertLessEqual(rep_mt["arrangement"]["median_quant_error_ms"], 2.0)
+
+    def test_pillar2_bimanual_single_track_piano_split(self) -> None:
+        # Single Piano track spanning C2 (36) to G5 (79) with simultaneous LH + RH chords
+        t0 = _make_track([(0, b"\xff\x51\x03" + (500000).to_bytes(3, "big"))])
+        ev: list[tuple[int, bytes]] = [(0, b"\xc0\x00")]
+        lh_notes = [36, 43, 48, 41, 45, 48, 43, 47, 50, 36, 43, 48]
+        rh_notes = [72, 74, 76, 77, 79, 76, 74, 71, 74, 72, 76, 79]
+        for i in range(16):
+            st = i * 480
+            lh = lh_notes[i % len(lh_notes)]
+            rh = rh_notes[i % len(rh_notes)]
+            ev.append((st, bytes([0x90, lh, 82])))
+            ev.append((st, bytes([0x90, rh, 96])))
+            ev.append((st + 400, bytes([0x80, lh, 0])))
+            ev.append((st + 400, bytes([0x80, rh, 0])))
+        raw = _make_smf([t0, _make_track(ev)], ppqn=480)
+        hyb, rep = convert_midi_bytes_to_skysheet(raw, "bimanual_piano.mid", mode="1pitch")
+        self.assertTrue(rep["validation"]["ok"], rep["validation"])
+        self.assertEqual(rep["arrangement"]["bimanual_splits"], 1)
+        self.assertEqual(len(hyb[0]["tracks"]), 2)
+        inst_names = [tr["instrument"]["name"] for tr in hyb[0]["tracks"]]
+        self.assertIn("GrandPiano", inst_names)
+        self.assertTrue(any(name in ("Harp", "Contrabass") for name in inst_names), inst_names)
+
+    def test_pillar3_harmonic_minor_e7_to_am_selects_c_root(self) -> None:
+        # Piece in A harmonic minor (A, B, C, D, E, F, G#) with E7 -> Am final cadence
+        t0 = _make_track(
+            [
+                (0, b"\xff\x51\x03" + (500000).to_bytes(3, "big")),
+                (0, b"\xff\x59\x02\x00\x01"),  # Key signature: 0 sharps, Minor (A minor)
+            ]
+        )
+        ev: list[tuple[int, bytes]] = [(0, b"\xc0\x00")]
+        # Bars 1-2: Am -> Dm -> E7 (with G#!) -> Am -> E7 -> Am cadence
+        chords = [
+            (45, [60, 64, 69]),  # Am
+            (50, [62, 65, 69]),  # Dm
+            (52, [64, 68, 71, 74]),  # E7 (G#4 = 68)
+            (45, [60, 64, 69]),  # Am
+            (52, [64, 68, 71, 74]),  # E7 (G#4 = 68)
+            (52, [64, 68, 71]),  # E major (G#4 = 68)
+            (45, [60, 64, 69]),  # Am cadence
+            (45, [57, 64, 69]),  # Final A minor tonic
+        ]
+        for idx, (bass, upper) in enumerate(chords):
+            st = idx * 480
+            ev.append((st, bytes([0x90, bass, 95])))
+            ev.append((st + 440, bytes([0x80, bass, 0])))
+            for u in upper:
+                ev.append((st, bytes([0x90, u, 92])))
+                ev.append((st + 440, bytes([0x80, u, 0])))
+        raw = _make_smf([t0, _make_track(ev)], ppqn=480)
+        hyb, rep = convert_midi_bytes_to_skysheet(raw, "a_harmonic_minor.mid", mode="1pitch")
+        self.assertTrue(rep["validation"]["ok"], rep["validation"])
+        self.assertEqual(hyb[0]["pitch"], "C")
+
+    def test_pillar4_grace_note_decollision(self) -> None:
+        # Short grace note F#4 (66, 35ms) 30ms before G4 (67, 450ms) at beat 1 (480 ticks = 500ms)
+        t0 = _make_track([(0, b"\xff\x51\x03" + (500000).to_bytes(3, "big"))])
+        ev: list[tuple[int, bytes]] = [
+            (0, b"\xc0\x00"),
+            (0, bytes([0x90, 60, 90])),
+            (400, bytes([0x80, 60, 0])),
+            # Grace note at tick 450 (~468.75ms, dur ~31ms) before principal at tick 480 (500ms)
+            (450, bytes([0x90, 66, 75])),
+            (480, bytes([0x80, 66, 0])),
+            (480, bytes([0x90, 67, 98])),
+            (920, bytes([0x80, 67, 0])),
+            (960, bytes([0x90, 72, 95])),
+            (1400, bytes([0x80, 72, 0])),
+        ]
+        raw = _make_smf([t0, _make_track(ev)], ppqn=480)
+        hyb, rep = convert_midi_bytes_to_skysheet(raw, "grace_test.mid", mode="1pitch")
+        self.assertTrue(rep["validation"]["ok"], rep["validation"])
+        self.assertGreaterEqual(rep["arrangement"]["grace_notes_resolved"], 1)
+        # Ensure no column has a minor-2nd clash
+        by_col: dict[int, list[int]] = {}
+        for entry in hyb[0]["tracks"][0]["notes"]:
+            by_col.setdefault(entry[0], []).append(entry[1])
+        for midis in by_col.values():
+            for a in midis:
+                for b in midis:
+                    self.assertNotEqual(abs(a - b), 1)
+
+    def test_pillar5_semantic_gm_drums_and_cap(self) -> None:
+        from sky_transfer.arranger import map_gm_drum_to_sky_key
+
+        self.assertEqual(map_gm_drum_to_sky_key(35, 8)[0], 0)
+        self.assertEqual(map_gm_drum_to_sky_key(36, 8)[0], 0)
+        self.assertEqual(map_gm_drum_to_sky_key(38, 8)[0], 2)
+        self.assertEqual(map_gm_drum_to_sky_key(42, 8)[0], 5)
+        self.assertEqual(map_gm_drum_to_sky_key(46, 8)[0], 7)
+
+        # Simultaneous 4-drum hit (Kick 36 + Snare 38 + Closed Hat 42 + Mid Tom 47) -> capped at 2 (Kick + Snare)
+        t0 = _make_track([(0, b"\xff\x51\x03" + (500000).to_bytes(3, "big"))])
+        ev: list[tuple[int, bytes]] = []
+        for beat in range(4):
+            st = beat * 480
+            for dm in (36, 38, 42, 47):
+                ev.append((st, bytes([0x99, dm, 95])))
+                ev.append((st + 120, bytes([0x89, dm, 0])))
+        raw = _make_smf([t0, _make_track(ev)], ppqn=480)
+        hyb, rep = convert_midi_bytes_to_skysheet(raw, "drums_ch10.mid", mode="1pitch")
+        self.assertTrue(rep["validation"]["ok"], rep["validation"])
+        drum_notes = hyb[0]["tracks"][0]["notes"]
+        by_col: dict[int, list[int]] = {}
+        for entry in drum_notes:
+            by_col.setdefault(entry[0], []).append(entry[1])
+        self.assertTrue(all(len(v) <= 2 for v in by_col.values()), by_col)
+        # Kick (key 0 -> MIDI 60) and Snare (key 2 -> MIDI 64) should win over Tom & Closed Hat
+        first_col_midis = set(next(iter(by_col.values())))
+        self.assertEqual(first_col_midis, {60, 64})
+
 
 if __name__ == "__main__":
     unittest.main()

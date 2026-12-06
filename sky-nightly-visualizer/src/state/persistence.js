@@ -22,6 +22,7 @@ const DEFAULT_SETTINGS = {
   viewMode: 'multi',
   showApproach: true,
   globalSustainEnabled: true,
+  speakerSafeMode: true,
   reverbEnabled: true,
   reverbPreset: 'forest',
   reverbWet: 30,

@@ -45,7 +45,13 @@ def convert_midi_bytes_to_skysheet(
             pedal_drop_db=float(cfg.get("wav_pedal_drop_db", 32.0)),
         )
 
-    grid = build_adaptive_grid(notes, parsed["dominant_bpm"], tol_ms=tol_ms)
+    grid = build_adaptive_grid(
+        notes,
+        parsed["dominant_bpm"],
+        tol_ms=tol_ms,
+        tempo_timeline=parsed.get("tempo_timeline"),
+        time_signatures=parsed.get("time_signatures"),
+    )
 
     enabled_ids = set(cfg["enabled_track_ids"]) if isinstance(cfg.get("enabled_track_ids"), list) else None
     track_overrides = cfg.get("track_instrument_overrides") if isinstance(cfg.get("track_instrument_overrides"), dict) else {}

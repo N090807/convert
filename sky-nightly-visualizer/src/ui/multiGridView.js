@@ -95,9 +95,25 @@ export class MultiGridView {
     store.on('layers:reset', () => this.syncAll());
     store.on('samples:updated', () => this.refreshInstrumentDropdowns());
     store.on('focus:changed', () => this.applyFocus());
+    store.on('settings:changed', () => this.refreshCanvasDpr());
     store.on('view:changed', ({ viewMode }) => {
       this.containerEl.classList.toggle('hidden', viewMode !== 'multi');
     });
+  }
+
+  getCardMaxDpr(layerCount = this.cards.length) {
+    const safeMode = Boolean(store.getState().speakerSafeMode);
+    if (safeMode || layerCount >= 6) return 1.25;
+    if (layerCount >= 4) return 1.5;
+    return 2;
+  }
+
+  refreshCanvasDpr() {
+    if (this.cards.length === 0) return;
+    const maxDpr = this.getCardMaxDpr(this.cards.length);
+    for (const c of this.cards) {
+      canvasManager.register(c.canvas, { maxDpr });
+    }
   }
 
   destroyCards() {
@@ -287,7 +303,7 @@ export class MultiGridView {
       canvasWrap.className = 'canvas-wrap';
       const canvas = document.createElement('canvas');
       canvasWrap.appendChild(canvas);
-      canvasManager.register(canvas);
+      canvasManager.register(canvas, { maxDpr: this.getCardMaxDpr(song.layers.length) });
 
       card.append(head, subEl, volRow, canvasWrap);
       this.containerEl.appendChild(card);

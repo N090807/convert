@@ -14,6 +14,46 @@ import { SampleLoader } from './sampleLoader.js';
 
 const CORE_DEFAULT_INSTRUMENTS = ['GrandPiano'];
 const impulseResponseCache = new WeakMap();
+const softClipCurveCache = new Map();
+
+/**
+ * Compute ensemble gain headroom scale so multi-layer arrangements (6–16 layers)
+ * do not saturate the compressor/limiter or distort weak laptop/phone speakers.
+ */
+export function computeEnsembleGainScale(audibleCount) {
+  const n = Math.max(1, Number(audibleCount) || 1);
+  if (n <= 2) return 1.0;
+  return Math.max(0.50, 1.0 / Math.pow(n * 0.5, 0.36));
+}
+
+/**
+ * Symmetric soft-clipper curve for WaveShaperNode.
+ * Linear (unity gain, zero distortion) in [-0.80, +0.80], then C1 smooth tanh knee
+ * saturating asymptotically to ±0.985 so DAC output never hits hard clipping ±1.0.
+ * @param {number} samples Odd sample count (default 2049 for exact 0-crossing)
+ * @param {number} inputScale Effective input span represented by [-1, +1] (use 2.0 with 0.5x pre-gain)
+ * @returns {Float32Array}
+ */
+export function createSoftClipCurve(samples = 2049, inputScale = 1.0) {
+  const n = Math.max(257, Math.round(samples) | 1);
+  const scale = Number.isFinite(inputScale) && inputScale > 0 ? inputScale : 1.0;
+  const key = `${n}:${scale}`;
+  if (softClipCurveCache.has(key)) return softClipCurveCache.get(key);
+  const curve = new Float32Array(n);
+  const knee = 0.80;
+  const headroom = 0.185; // 0.80 + 0.185 = 0.985 hard ceiling
+  for (let i = 0; i < n; i++) {
+    const x = ((i * 2) / (n - 1) - 1) * scale;
+    const ax = Math.abs(x);
+    if (ax <= knee) {
+      curve[i] = x;
+    } else {
+      curve[i] = Math.sign(x) * (knee + headroom * Math.tanh((ax - knee) / headroom));
+    }
+  }
+  softClipCurveCache.set(key, curve);
+  return curve;
+}
 
 export function createImpulseResponse(durationSec, decay, targetCtx, damp = 0.62) {
   const rate = targetCtx.sampleRate;
@@ -49,6 +89,11 @@ export class SkyAudioEngine {
     this.ctx = null;
     this.masterGain = null;
     this.compressor = null;
+    this.speakerHpFilter = null;
+    this.speakerMudFilter = null;
+    this.reverbHpFilter = null;
+    this.softClipPreGain = null;
+    this.softClipper = null;
     this.dryBus = null;
     this.reverbSend = null;
     this.convolver = null;
@@ -66,6 +111,7 @@ export class SkyAudioEngine {
 
     this.sampleLoader = new SampleLoader();
     this.activeSources = new Set();
+    this.activeKeyVoices = new Map();
     this.corePreloaded = false;
 
     this.masterVolume = 1.0;
@@ -75,6 +121,7 @@ export class SkyAudioEngine {
     this.stereoAutoStage = true;
     this.transposeSemitones = 0;
     this.globalSustainEnabled = true;
+    this.speakerSafeMode = true;
 
     // A-B Loop state
     this.loopEnabled = false;
@@ -98,7 +145,7 @@ export class SkyAudioEngine {
     this.playStartAudioTime = 0;
     this.nextNoteIdx = 0;
     this.schedulerTimer = null;
-    this.lookaheadMs = 115;
+    this.lookaheadMs = 155;
 
     this.onEnded = null;
     this.onPlayStateChange = null;
@@ -139,48 +186,82 @@ export class SkyAudioEngine {
       return;
     }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    this.ctx = new AudioCtx();
+    try {
+      this.ctx = new AudioCtx({ latencyHint: 0.032 });
+    } catch (_) {
+      this.ctx = new AudioCtx();
+    }
+    const now = this.ctx.currentTime;
+
+    this.reverbHpFilter = this.ctx.createBiquadFilter();
+    this.reverbHpFilter.type = 'highpass';
+    this.reverbHpFilter.frequency.setValueAtTime(170, now);
+    this.reverbHpFilter.Q.setValueAtTime(0.707, now);
+
+    this.speakerHpFilter = this.ctx.createBiquadFilter();
+    this.speakerHpFilter.type = 'highpass';
+    this.speakerHpFilter.frequency.setValueAtTime(this.speakerSafeMode ? 92 : 36, now);
+    this.speakerHpFilter.Q.setValueAtTime(0.707, now);
+
+    this.speakerMudFilter = this.ctx.createBiquadFilter();
+    this.speakerMudFilter.type = 'peaking';
+    this.speakerMudFilter.frequency.setValueAtTime(185, now);
+    this.speakerMudFilter.Q.setValueAtTime(1.1, now);
+    this.speakerMudFilter.gain.setValueAtTime(this.speakerSafeMode ? -3.2 : 0, now);
 
     this.compressor = this.ctx.createDynamicsCompressor();
-    this.compressor.threshold.setValueAtTime(-12, this.ctx.currentTime);
-    this.compressor.knee.setValueAtTime(16, this.ctx.currentTime);
-    this.compressor.ratio.setValueAtTime(8, this.ctx.currentTime);
-    this.compressor.attack.setValueAtTime(0.002, this.ctx.currentTime);
-    this.compressor.release.setValueAtTime(0.16, this.ctx.currentTime);
+    this.compressor.threshold.setValueAtTime(-11, now);
+    this.compressor.knee.setValueAtTime(18, now);
+    this.compressor.ratio.setValueAtTime(4.2, now);
+    this.compressor.attack.setValueAtTime(0.003, now);
+    this.compressor.release.setValueAtTime(0.18, now);
 
     this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.setValueAtTime(this.masterVolume, this.ctx.currentTime);
+    this.masterGain.gain.setValueAtTime(this.masterVolume, now);
+
+    this.softClipPreGain = this.ctx.createGain();
+    this.softClipPreGain.gain.setValueAtTime(0.5, now);
+
+    this.softClipper = this.ctx.createWaveShaper();
+    this.softClipper.curve = createSoftClipCurve(2049, 2.0);
+    this.softClipper.oversample = 'none';
 
     this.dryBus = this.ctx.createGain();
-    this.dryBus.gain.setValueAtTime(this.compareWavEnabled ? 0.0 : 0.92, this.ctx.currentTime);
+    this.dryBus.gain.setValueAtTime(this.compareWavEnabled ? 0.0 : 0.92, now);
 
     this.reverbSend = this.ctx.createGain();
     this.reverbSend.gain.setValueAtTime(
       this.compareWavEnabled ? 0.0 : this.getEffectiveReverbSendGain(),
-      this.ctx.currentTime
+      now
     );
 
     this.refGain = this.ctx.createGain();
-    this.refGain.gain.setValueAtTime(this.compareWavEnabled ? 1.0 : 0.0, this.ctx.currentTime);
+    this.refGain.gain.setValueAtTime(this.compareWavEnabled ? 1.0 : 0.0, now);
 
     const preset = REVERB_PRESETS[this.reverbPreset] || REVERB_PRESETS.forest;
+    const irDur = this.speakerSafeMode ? Math.min(preset.duration, 2.0) : preset.duration;
     this.convolver = this.ctx.createConvolver();
-    this.convolver.buffer = createImpulseResponse(preset.duration, preset.decay, this.ctx, preset.damp);
+    this.convolver.buffer = createImpulseResponse(irDur, preset.decay, this.ctx, preset.damp);
 
     this.analyser = this.ctx.createAnalyser();
     this.analyser.fftSize = 128;
     this.analyser.smoothingTimeConstant = 0.78;
 
-    this.dryBus.connect(this.compressor);
-    this.reverbSend.connect(this.convolver);
-    this.convolver.connect(this.compressor);
+    this.dryBus.connect(this.speakerHpFilter);
+    this.reverbSend.connect(this.reverbHpFilter);
+    this.reverbHpFilter.connect(this.convolver);
+    this.convolver.connect(this.speakerHpFilter);
+    this.speakerHpFilter.connect(this.speakerMudFilter);
+    this.speakerMudFilter.connect(this.compressor);
     this.compressor.connect(this.masterGain);
     this.refGain.connect(this.masterGain);
-    this.masterGain.connect(this.ctx.destination);
-    this.masterGain.connect(this.analyser);
+    this.masterGain.connect(this.softClipPreGain);
+    this.softClipPreGain.connect(this.softClipper);
+    this.softClipper.connect(this.ctx.destination);
+    this.softClipper.connect(this.analyser);
 
     if (this.recordingDest) {
-      this.masterGain.connect(this.recordingDest);
+      this.softClipper.connect(this.recordingDest);
     }
 
     if (this.song) this.rebuildLayerMixer(this.song.layers);
@@ -212,7 +293,7 @@ export class SkyAudioEngine {
     this.initContext();
     if (!this.recordingDest && typeof this.ctx.createMediaStreamDestination === 'function') {
       this.recordingDest = this.ctx.createMediaStreamDestination();
-      this.masterGain.connect(this.recordingDest);
+      (this.softClipper || this.masterGain).connect(this.recordingDest);
     }
     return this.recordingDest ? this.recordingDest.stream : null;
   }
@@ -265,11 +346,16 @@ export class SkyAudioEngine {
   updateLayerGains() {
     if (!this.ctx || !this.song) return;
     const now = this.ctx.currentTime;
+    let audibleCount = 0;
+    for (let i = 0; i < this.song.layers.length; i++) {
+      if (this.isLayerAudible(i)) audibleCount++;
+    }
+    const polyScale = computeEnsembleGainScale(audibleCount);
     this.song.layers.forEach((layer, idx) => {
       const node = this.layerGains[idx];
       if (node) {
         const audible = this.isLayerAudible(idx);
-        const target = audible ? Math.max(0, (layer.volume / 100) * 0.44) : 0;
+        const target = audible ? Math.max(0, (layer.volume / 100) * 0.42 * polyScale) : 0;
         node.gain.setTargetAtTime(target, now, 0.014);
       }
       const panner = this.layerPanners[idx];
@@ -280,6 +366,25 @@ export class SkyAudioEngine {
         panner.pan.setTargetAtTime(panVal, now, 0.02);
       }
     });
+  }
+
+  setSpeakerSafeMode(enabled) {
+    const next = Boolean(enabled);
+    if (this.speakerSafeMode === next) return;
+    this.speakerSafeMode = next;
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.speakerHpFilter) {
+      this.speakerHpFilter.frequency.setTargetAtTime(next ? 92 : 36, now, 0.025);
+    }
+    if (this.speakerMudFilter) {
+      this.speakerMudFilter.gain.setTargetAtTime(next ? -3.2 : 0, now, 0.025);
+    }
+    if (this.convolver) {
+      const preset = REVERB_PRESETS[this.reverbPreset] || REVERB_PRESETS.forest;
+      const irDur = next ? Math.min(preset.duration, 2.0) : preset.duration;
+      this.convolver.buffer = createImpulseResponse(irDur, preset.decay, this.ctx, preset.damp);
+    }
   }
 
   setMasterVolume(vol) {
@@ -307,7 +412,8 @@ export class SkyAudioEngine {
     }
 
     if (this.ctx && this.convolver && prevPreset !== preset.id) {
-      this.convolver.buffer = createImpulseResponse(preset.duration, preset.decay, this.ctx, preset.damp);
+      const irDur = this.speakerSafeMode ? Math.min(preset.duration, 2.0) : preset.duration;
+      this.convolver.buffer = createImpulseResponse(irDur, preset.decay, this.ctx, preset.damp);
     }
     if (this.ctx && this.reverbSend && !this.compareWavEnabled) {
       this.reverbSend.gain.setTargetAtTime(this.getEffectiveReverbSendGain(), this.ctx.currentTime, 0.03);
@@ -649,24 +755,84 @@ export class SkyAudioEngine {
     }
   }
 
+  _fadeOutAndStopTracker(item, atTime, fadeSec = 0.032) {
+    if (!item || item.stopping) return;
+    item.stopping = true;
+    const now = this.ctx ? this.ctx.currentTime : 0;
+    const t = Math.max(now, Number.isFinite(atTime) ? atTime : now);
+    try {
+      if (item.gain) {
+        const curVal = Math.max(0.0001, Math.min(1.5, item.gain.gain.value || 1.0));
+        item.gain.gain.cancelScheduledValues(t);
+        item.gain.gain.setValueAtTime(curVal, t);
+        item.gain.gain.linearRampToValueAtTime(0.0001, t + fadeSec);
+      }
+      if (item.nodes) {
+        for (const nd of item.nodes) {
+          try { nd.stop(t + fadeSec + 0.008); } catch (_) {}
+        }
+      } else if (item.node) {
+        try { item.node.stop(t + fadeSec + 0.008); } catch (_) {}
+      }
+    } catch (_) {}
+    this.activeSources.delete(item);
+    if (item.voiceKey && this.activeKeyVoices.get(item.voiceKey) === item) {
+      this.activeKeyVoices.delete(item.voiceKey);
+    }
+  }
+
+  _registerVoice(tracker, voiceKey = null, startTime = 0, { isLive = false, isSustained = false } = {}) {
+    if (!tracker) return;
+    tracker.voiceKey = voiceKey;
+    tracker.startTime = startTime;
+    tracker.isLive = isLive;
+    tracker.isSustained = isSustained;
+    tracker.stopping = false;
+
+    const now = this.ctx ? this.ctx.currentTime : 0;
+    if (voiceKey) {
+      const prev = this.activeKeyVoices.get(voiceKey);
+      if (prev && prev !== tracker && !prev.stopping) {
+        this._fadeOutAndStopTracker(prev, Math.max(now, startTime), 0.032);
+      }
+      this.activeKeyVoices.set(voiceKey, tracker);
+    }
+
+    const maxVoices = this.speakerSafeMode ? 36 : 64;
+    while (this.activeSources.size >= maxVoices) {
+      let victim = null;
+      let fallbackVictim = null;
+      for (const item of this.activeSources) {
+        if (item.isLive || item.stopping) continue;
+        if (!item.isSustained) {
+          victim = item;
+          break;
+        }
+        if (!fallbackVictim) fallbackVictim = item;
+      }
+      const toSteal = victim || fallbackVictim;
+      if (!toSteal) break;
+      this._fadeOutAndStopTracker(toSteal, now, 0.03);
+    }
+
+    this.activeSources.add(tracker);
+  }
+
+  _unregisterVoice(tracker) {
+    if (!tracker) return;
+    this.activeSources.delete(tracker);
+    if (tracker.voiceKey && this.activeKeyVoices.get(tracker.voiceKey) === tracker) {
+      this.activeKeyVoices.delete(tracker.voiceKey);
+    }
+  }
+
   stopAllActiveSources() {
     const now = this.ctx ? this.ctx.currentTime : 0;
-    for (const item of this.activeSources) {
-      try {
-        if (item.gain) {
-          item.gain.gain.cancelScheduledValues(now);
-          item.gain.gain.setTargetAtTime(0.0001, now, 0.018);
-        }
-        if (item.nodes) {
-          for (const nd of item.nodes) {
-            try { nd.stop(now + 0.07); } catch (_) {}
-          }
-        } else if (item.node) {
-          item.node.stop(now + 0.07);
-        }
-      } catch (_) {}
+    for (const item of [...this.activeSources]) {
+      this._fadeOutAndStopTracker(item, now, 0.04);
     }
     this.activeSources.clear();
+    this.activeKeyVoices.clear();
   }
 
   schedulerTick() {
@@ -769,7 +935,12 @@ export class SkyAudioEngine {
 
       this.nextNoteIdx++;
       const deltaSec = (note.time - this.seekOffsetMs) / (1000 * this.playbackRate);
-      const audioTime = Math.max(this.ctx.currentTime + 0.002, this.playStartAudioTime + deltaSec);
+      const targetAudioTime = this.playStartAudioTime + deltaSec;
+      // Drop severely overdue notes after a main-thread stall instead of detonating them simultaneously
+      if (targetAudioTime < this.ctx.currentTime - 0.09) {
+        continue;
+      }
+      const audioTime = Math.max(this.ctx.currentTime + 0.004, targetAudioTime);
       const holdSec = note.durationMs > 0 ? (note.durationMs / (1000 * this.playbackRate)) : 0;
       this.scheduleNote(note.layer, note.key, audioTime, false, holdSec, false);
     }
@@ -871,8 +1042,8 @@ export class SkyAudioEngine {
         released: false,
         _liveMeta: { layerIndex, keyIndex, noteToken }
       };
-      this.activeSources.add(tracker);
-      src.onended = () => this.activeSources.delete(tracker);
+      this._registerVoice(tracker, `${layerIndex}:${keyIndex}`, startTime, { isLive: true, isSustained: true });
+      src.onended = () => this._unregisterVoice(tracker);
       return tracker;
     }
 
@@ -887,9 +1058,9 @@ export class SkyAudioEngine {
       false
     );
     handle._liveMeta = { layerIndex, keyIndex, noteToken };
-    this.activeSources.add(handle);
+    this._registerVoice(handle, `${layerIndex}:${keyIndex}`, startTime, { isLive: true, isSustained: true });
     if (handle.nodes[1]) {
-      handle.nodes[1].onended = () => this.activeSources.delete(handle);
+      handle.nodes[1].onended = () => this._unregisterVoice(handle);
     }
     return handle;
   }
@@ -943,6 +1114,7 @@ export class SkyAudioEngine {
     const instKey = layer.name.toLowerCase();
     const sustain = this.isLayerSustained(layerIndex);
     const resolved = this.sampleLoader.resolveSampleForPlayback(layer.name, keyIndex);
+    const voiceKey = `${layerIndex}:${keyIndex}`;
 
     if (resolved.buffer) {
       const pitchSemitone = resolved.pitched
@@ -959,11 +1131,12 @@ export class SkyAudioEngine {
         this.ctx,
         true,
         resolved.builtin,
-        resolved.mappedKey
+        resolved.mappedKey,
+        voiceKey
       );
     } else {
       const synthSemi = resolved.pitched ? (layer.semitone + this.transposeSemitones) : layer.semitone;
-      this.scheduleFallbackSynth(instKey, keyIndex, synthSemi, audioTime, dest, sustain, holdSec, isMidFadeIn, this.ctx, true);
+      this.scheduleFallbackSynth(instKey, keyIndex, synthSemi, audioTime, dest, sustain, holdSec, isMidFadeIn, this.ctx, true, voiceKey);
     }
   }
 
@@ -978,7 +1151,8 @@ export class SkyAudioEngine {
     targetCtx,
     trackActive,
     builtin = null,
-    mappedKey = 0
+    mappedKey = 0,
+    voiceKey = null
   ) {
     const rate = Math.pow(2, semitone / 12);
 
@@ -1020,8 +1194,8 @@ export class SkyAudioEngine {
 
       if (trackActive) {
         const tracker = { nodes: [src], gain: env };
-        this.activeSources.add(tracker);
-        src.onended = () => this.activeSources.delete(tracker);
+        this._registerVoice(tracker, voiceKey, startTime, { isLive: false, isSustained: true });
+        src.onended = () => this._unregisterVoice(tracker);
       }
 
       src.start(startTime);
@@ -1035,12 +1209,24 @@ export class SkyAudioEngine {
       src.connect(env);
       env.connect(dest);
 
+      const naturalDur = buffer.duration / rate;
+      let stopAt = null;
       if (trackActive) {
+        const maxOneShotSec = this.speakerSafeMode ? 2.2 : 3.6;
+        if (naturalDur > maxOneShotSec) {
+          const fadeTail = 0.22;
+          env.gain.setValueAtTime(1.0, startTime + Math.max(0.05, maxOneShotSec - fadeTail));
+          env.gain.linearRampToValueAtTime(0.0001, startTime + maxOneShotSec);
+          stopAt = startTime + maxOneShotSec + 0.015;
+        }
         const tracker = { nodes: [src], gain: env };
-        this.activeSources.add(tracker);
-        src.onended = () => this.activeSources.delete(tracker);
+        this._registerVoice(tracker, voiceKey, startTime, { isLive: false, isSustained: false });
+        src.onended = () => this._unregisterVoice(tracker);
       }
       src.start(startTime);
+      if (stopAt !== null) {
+        src.stop(stopAt);
+      }
     }
   }
 
@@ -1054,7 +1240,8 @@ export class SkyAudioEngine {
     holdSec,
     isMidFadeIn,
     targetCtx = this.ctx,
-    trackActive = true
+    trackActive = true,
+    voiceKey = null
   ) {
     if (sustain) {
       const effHold = holdSec > 0 ? holdSec : 0.42;
@@ -1069,9 +1256,9 @@ export class SkyAudioEngine {
         isMidFadeIn
       );
       if (trackActive) {
-        this.activeSources.add(handle);
+        this._registerVoice(handle, voiceKey, startTime, { isLive: false, isSustained: true });
         if (handle.nodes[1]) {
-          handle.nodes[1].onended = () => this.activeSources.delete(handle);
+          handle.nodes[1].onended = () => this._unregisterVoice(handle);
         }
       }
       return;
@@ -1079,8 +1266,8 @@ export class SkyAudioEngine {
 
     const tracker = schedulePluckedSynth(instKey, keyIndex, semitone, startTime, dest, targetCtx);
     if (trackActive && tracker.nodes[0]) {
-      this.activeSources.add(tracker);
-      tracker.nodes[0].onended = () => this.activeSources.delete(tracker);
+      this._registerVoice(tracker, voiceKey, startTime, { isLive: false, isSustained: false });
+      tracker.nodes[0].onended = () => this._unregisterVoice(tracker);
     }
   }
 

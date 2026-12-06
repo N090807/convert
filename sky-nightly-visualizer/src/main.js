@@ -231,6 +231,7 @@ function gatherElements() {
     helpModalCloseBtn: byId('helpModalCloseBtn'),
     helpModalOkBtn: byId('helpModalOkBtn'),
     sustainToggleChk: byId('sustainToggleChk'),
+    speakerSafeChk: byId('speakerSafeChk'),
     stereoStageChk: byId('stereoStageChk'),
     reverbToggleChk: byId('reverbToggleChk'),
     reverbPresetSelect: byId('reverbPresetSelect'),
@@ -472,6 +473,7 @@ function bootstrap() {
     viewMode: saved.viewMode,
     showApproach: saved.showApproach,
     globalSustainEnabled: saved.globalSustainEnabled,
+    speakerSafeMode: saved.speakerSafeMode !== false,
     reverbEnabled: initialReverbEnabled,
     reverbPreset: saved.reverbPreset,
     reverbWet: saved.reverbWet,
@@ -518,6 +520,7 @@ function bootstrap() {
   engine.setMasterVolume(saved.masterVolume);
   engine.setPlaybackRate(saved.playbackRate);
   engine.setGlobalSustain(saved.globalSustainEnabled);
+  engine.setSpeakerSafeMode(saved.speakerSafeMode !== false);
   engine.setReverbPreset(saved.reverbPreset, saved.reverbWet);
   engine.setReverb(initialReverbEnabled);
   engine.setStereoAutoStage(saved.stereoAutoStage);
@@ -982,6 +985,13 @@ function bootstrap() {
       store.setState({ globalSustainEnabled: enabled }, 'settings:changed');
       store.emit('timeline:rebuild');
       saveSettings({ globalSustainEnabled: enabled });
+    },
+
+    setSpeakerSafeMode(enabled) {
+      const next = Boolean(enabled);
+      engine.setSpeakerSafeMode(next);
+      store.setState({ speakerSafeMode: next }, 'settings:changed');
+      saveSettings({ speakerSafeMode: next });
     },
 
     setShowApproach(enabled) {
@@ -1558,12 +1568,36 @@ function bootstrap() {
   const mergedNotesPool = [];
   const noteEntryPool = [];
   let layerIsActiveBuf = new Uint8Array(16);
+  let lastFramePerf = 0;
+  let emaFrameMs = 16.6;
+  let frameCount = 0;
+  let idleDirtyVersion = 0;
+  let lastIdleSig = '';
+  const bumpIdleDirty = () => { idleDirtyVersion++; };
+  store.on('song:loaded', bumpIdleDirty);
+  store.on('layer:updated', bumpIdleDirty);
+  store.on('layers:reset', bumpIdleDirty);
+  store.on('settings:changed', bumpIdleDirty);
+  store.on('view:changed', bumpIdleDirty);
+  store.on('focus:changed', bumpIdleDirty);
+  store.on('playback:state', bumpIdleDirty);
+  store.on('timeline:rebuild', bumpIdleDirty);
 
   function mainLoop(perfNow) {
     if (typeof document !== 'undefined' && document.hidden && !store.getState().isRecording) {
+      lastFramePerf = 0;
       requestAnimationFrame(mainLoop);
       return;
     }
+
+    if (lastFramePerf > 0) {
+      const dt = perfNow - lastFramePerf;
+      if (dt > 0 && dt < 200) {
+        emaFrameMs = emaFrameMs * 0.9 + dt * 0.1;
+      }
+    }
+    lastFramePerf = perfNow;
+    frameCount++;
 
     const s = store.getState();
     const soundActive = engine.isActivelyProducingSound() || interaction.hasAnyActiveInput();
@@ -1574,7 +1608,10 @@ function bootstrap() {
     } else {
       starfield.setAudioLevel(0);
     }
-    starfield.render(perfNow);
+    const heavyFrame = !s.isRecording && (emaFrameMs > 25 || (s.speakerSafeMode && (s.song?.layers?.length || 0) >= 8));
+    if (!heavyFrame || (frameCount & 1) === 0) {
+      starfield.render(perfNow);
+    }
 
     if (s.composerActive && composer?.active) {
       composer.render(perfNow);
@@ -1615,6 +1652,19 @@ function bootstrap() {
             drawSpectrumBar(prep.ctx, spectrumFreqBuf, 0, 0, prep.width, prep.height, DEFAULT_ACCENT_RGB);
           }
         }
+      }
+
+      // Idle frame skip when paused, no live touch/input, and no canvas resize pending
+      const isStaticIdle = !soundActive && !s.isRecording && !s.practiceActive && !s.song.isFreePlay;
+      if (isStaticIdle && !canvasManager.hasAnyDirty()) {
+        const idleSig = `${s.song.name}|${Math.round(nowMs)}|${s.viewMode}|${s.focusLayer}|${s.waitingKeys?.length || 0}|${idleDirtyVersion}`;
+        if (idleSig === lastIdleSig) {
+          requestAnimationFrame(mainLoop);
+          return;
+        }
+        lastIdleSig = idleSig;
+      } else {
+        lastIdleSig = '';
       }
 
       const approachScaled = APPROACH_MS * engine.playbackRate;

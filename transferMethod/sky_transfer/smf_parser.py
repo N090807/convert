@@ -119,7 +119,8 @@ def parse_midi_bytes(
 
     offset = 8 + header_len
     tempo_events: list[tuple[int, int]] = [(0, 500000)]  # (tick, us_per_beat)
-    time_signatures: list[dict[str, int]] = [{"tick": 0, "num": 4, "den": 4}]
+    time_signatures: list[dict[str, int]] = []
+    key_signatures: list[dict[str, Any]] = []
     raw_buckets: dict[str, dict[str, Any]] = {}
     song_name = Path(file_name).stem.strip() or "MIDI Song"
     has_pedal_events = False
@@ -144,7 +145,16 @@ def parse_midi_bytes(
         active_notes: dict[tuple[int, int], list[dict[str, Any]]] = {}
         pedal_held: dict[int, list[dict[str, Any]]] = {ch: [] for ch in range(16)}
 
-        def _emit_note(ch: int, midi: int, start_t: int, end_t: int, vel: int, prog: int, pedal_ext: bool) -> None:
+        def _emit_note(
+            ch: int,
+            midi: int,
+            start_t: int,
+            end_t: int,
+            vel: int,
+            prog: int,
+            pedal_ext: bool,
+            release_t: int | None = None,
+        ) -> None:
             bucket_id = f"{t_idx}:{ch}"
             if bucket_id not in raw_buckets:
                 raw_buckets[bucket_id] = {
@@ -161,6 +171,7 @@ def parse_midi_bytes(
                 {
                     "start_tick": start_t,
                     "end_tick": max(start_t + 1, end_t),
+                    "release_tick": max(start_t + 1, release_t if release_t is not None else end_t),
                     "midi": midi,
                     "velocity": vel,
                     "channel": ch,
@@ -176,7 +187,16 @@ def parse_midi_bytes(
             remaining = []
             for item in held:
                 if item["midi"] == midi:
-                    _emit_note(ch, midi, item["start_tick"], close_tick, item["velocity"], item["program"], True)
+                    _emit_note(
+                        ch,
+                        midi,
+                        item["start_tick"],
+                        close_tick,
+                        item["velocity"],
+                        item["program"],
+                        True,
+                        item.get("release_tick"),
+                    )
                 else:
                     remaining.append(item)
             pedal_held[ch] = remaining
@@ -191,6 +211,7 @@ def parse_midi_bytes(
                     item["velocity"],
                     item["program"],
                     True,
+                    item.get("release_tick"),
                 )
             pedal_held[ch].clear()
 
@@ -223,8 +244,17 @@ def parse_midi_bytes(
                         tempo_events.append((tick, us_per_beat))
                 elif meta_type == 0x58 and meta_len >= 2 and pos + 2 <= end:
                     num = data[pos]
-                    den = 1 << data[pos + 1]
-                    time_signatures.append({"tick": tick, "num": num, "den": den})
+                    den_pow = data[pos + 1]
+                    if num > 0 and den_pow <= 6:
+                        time_signatures.append({"tick": tick, "num": num, "den": 1 << den_pow})
+                elif meta_type == 0x59 and meta_len >= 2 and pos + 2 <= end:
+                    sf_raw = data[pos]
+                    sf = sf_raw - 256 if sf_raw >= 128 else sf_raw
+                    is_minor = data[pos + 1] == 1
+                    if -7 <= sf <= 7:
+                        key_signatures.append(
+                            {"tick": tick, "sf": sf, "is_minor": is_minor, "major_semi": (sf * 7) % 12}
+                        )
                 elif meta_type == 0x03 and meta_len > 0:
                     txt = data[pos:data_end].decode("utf-8", errors="ignore").replace("\x00", "").strip()
                     if txt:
@@ -366,7 +396,13 @@ def parse_midi_bytes(
         for n in bucket["notes"]:
             s_ms = tick_to_ms(n["start_tick"])
             e_ms = tick_to_ms(n["end_tick"])
-            if n["pedal_extended"] and (e_ms - s_ms) > max_pedal_ms:
+            r_ms = tick_to_ms(n.get("release_tick", n["end_tick"]))
+            raw_dur_ms = e_ms - s_ms
+            key_dur_ms = max(1.0, r_ms - s_ms)
+            # Drop DAW micro-glitches (<20ms with near-zero velocity)
+            if raw_dur_ms < 20.0 and int(n["velocity"]) <= 6:
+                continue
+            if n["pedal_extended"] and raw_dur_ms > max_pedal_ms:
                 e_ms = s_ms + max_pedal_ms
             if e_ms <= s_ms + 25.0:
                 e_ms = s_ms + 60.0
@@ -376,6 +412,7 @@ def parse_midi_bytes(
                 "start_ms": s_ms,
                 "end_ms": e_ms,
                 "dur_ms": e_ms - s_ms,
+                "key_dur_ms": key_dur_ms,
                 "midi": int(n["midi"]),
                 "velocity": int(n["velocity"]),
                 "channel": int(n["channel"]),
@@ -385,6 +422,8 @@ def parse_midi_bytes(
             converted_notes.append(item)
             all_notes.append(item)
 
+        if not converted_notes:
+            continue
         converted_notes.sort(key=lambda x: (x["start_ms"], x["midi"]))
         midis = [x["midi"] for x in converted_notes]
         tracks_out.append(
@@ -405,13 +444,23 @@ def parse_midi_bytes(
     tracks_out.sort(key=lambda tr: (-tr["note_count"], tr["track_idx"], tr["channel"]))
     all_notes.sort(key=lambda x: (x["start_ms"], x["midi"]))
 
+    if not time_signatures:
+        time_signatures = [{"tick": 0, "num": 4, "den": 4}]
+    else:
+        time_signatures.sort(key=lambda ts: ts["tick"])
+    key_signatures.sort(key=lambda ks: ks["tick"])
+
     return {
         "name": song_name,
         "format": midi_format,
         "ticks_per_beat": ticks_per_beat,
         "dominant_bpm": float(dominant_bpm),
         "tempo_change_count": len(dedup_tempos),
+        "tempo_timeline": [
+            {"tick": tk, "ms": ms, "us_per_beat": us} for tk, ms, us in tempo_timeline
+        ],
         "time_signatures": time_signatures,
+        "key_signatures": key_signatures,
         "has_pedal_events": has_pedal_events,
         "duration_ms": round(max_end_ms, 2),
         "tracks": tracks_out,

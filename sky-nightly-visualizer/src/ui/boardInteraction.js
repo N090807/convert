@@ -233,7 +233,13 @@ export class BoardInteractionManager {
   }
 
   hasAnyActiveInput() {
-    return this.activePointers.size > 0 || this.qwertyHolds.size > 0;
+    if (this.activePointers.size > 0 || this.qwertyHolds.size > 0) return true;
+    if (this.mergedManualFlashes.size > 0 || this.practiceManualFlashes.size > 0) return true;
+    for (let i = 0; i < this.layerMaps.length; i++) {
+      const m = this.layerMaps[i];
+      if (m && (m.manualFlashes.size > 0 || m.liveHolds.size > 0)) return true;
+    }
+    return false;
   }
 
   releaseAll() {
