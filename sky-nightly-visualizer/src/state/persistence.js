@@ -39,7 +39,7 @@ const DEFAULT_SETTINGS = {
   bgDim: 35,
   bgBlur: 0,
   uiAccentColor: '#7dd3fc',
-  uiCardOpacity: 78,
+  uiCardOpacity: 48,
   uiCardBlur: 12,
   uiCardRadius: 14,
   particlesEnabled: true,
@@ -49,6 +49,7 @@ const DEFAULT_SETTINGS = {
   qwertyEnabled: false,
   showKeyLabels: false,
   practiceWaitMode: false,
+  practiceShowHints: true,
   loopSpeedStep: 0,
   playlistAutoNext: true,
   phoneRatio: '9-16',
@@ -80,7 +81,7 @@ export function saveSettings(partial) {
   try {
     const merged = { ...loadSettings(), ...partial };
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
-  } catch (_) {}
+  } catch (_) { }
 }
 
 function openAudioCacheDb() {

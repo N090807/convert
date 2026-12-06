@@ -3,10 +3,36 @@
 
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Sky Nightly Visualizer</title>
-  <script type="module" crossorigin src="./assets/index-BGqlCf9r.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BrjD22ab.css">
+  <meta name="description" content="Trực quan hóa Skysheet đa tầng, chuyển đổi MIDI sang Sky, luyện tập đàn, ghi sheet đánh tự do và chỉnh sửa bản nhạc với 44 nhạc cụ Sky: Children of the Light." />
+  <meta name="theme-color" id="metaThemeColor" content="#0c1429" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Sky Visualizer" />
+  <link rel="canonical" href="https://n090807.github.io/convert/" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="manifest" href="./site.webmanifest" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Sky Nightly Visualizer" />
+  <meta property="og:locale" content="vi_VN" />
+  <meta property="og:url" content="https://n090807.github.io/convert/" />
+  <meta property="og:title" content="Sky Nightly Visualizer — 44 Nhạc cụ, Chuyển MIDI, Luyện tập &amp; Chỉnh sửa" />
+  <meta property="og:description" content="Phát Skysheet đa tầng, chuyển đổi MIDI sang Sky chuẩn nhạc lý, luyện tập trực tiếp, ghi bản thu thành sheet và chỉnh sửa bản nhạc Sky trực quan." />
+  <meta property="og:image" content="https://n090807.github.io/convert/og-preview.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Sky Nightly Visualizer 3x5 Sky Keyboard Preview" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Sky Nightly Visualizer" />
+  <meta name="twitter:description" content="Trực quan hóa Skysheet đa tầng, chuyển đổi MIDI, luyện tập và chỉnh sửa bản nhạc với 44 nhạc cụ Sky." />
+  <meta name="twitter:image" content="https://n090807.github.io/convert/og-preview.png" />
+  <script type="module" crossorigin src="./assets/index-C7ZjhTDl.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Cb1rA3wL.css">
 </head>
 
 <body>
@@ -93,9 +119,9 @@
           <span>Luyện tập</span>
         </button>
 
-        <button type="button" id="openComposerBtn" title="Mở Sheet Studio để chỉnh sửa hoặc tạo bản nhạc Sky v5">
+        <button type="button" id="openComposerBtn" title="Mở chế độ Chỉnh sửa bản nhạc (Lưới thác &amp; Đàn Sky)">
           <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.75l2.75 2.75-8.9 8.9-3.6.85.85-3.6z"/><path d="M11.6 5.65l2.75 2.75"/></svg>
-          <span>Sửa sheet</span>
+          <span>Chỉnh sửa</span>
         </button>
 
         <div class="menu-anchor" id="fileMenuAnchor">
@@ -116,7 +142,7 @@
             </button>
             <button type="button" class="menu-item" id="newSheetMenuBtn" role="menuitem">
               <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.75l2.75 2.75-8.9 8.9-3.6.85.85-3.6z"/><path d="M11.6 5.65l2.75 2.75"/></svg>
-              <span>Tạo sheet trống (Studio v5)</span>
+              <span>Tạo bản nhạc trống (Chỉnh sửa)</span>
             </button>
             <label class="menu-item" for="lrcInput" role="menuitem">
               <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h12M4 10h9M4 14.5h11"/></svg>
@@ -225,17 +251,29 @@
 
             <div class="settings-tab-pane" id="settingsTabBasic">
               <div class="popover-section">
-                <div class="popover-title">Hiển thị &amp; Âm thanh</div>
+                <div class="popover-title title-with-icon">
+                  <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3l1.45 4.2L15.75 8.7l-4.3 1.45L10 14.45l-1.45-4.3L4.25 8.7l4.3-1.5z"/></svg>
+                  <span>Hiển thị &amp; Âm thanh</span>
+                </div>
                 <div class="popover-row">
-                  <span class="popover-sub-label">Chủ đề nền</span>
+                  <span class="popover-sub-label row-label-with-icon">
+                    <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.75 12.6A6.5 6.5 0 0 1 7.4 4.25a6.5 6.5 0 1 0 8.35 8.35z"/></svg>
+                    <span>Chủ đề nền</span>
+                  </span>
                   <select id="themeSelect" class="popover-select"></select>
                 </div>
                 <label class="popover-toggle">
-                  <span>Ngân dài nốt nhạc (H)</span>
+                  <span class="row-label-with-icon">
+                    <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 10c2-4.5 4.25-4.5 6.25 0s4.25 4.5 6.25 0c.75-1.65 1.5-2.5 2.5-2.5"/></svg>
+                    <span>Ngân dài nốt nhạc (H)</span>
+                  </span>
                   <input type="checkbox" id="sustainToggleChk" checked />
                 </label>
                 <label class="popover-toggle">
-                  <span>Vòng tròn báo nốt sắp tới (A)</span>
+                  <span class="row-label-with-icon">
+                    <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="3.5"/></svg>
+                    <span>Vòng tròn báo nốt sắp tới (A)</span>
+                  </span>
                   <input type="checkbox" id="approachToggleChk" checked />
                 </label>
               </div>
@@ -243,17 +281,29 @@
               <div class="popover-divider"></div>
 
               <div class="popover-section">
-                <div class="popover-title">Vang không gian (Reverb)</div>
+                <div class="popover-title title-with-icon">
+                  <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5c1.75-1.5 3.5-1.5 5.25 0s3.5 1.5 5.25 0 2.5-1.2 3.5-.4"/><path d="M3 12.5c1.75-1.5 3.5-1.5 5.25 0s3.5 1.5 5.25 0 2.5-1.2 3.5-.4"/></svg>
+                  <span>Vang không gian (Reverb)</span>
+                </div>
                 <label class="popover-toggle">
-                  <span>Bật Reverb</span>
+                  <span class="row-label-with-icon">
+                    <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h3l3.75-3.25v10.5L6.5 12h-3z"/><path d="M13 7.5a3.5 3.5 0 0 1 0 5"/></svg>
+                    <span>Bật Reverb</span>
+                  </span>
                   <input type="checkbox" id="reverbToggleChk" checked />
                 </label>
                 <div class="popover-row">
-                  <span class="popover-sub-label">Không gian</span>
+                  <span class="popover-sub-label row-label-with-icon">
+                    <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5L17 7.25 10 11 3 7.25z"/><path d="M3 11.25L10 15l7-3.75"/></svg>
+                    <span>Không gian</span>
+                  </span>
                   <select id="reverbPresetSelect" class="popover-select"></select>
                 </div>
                 <div class="popover-row">
-                  <span class="popover-sub-label">Độ vang (<span id="reverbWetVal">30%</span>)</span>
+                  <span class="popover-sub-label row-label-with-icon">
+                    <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/><circle cx="7" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="13" cy="10" r="1.4" fill="currentColor" stroke="none"/></svg>
+                    <span>Độ vang (<span id="reverbWetVal">30%</span>)</span>
+                  </span>
                   <input type="range" id="reverbWetSlider" min="0" max="100" step="1" value="30"
                     class="popover-slider" />
                 </div>
@@ -262,25 +312,43 @@
               <div class="popover-divider"></div>
 
               <div class="popover-section">
-                <div class="popover-title">Bàn phím &amp; Tập đàn</div>
+                <div class="popover-title title-with-icon">
+                  <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="15" height="10" rx="1.75"/><path d="M5.5 8.25h1M8.5 8.25h1M11.5 8.25h1M14 8.25h.75M6.5 11.75h7"/></svg>
+                  <span>Bàn phím &amp; Tập đàn</span>
+                </div>
                 <label class="popover-toggle">
-                  <span>Gõ đàn bằng phím máy tính (F2 / `)</span>
+                  <span class="row-label-with-icon">
+                    <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="15" height="10" rx="1.75"/><path d="M6.5 11.75h7"/></svg>
+                    <span>Gõ đàn bằng phím máy tính (F2 / `)</span>
+                  </span>
                   <input type="checkbox" id="qwertyToggleChk" />
                 </label>
                 <div class="popover-row">
-                  <span class="popover-sub-label">Bố cục phím gõ</span>
+                  <span class="popover-sub-label row-label-with-icon">
+                    <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="5.75" height="5.75" rx="1.25"/><rect x="11.25" y="3" width="5.75" height="5.75" rx="1.25"/><rect x="3" y="11.25" width="5.75" height="5.75" rx="1.25"/><rect x="11.25" y="11.25" width="5.75" height="5.75" rx="1.25"/></svg>
+                    <span>Bố cục phím gõ</span>
+                  </span>
                   <select id="keyboardLayoutSelect" class="popover-select"></select>
                 </div>
                 <label class="popover-toggle">
-                  <span>Hiện chữ cái trên phím đàn</span>
+                  <span class="row-label-with-icon">
+                    <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z"/><circle cx="10" cy="10" r="2.2"/></svg>
+                    <span>Hiện chữ cái trên phím đàn</span>
+                  </span>
                   <input type="checkbox" id="showKeyLabelsChk" />
                 </label>
                 <label class="popover-toggle">
-                  <span>Dừng chờ bấm đúng nốt</span>
+                  <span class="row-label-with-icon">
+                    <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="1.5" fill="currentColor" stroke="none"/></svg>
+                    <span>Dừng chờ bấm đúng nốt</span>
+                  </span>
                   <input type="checkbox" id="practiceWaitChk" />
                 </label>
                 <div class="popover-row">
-                  <span class="popover-sub-label">Đàn đang điều khiển</span>
+                  <span class="popover-sub-label row-label-with-icon">
+                    <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5V5.2l7-1.45v9.25"/><circle cx="6.5" cy="14.75" r="2"/><circle cx="13.5" cy="13.25" r="2"/></svg>
+                    <span>Đàn đang điều khiển</span>
+                  </span>
                   <select id="qwertyLayerSelect" class="popover-select">
                     <option value="-1">Tự động (đàn đầu tiên)</option>
                   </select>
@@ -290,13 +358,22 @@
 
             <div class="settings-tab-pane hidden" id="settingsTabAdvanced">
               <div class="popover-section">
-                <div class="popover-title">Âm thanh &amp; Cao độ</div>
+                <div class="popover-title title-with-icon">
+                  <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10v0M6.75 6.5v7M10 4v12M13.25 7v6M16.5 9v2"/></svg>
+                  <span>Âm thanh &amp; Cao độ</span>
+                </div>
                 <label class="popover-toggle">
-                  <span>Tự động tách loa Trái–Phải</span>
+                  <span class="row-label-with-icon">
+                    <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.25" cy="10" r="3.25"/><circle cx="13.75" cy="10" r="3.25"/></svg>
+                    <span>Tự động tách loa Trái–Phải</span>
+                  </span>
                   <input type="checkbox" id="stereoStageChk" checked />
                 </label>
                 <div class="popover-row">
-                  <span class="popover-sub-label">Dịch giọng toàn bài</span>
+                  <span class="popover-sub-label row-label-with-icon">
+                    <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4.5v11M3.75 7.25L6.5 4.5l2.75 2.75M13.5 15.5v-11M10.75 12.75l2.75 2.75 2.75-2.75"/></svg>
+                    <span>Dịch giọng toàn bài</span>
+                  </span>
                   <div class="transpose-ctrl">
                     <button type="button" id="transposeDownBtn" class="mini-btn" title="Hạ nửa cung">−</button>
                     <span id="transposeLabel" class="transpose-val">0</span>
@@ -308,21 +385,36 @@
               <div class="popover-divider"></div>
 
               <div class="popover-section">
-                <div class="popover-title">Hiệu ứng &amp; Quay video</div>
+                <div class="popover-title title-with-icon">
+                  <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.75"/><circle cx="10" cy="10" r="2.75" fill="currentColor" stroke="none"/></svg>
+                  <span>Hiệu ứng &amp; Quay video</span>
+                </div>
                 <label class="popover-toggle">
-                  <span>Hào quang sáng khi chạm phím</span>
+                  <span class="row-label-with-icon">
+                    <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3l1.45 4.2L15.75 8.7l-4.3 1.45L10 14.45l-1.45-4.3L4.25 8.7l4.3-1.5z"/></svg>
+                    <span>Hào quang sáng khi chạm phím</span>
+                  </span>
                   <input type="checkbox" id="particlesChk" checked />
                 </label>
                 <label class="popover-toggle">
-                  <span>Thanh sóng nhạc khi quay ĐT</span>
+                  <span class="row-label-with-icon">
+                    <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10v0M6.75 6.5v7M10 4v12M13.25 7v6M16.5 9v2"/></svg>
+                    <span>Thanh sóng nhạc khi quay ĐT</span>
+                  </span>
                   <input type="checkbox" id="spectrumChk" checked />
                 </label>
                 <label class="popover-toggle">
-                  <span>Khung phím gốc 4/8 ô cho trống &amp; chuông</span>
+                  <span class="row-label-with-icon">
+                    <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="10,2.5 17.5,10 10,17.5 2.5,10"/><circle cx="10" cy="10" r="5.3"/></svg>
+                    <span>Khung phím gốc 4/8 ô cho trống &amp; chuông</span>
+                  </span>
                   <input type="checkbox" id="adaptShapeChk" checked />
                 </label>
                 <div class="popover-row">
-                  <span class="popover-sub-label">Tăng tốc mỗi vòng lặp</span>
+                  <span class="popover-sub-label row-label-with-icon">
+                    <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4.25l2.25 2.25-2.25 2.25"/><path d="M4 10.5V8.5a2 2 0 0 1 2-2h10.5"/><path d="M5.5 15.75L3.25 13.5 5.5 11.25"/><path d="M16 9.5v2a2 2 0 0 1-2 2H3.5"/></svg>
+                    <span>Tăng tốc mỗi vòng lặp</span>
+                  </span>
                   <div class="seg-group" id="loopStepGroup" style="width:142px;">
                     <button type="button" data-step="0" class="active">Tắt</button>
                     <button type="button" data-step="0.05">+5%</button>
@@ -330,7 +422,10 @@
                   </div>
                 </div>
                 <div class="popover-row">
-                  <span class="popover-sub-label">Đếm ngược khi quay</span>
+                  <span class="popover-sub-label row-label-with-icon">
+                    <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="11" r="6"/><path d="M10 8v3l2.25 1.5M8 2.75h4M10 2.75V5"/></svg>
+                    <span>Đếm ngược khi quay</span>
+                  </span>
                   <div class="seg-group" id="countdownSegGroup" style="width:142px;">
                     <button type="button" data-sec="0">0s</button>
                     <button type="button" data-sec="3" class="active">3s</button>
@@ -342,9 +437,15 @@
               <div class="popover-divider"></div>
 
               <div class="popover-section">
-                <div class="popover-title">Thiết bị &amp; Gói âm thanh</div>
+                <div class="popover-title title-with-icon">
+                  <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16.5V4M7.75 6.25L10 4l2.25 2.25"/><path d="M10 13l-3.5-2.25V9M10 11.25l3.5-2V8"/><circle cx="6.5" cy="8" r="1.15" fill="currentColor" stroke="none"/><circle cx="10" cy="16.5" r="1.35" fill="currentColor" stroke="none"/></svg>
+                  <span>Thiết bị &amp; Gói âm thanh</span>
+                </div>
                 <div class="popover-row">
-                  <span id="midiStatusLabel" class="popover-sub-label">Đàn MIDI USB: Chưa kết nối</span>
+                  <span class="popover-sub-label row-label-with-icon">
+                    <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16.5V4M7.75 6.25L10 4l2.25 2.25"/><path d="M10 13l-3.5-2.25V9M10 11.25l3.5-2V8"/></svg>
+                    <span id="midiStatusLabel">Đàn MIDI USB: Chưa kết nối</span>
+                  </span>
                   <button type="button" id="connectMidiBtn" class="mini-btn" style="width:auto;padding:0 8px;">Kết nối</button>
                 </div>
                 <div class="popover-btn-stack">
@@ -430,7 +531,7 @@
           <span class="welcome-dot">·</span>
           <button type="button" class="text-link-btn" id="emptyComposerBtn">
             <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.75l2.75 2.75-8.9 8.9-3.6.85.85-3.6z"/><path d="M11.6 5.65l2.75 2.75"/></svg>
-            <span>Tạo / Sửa sheet</span>
+            <span>Tạo / Chỉnh sửa</span>
           </button>
           <span class="welcome-dot">·</span>
           <button type="button" class="text-link-btn" id="emptyHelpBtn">
@@ -473,82 +574,125 @@
         <div class="merged-legend" id="mergedLegend"></div>
       </section>
 
-      <section class="practice-studio hidden" id="practiceStudio">
+      <section class="practice-studio hidden" id="practiceStudio" aria-label="Luyện tập đàn">
         <div class="practice-topbar">
-          <div class="practice-title">
-            <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="3.5"/><circle cx="10" cy="10" r="1" fill="currentColor" stroke="none"/></svg>
-            <span>Luyện tập</span>
-            <select id="practiceLayerSelect" class="popover-select practice-layer-select"></select>
-          </div>
-          <div class="seg-group practice-mode-group" id="practiceModeGroup">
-            <button type="button" data-pmode="wait" class="active" title="Bài nhạc dừng chờ bạn bấm đúng phím">
-              <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="5.5" y="4.5" width="3" height="11" rx="0.9" fill="currentColor"/><rect x="11.5" y="4.5" width="3" height="11" rx="0.9" fill="currentColor"/></svg>
-              <span>Chờ bấm đúng</span>
+          <div class="practice-layer-cluster">
+            <button type="button" id="practiceLayerPrevBtn" class="mini-btn" title="Chuyển tầng trước (Alt+← hoặc lướt ngang)">
+              <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
             </button>
-            <button type="button" data-pmode="rhythm" title="Bài chạy liên tục và chấm điểm theo nhịp">
-              <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5V5.2l7-1.45v9.25"/><circle cx="6.5" cy="14.75" r="2"/><circle cx="13.5" cy="13.25" r="2"/></svg>
-              <span>Theo nhịp</span>
+            <select id="practiceLayerSelect" class="popover-select practice-layer-select" aria-label="Chọn tầng luyện tập"></select>
+            <button type="button" id="practiceLayerNextBtn" class="mini-btn" title="Chuyển tầng tiếp theo (Alt+→ hoặc lướt ngang)">
+              <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5l5 5-5 5"/></svg>
+            </button>
+            <div class="practice-layer-pills hidden" id="practiceLayerPills" role="tablist" aria-label="Chuyển nhanh tầng đàn"></div>
+          </div>
+
+          <div class="practice-controls-cluster">
+            <div class="seg-group practice-mode-group" id="practiceModeGroup">
+              <button type="button" data-pmode="wait" class="active" title="Bài nhạc dừng chờ bạn bấm đúng phím">
+                <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="5.5" y="4.5" width="3" height="11" rx="0.9" fill="currentColor"/><rect x="11.5" y="4.5" width="3" height="11" rx="0.9" fill="currentColor"/></svg>
+                <span>Chờ bấm</span>
+              </button>
+              <button type="button" data-pmode="rhythm" title="Bài chạy liên tục và chấm điểm theo nhịp">
+                <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5V5.2l7-1.45v9.25"/><circle cx="6.5" cy="14.75" r="2"/><circle cx="13.5" cy="13.25" r="2"/></svg>
+                <span>Theo nhịp</span>
+              </button>
+            </div>
+
+            <label class="popover-toggle practice-chk" id="practiceHintWrap" title="Bật / tắt gợi ý phím sáng và vòng báo nốt">
+              <span class="row-label-with-icon">
+                <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 14.5h5M8.25 16.75h3.5"/><path d="M6.75 12.2A4.75 4.75 0 1 1 13.25 12.2c-.6.55-1 1.25-1.15 2.3H7.9c-.15-1.05-.55-1.75-1.15-2.3z"/></svg>
+                <span>Gợi ý</span>
+              </span>
+              <input type="checkbox" id="practiceHintChk" checked />
+            </label>
+
+            <div class="practice-speed-wrap hidden" id="practiceSpeedWrap" title="Tốc độ luyện tập theo nhịp">
+              <span>Tốc độ</span>
+              <select id="practiceSpeedSelect" class="popover-select" aria-label="Tốc độ luyện tập">
+                <option value="0.5">0.5x</option>
+                <option value="0.75">0.75x</option>
+                <option value="1" selected>1x</option>
+                <option value="1.25">1.25x</option>
+              </select>
+            </div>
+
+            <label class="popover-toggle practice-chk hidden" id="practiceSelfPlayWrap" title="Tắt phần tự phát của đàn này để tự đánh">
+              <span>Tự đánh</span>
+              <input type="checkbox" id="practiceSelfPlayChk" checked />
+            </label>
+
+            <button type="button" id="practiceExitBtn" title="Thoát chế độ luyện tập (Esc)">
+              <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
+              <span>Thoát</span>
             </button>
           </div>
-          <div class="practice-speed-wrap hidden" id="practiceSpeedWrap" title="Tốc độ luyện tập theo nhịp">
-            <span>Tốc độ</span>
-            <select id="practiceSpeedSelect" class="popover-select" aria-label="Tốc độ luyện tập">
-              <option value="0.5">0.5x</option>
-              <option value="0.75">0.75x</option>
-              <option value="1" selected>1x</option>
-              <option value="1.25">1.25x</option>
-            </select>
-          </div>
-          <label class="popover-toggle practice-chk hidden" id="practiceSelfPlayWrap" title="Tắt phần tự phát của đàn này để tự đánh">
-            <input type="checkbox" id="practiceSelfPlayChk" checked />
-            <span>Tự đánh phần này</span>
-          </label>
-          <button type="button" id="practiceExitBtn">
-            <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
-            <span>Thoát (Esc)</span>
-          </button>
         </div>
-        <div class="practice-strip-wrap">
+
+        <div class="practice-strip-wrap" title="Lướt trái / phải để xem khuôn nốt · Bấm để nhảy tới hợp âm">
           <canvas id="practiceStripCanvas"></canvas>
         </div>
-        <div class="practice-body">
-          <aside class="practice-info">
-            <div class="practice-song" id="practiceSongName">—</div>
-            <div class="practice-info-row"><span>Đàn</span><strong id="practiceLayerName">—</strong></div>
-            <div class="practice-info-row"><span>Nhạc cụ</span><strong id="practiceInstName">—</strong></div>
-            <div class="practice-info-row"><span>Tiến độ</span><strong id="practiceProgressLabel">0 / 0</strong></div>
-            <div class="practice-progress-track">
-              <div class="practice-progress-fill" id="practiceProgressFill"></div>
+
+        <div class="practice-hud-bar">
+          <div class="practice-hud-top">
+            <div class="practice-meta-inline">
+              <span class="practice-song" id="practiceSongName">—</span>
+              <span class="pill" id="practiceLayerName">—</span>
+              <span class="pill" id="practiceInstName">—</span>
+              <span class="pill" id="practiceProgressLabel">0/0</span>
             </div>
-            <div class="practice-stats">
-              <div class="practice-stat"><span class="practice-stat-val" id="practiceAccuracy">--%</span><span>Chính xác</span></div>
-              <div class="practice-stat"><span class="practice-stat-val" id="practiceStreak">0</span><span>Chuỗi</span></div>
-              <div class="practice-stat ok"><span class="practice-stat-val" id="practiceCorrect">0</span><span>Đúng</span></div>
-              <div class="practice-stat bad"><span class="practice-stat-val" id="practiceWrong">0</span><span>Sai / Lỡ</span></div>
-            </div>
+
             <div class="practice-feedback" id="practiceFeedback">Đánh phím đang sáng để bắt đầu</div>
-            <div class="practice-step-row">
+
+            <div class="practice-stats-inline">
+              <span class="practice-stat-chip"><span>Chính xác</span><strong class="practice-stat-val" id="practiceAccuracy">--%</strong></span>
+              <span class="practice-stat-chip"><span>Chuỗi</span><strong class="practice-stat-val" id="practiceStreak">0</strong></span>
+              <span class="practice-stat-chip ok"><span>Đúng</span><strong class="practice-stat-val" id="practiceCorrect">0</strong></span>
+              <span class="practice-stat-chip bad"><span>Sai/Lỡ</span><strong class="practice-stat-val" id="practiceWrong">0</strong></span>
+              <button type="button" id="practiceResetStatsBtn" class="mini-btn" title="Đặt lại điểm số">
+                <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7.5A6 6 0 1 1 5.6 14"/><path d="M4.5 3.75v3.75h3.75"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="practice-progress-track">
+            <div class="practice-progress-fill" id="practiceProgressFill"></div>
+          </div>
+
+          <div class="practice-timeline-row">
+            <div class="practice-transport-btns">
+              <button type="button" id="practicePlayPauseBtn" class="primary hidden" title="Tạm dừng / Tiếp tục (Space)">
+                <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="5.5" y="4.5" width="3" height="11" rx="0.9" fill="currentColor"/><rect x="11.5" y="4.5" width="3" height="11" rx="0.9" fill="currentColor"/></svg>
+                <span>Tạm dừng</span>
+              </button>
+              <button type="button" id="practiceRestartBtn" title="Tập lại từ đầu bài">
+                <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.75 5.25v9.5"/><path d="M14.75 5.25L7.5 10l7.25 4.75z" fill="currentColor"/></svg>
+                <span>Đầu bài</span>
+              </button>
               <button type="button" id="practicePrevBtn" title="Hợp âm trước (Shift+←)">
-                <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
+                <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
                 <span>Trước</span>
               </button>
               <button type="button" id="practiceNextBtn" title="Hợp âm sau (Shift+→)">
                 <span>Sau</span>
-                <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5l5 5-5 5"/></svg>
+                <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5l5 5-5 5"/></svg>
               </button>
             </div>
-            <button type="button" id="practiceResetStatsBtn" class="text-link-btn">
-              <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7.5A6 6 0 1 1 5.6 14"/><path d="M4.5 3.75v3.75h3.75"/></svg>
-              <span>Đặt lại điểm</span>
-            </button>
-          </aside>
-          <div class="practice-board-wrap">
-            <canvas id="practiceBoardCanvas"></canvas>
+
+            <div class="practice-scrubber-wrap" title="Kéo để chuyển tới bất kỳ mốc thời gian nào của bài nhạc">
+              <span class="time-label" id="practiceCurrentTime">0:00</span>
+              <input type="range" id="practiceTimeSlider" class="practice-time-slider" min="0" max="1000" step="1" value="0" aria-label="Mốc thời gian luyện tập" />
+              <span class="time-label" id="practiceTotalTime">0:00</span>
+            </div>
           </div>
+        </div>
+
+        <div class="practice-board-wrap" id="practiceStageArea">
+          <canvas id="practiceBoardCanvas"></canvas>
         </div>
       </section>
 
-      <section class="composer-studio hidden" id="composerStudio" aria-label="Sheet Studio v5">
+      <section class="composer-studio hidden" id="composerStudio" aria-label="Chỉnh sửa bản nhạc">
         <div class="composer-topbar">
           <div class="composer-meta-group">
             <input type="text" id="composerTitleInput" class="composer-title-input" value="Bản nhạc mới"
@@ -562,13 +706,23 @@
               <span>Tông</span>
               <select id="composerPitchSelect" class="popover-select composer-pitch-select"></select>
             </label>
+            <div class="seg-group composer-seg" id="composerViewToggleGroup" role="group" aria-label="Kiểu giao diện chỉnh sửa">
+              <button type="button" data-cview="grid" class="active" title="Giao diện lưới nốt chảy kiểu thác">
+                <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4.5h12M4 9.5h12M4 14.5h12" opacity="0.35"/><path d="M7 3v14" stroke-width="2"/><rect x="10" y="5.5" width="5" height="2.5" rx="1" fill="currentColor" stroke="none"/><rect x="8.5" y="10.5" width="6.5" height="2.5" rx="1" fill="currentColor" stroke="none"/></svg>
+                <span>Lưới thác</span>
+              </button>
+              <button type="button" data-cview="sky" title="Giao diện chỉnh sửa trực quan kiểu Đàn Sky (Nightly)">
+                <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><polygon points="10,2.5 17.5,10 10,17.5 2.5,10"/><circle cx="10" cy="10" r="5.3"/></svg>
+                <span>Đàn Sky</span>
+              </button>
+            </div>
           </div>
           <div class="composer-action-group">
             <button type="button" id="composerPlayBtn" title="Nghe thử từ cột hiện tại (Space)">
               <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M6.5 4.75l9.5 5.25-9.5 5.25z" fill="currentColor"/></svg>
               <span>Nghe thử</span>
             </button>
-            <button type="button" id="composerApplyBtn" class="primary" title="Áp dụng sheet đã sửa vào trình phát">
+            <button type="button" id="composerApplyBtn" class="primary" title="Áp dụng bản nhạc đã chỉnh sửa vào trình phát">
               <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 10.5l3.75 3.75L15.5 6.5"/></svg>
               <span>Áp dụng</span>
             </button>
@@ -576,7 +730,7 @@
               <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5v9M6.5 9.25L10 12.75l3.5-3.5"/><path d="M4 15.5h12"/></svg>
               <span>Xuất .json</span>
             </button>
-            <button type="button" id="composerExitBtn" title="Đóng Sheet Studio (Esc)">
+            <button type="button" id="composerExitBtn" title="Đóng Chỉnh sửa (Esc)">
               <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
               <span>Thoát</span>
             </button>
@@ -599,7 +753,7 @@
             </button>
           </div>
 
-          <span class="composer-toolbar-sep" aria-hidden="true"></span>
+          <span class="composer-toolbar-sep composer-grid-only-sep" aria-hidden="true"></span>
 
           <div class="seg-group composer-seg" id="composerTempoGroup" role="group" aria-label="Chia nhịp cột">
             <button type="button" data-tc="0" class="active" title="Nhịp cột 1x">1x</button>
@@ -649,10 +803,17 @@
           </div>
         </div>
 
+        <div class="composer-sky-strip-wrap hidden" id="composerSkyViewWrap" title="Lướt trái/phải để xem cột · Kéo đầu vạch xanh để đổi vị trí mốc phát">
+          <canvas id="composerSkyStripCanvas"></canvas>
+        </div>
+
         <div class="composer-body">
           <aside class="composer-panel">
             <div class="composer-panel-head">
-              <span>Tầng nhạc cụ</span>
+              <span class="title-with-icon">
+                <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5L17 7.25 10 11 3 7.25z"/><path d="M3 10.75L10 14.5l7-3.75"/><path d="M3 14.25L10 18l7-3.75"/></svg>
+                <span>Tầng nhạc cụ</span>
+              </span>
               <button type="button" id="composerAddLayerBtn" class="mini-btn" title="Thêm tầng nhạc cụ mới">
                 <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>
               </button>
@@ -661,39 +822,50 @@
           </aside>
 
           <div class="composer-panel composer-grid-panel">
-            <div class="composer-grid-wrap">
+            <div class="composer-grid-wrap" id="composerGridWrap">
               <canvas id="composerGridCanvas"></canvas>
             </div>
             <div class="composer-grid-footer">
               <span id="composerStatusText">Cột 1 / 32 · 0 nốt · 1 tầng</span>
-              <span>Kéo ngang để ngân · Chuột phải để xóa · Cuộn để dịch</span>
+              <span>Kéo đầu vạch xanh để đổi vị trí thanh phát · Kéo ngang nốt để ngân</span>
             </div>
           </div>
 
           <aside class="composer-panel composer-pad-panel">
             <div class="composer-panel-head">
-              <span>Bàn phím nhập nốt</span>
+              <span class="title-with-icon">
+                <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><polygon points="10,2.5 17.5,10 10,17.5 2.5,10"/><circle cx="10" cy="10" r="5.3"/></svg>
+                <span>Bàn phím Sky</span>
+              </span>
             </div>
             <div class="composer-pad-body">
               <div class="composer-pad-canvas-wrap">
                 <canvas id="composerPadCanvas"></canvas>
               </div>
-              <div class="composer-pad-nav">
-                <button type="button" id="composerPrevColBtn" title="Cột trước (←)">
-                  <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
-                  <span>Trước</span>
-                </button>
-                <button type="button" id="composerNextColBtn" title="Cột sau (→)">
-                  <span>Sau</span>
-                  <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5l5 5-5 5"/></svg>
-                </button>
+              <div class="composer-pad-controls-row">
+                <div class="composer-pad-nav">
+                  <button type="button" id="composerPrevColBtn" title="Cột trước (←)">
+                    <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
+                    <span>Trước</span>
+                  </button>
+                  <button type="button" id="composerNextColBtn" title="Cột sau (→)">
+                    <span>Sau</span>
+                    <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5l5 5-5 5"/></svg>
+                  </button>
+                </div>
+                <div class="composer-hold-ctrl hidden" id="composerHoldWrap" title="Số cột ngân cho nốt bấm trên Đàn Sky">
+                  <span>Ngân:</span>
+                  <button type="button" id="composerHoldMinusBtn" class="mini-btn" title="Giảm độ dài ngân">−</button>
+                  <span id="composerHoldVal" class="transpose-val">1</span>
+                  <button type="button" id="composerHoldPlusBtn" class="mini-btn" title="Tăng độ dài ngân">+</button>
+                </div>
+                <label class="popover-toggle">
+                  <span>Tự qua cột sau</span>
+                  <input type="checkbox" id="composerAutoStepChk" />
+                </label>
               </div>
-              <label class="popover-toggle">
-                <span>Tự qua cột sau khi nhập</span>
-                <input type="checkbox" id="composerAutoStepChk" />
-              </label>
               <div class="composer-pad-hint">
-                Bấm ô hoặc gõ bàn phím <code>Y–P</code> · <code>H–;</code> · <code>N–/</code> để bật/tắt nốt tại cột đang chọn. Nhấn <code>Space</code> để nghe thử.
+                Bấm ô hoặc gõ <code>Y–P</code> · <code>H–;</code> · <code>N–/</code> để bật/tắt nốt tại cột đang chọn. Nhấn <code>Space</code> để nghe thử.
               </div>
             </div>
           </aside>
@@ -875,23 +1047,38 @@
     <div class="phone-panel-group">
       <div class="phone-panel-label">Hiển thị</div>
       <label class="phone-toggle-item">
-        <span>Tên bài hát</span>
+        <span class="row-label-with-icon">
+          <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h12M4 10h9M4 14.5h11"/></svg>
+          <span>Tên bài hát</span>
+        </span>
         <input type="checkbox" id="phoneShowTitle" checked />
       </label>
       <label class="phone-toggle-item phone-song-only">
-        <span>Thanh tiến trình</span>
+        <span class="row-label-with-icon">
+          <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10h13"/><circle cx="11" cy="10" r="2" fill="currentColor" stroke="none"/></svg>
+          <span>Thanh tiến trình</span>
+        </span>
         <input type="checkbox" id="phoneShowProgress" checked />
       </label>
       <label class="phone-toggle-item phone-multilayer-only">
-        <span>Ẩn đàn bị tắt tiếng</span>
+        <span class="row-label-with-icon">
+          <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h3l3.75-3.25v10.5L6.5 12h-3z"/><path d="M13 8l4 4M17 8l-4 4"/></svg>
+          <span>Ẩn đàn bị tắt tiếng</span>
+        </span>
         <input type="checkbox" id="phoneHideMuted" checked />
       </label>
       <label class="phone-toggle-item">
-        <span>Viền căn khung</span>
+        <span class="row-label-with-icon">
+          <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/></svg>
+          <span>Viền căn khung</span>
+        </span>
         <input type="checkbox" id="phoneShowBorder" checked />
       </label>
       <label class="phone-toggle-item">
-        <span>Khung an toàn</span>
+        <span class="row-label-with-icon">
+          <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3l6 2.5v4.6c0 3.5-2.55 6.25-6 7.15-3.45-.9-6-3.65-6-7.15V5.5z"/></svg>
+          <span>Khung an toàn</span>
+        </span>
         <input type="checkbox" id="phoneSafeZoneChk" />
       </label>
     </div>
@@ -1253,13 +1440,22 @@
 
     <div class="appearance-drawer-body">
       <div class="popover-section">
-        <div class="popover-title">Hình nền &amp; Chủ đề</div>
+        <div class="popover-title title-with-icon">
+          <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><circle cx="7.25" cy="8" r="1.25" fill="currentColor" stroke="none"/><path d="M3.75 14l3.75-3.5 2.75 2.5 2.5-2.25 3.5 3.25"/></svg>
+          <span>Hình nền &amp; Chủ đề</span>
+        </div>
         <div class="popover-row">
-          <span class="popover-sub-label">Chủ đề nền</span>
+          <span class="popover-sub-label row-label-with-icon">
+            <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.75 12.6A6.5 6.5 0 0 1 7.4 4.25a6.5 6.5 0 1 0 8.35 8.35z"/></svg>
+            <span>Chủ đề nền</span>
+          </span>
           <select id="appThemeSelect" class="popover-select"></select>
         </div>
         <div class="popover-row">
-          <span class="popover-sub-label">Màu nền trên / dưới</span>
+          <span class="popover-sub-label row-label-with-icon">
+            <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="7" r="1.1" fill="currentColor" stroke="none"/><circle cx="10" cy="13" r="1.1" fill="currentColor" stroke="none"/></svg>
+            <span>Màu nền trên / dưới</span>
+          </span>
           <div class="appearance-color-row">
             <input type="color" id="bgCustomTopInput" class="appearance-color-input" value="#132044" title="Màu nền trên" />
             <input type="color" id="bgCustomBottomInput" class="appearance-color-input" value="#050814" title="Màu nền dưới" />
@@ -1274,11 +1470,17 @@
           <button type="button" id="bgWallpaperClearBtn" class="mini-btn hidden" style="width:auto;padding:0 8px;" title="Gỡ ảnh nền">Gỡ</button>
         </div>
         <div class="popover-row">
-          <span class="popover-sub-label">Độ tối phủ ảnh (<span id="bgDimVal">35%</span>)</span>
+          <span class="popover-sub-label row-label-with-icon">
+            <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 3.5v13" opacity="0.5"/></svg>
+            <span>Độ tối phủ ảnh (<span id="bgDimVal">35%</span>)</span>
+          </span>
           <input type="range" id="bgDimSlider" min="0" max="85" step="1" value="35" class="popover-slider" />
         </div>
         <div class="popover-row">
-          <span class="popover-sub-label">Độ mờ ảnh (<span id="bgBlurVal">0px</span>)</span>
+          <span class="popover-sub-label row-label-with-icon">
+            <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.25s5 5.35 5 8.6a5 5 0 1 1-10 0c0-3.25 5-8.6 5-8.6z"/></svg>
+            <span>Độ mờ ảnh (<span id="bgBlurVal">0px</span>)</span>
+          </span>
           <input type="range" id="bgBlurSlider" min="0" max="20" step="1" value="0" class="popover-slider" />
         </div>
       </div>
@@ -1286,21 +1488,36 @@
       <div class="popover-divider"></div>
 
       <div class="popover-section">
-        <div class="popover-title">Hiệu ứng động</div>
+        <div class="popover-title title-with-icon">
+          <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3l1.45 4.2L15.75 8.7l-4.3 1.45L10 14.45l-1.45-4.3L4.25 8.7l4.3-1.5z"/></svg>
+          <span>Hiệu ứng động</span>
+        </div>
         <div class="popover-row">
-          <span class="popover-sub-label">Kiểu hiệu ứng</span>
+          <span class="popover-sub-label row-label-with-icon">
+            <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3l1.45 4.2L15.75 8.7l-4.3 1.45L10 14.45l-1.45-4.3L4.25 8.7l4.3-1.5z"/></svg>
+            <span>Kiểu hiệu ứng</span>
+          </span>
           <select id="bgEffectSelect" class="popover-select"></select>
         </div>
         <div class="popover-row">
-          <span class="popover-sub-label">Mật độ (<span id="bgDensityVal">100%</span>)</span>
+          <span class="popover-sub-label row-label-with-icon">
+            <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="7" r="1.4" fill="currentColor" stroke="none"/><circle cx="13.5" cy="6.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="9.5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="14.5" cy="14" r="1.2" fill="currentColor" stroke="none"/></svg>
+            <span>Mật độ (<span id="bgDensityVal">100%</span>)</span>
+          </span>
           <input type="range" id="bgDensitySlider" min="20" max="200" step="5" value="100" class="popover-slider" />
         </div>
         <div class="popover-row">
-          <span class="popover-sub-label">Tốc độ (<span id="bgSpeedVal">100%</span>)</span>
+          <span class="popover-sub-label row-label-with-icon">
+            <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="11" r="6"/><path d="M10 8v3l2.25 1.5"/></svg>
+            <span>Tốc độ (<span id="bgSpeedVal">100%</span>)</span>
+          </span>
           <input type="range" id="bgSpeedSlider" min="20" max="250" step="5" value="100" class="popover-slider" />
         </div>
         <label class="popover-toggle">
-          <span>Nhịp sáng theo tiếng đàn</span>
+          <span class="row-label-with-icon">
+            <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10v0M6.75 6.5v7M10 4v12M13.25 7v6M16.5 9v2"/></svg>
+            <span>Nhịp sáng theo tiếng đàn</span>
+          </span>
           <input type="checkbox" id="bgReactiveChk" checked />
         </label>
       </div>
@@ -1308,9 +1525,15 @@
       <div class="popover-divider"></div>
 
       <div class="popover-section">
-        <div class="popover-title">Khung giao diện</div>
+        <div class="popover-title title-with-icon">
+          <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M6.5 8h7M6.5 12h4" opacity="0.5"/></svg>
+          <span>Khung giao diện</span>
+        </div>
         <div class="popover-row">
-          <span class="popover-sub-label">Màu nhấn</span>
+          <span class="popover-sub-label row-label-with-icon">
+            <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><circle cx="10" cy="10" r="2.2" fill="currentColor" stroke="none"/></svg>
+            <span>Màu nhấn</span>
+          </span>
           <input type="color" id="uiAccentInput" class="appearance-color-input" value="#7dd3fc" title="Chọn màu nhấn" />
         </div>
         <div class="appearance-swatches" id="uiAccentSwatches">
@@ -1322,15 +1545,24 @@
           <button type="button" class="accent-swatch" data-accent="#fb7185" style="background:#fb7185;" title="Eden Rose"></button>
         </div>
         <div class="popover-row">
-          <span class="popover-sub-label">Độ đục khung (<span id="uiOpacityVal">78%</span>)</span>
-          <input type="range" id="uiOpacitySlider" min="15" max="95" step="1" value="78" class="popover-slider" />
+          <span class="popover-sub-label row-label-with-icon">
+            <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5L17 7.25 10 11 3 7.25z"/><path d="M3 11.25L10 15l7-3.75"/></svg>
+            <span>Độ đục khung (<span id="uiOpacityVal">48%</span>)</span>
+          </span>
+          <input type="range" id="uiOpacitySlider" min="8" max="95" step="1" value="48" class="popover-slider" />
         </div>
         <div class="popover-row">
-          <span class="popover-sub-label">Kính mờ (<span id="uiBlurVal">12px</span>)</span>
+          <span class="popover-sub-label row-label-with-icon">
+            <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.25s5 5.35 5 8.6a5 5 0 1 1-10 0c0-3.25 5-8.6 5-8.6z"/></svg>
+            <span>Kính mờ (<span id="uiBlurVal">12px</span>)</span>
+          </span>
           <input type="range" id="uiBlurSlider" min="0" max="24" step="1" value="12" class="popover-slider" />
         </div>
         <div class="popover-row">
-          <span class="popover-sub-label">Bo góc (<span id="uiRadiusVal">14px</span>)</span>
+          <span class="popover-sub-label row-label-with-icon">
+            <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 15.5V9.5a5 5 0 0 1 5-5h6"/></svg>
+            <span>Bo góc (<span id="uiRadiusVal">14px</span>)</span>
+          </span>
           <input type="range" id="uiRadiusSlider" min="4" max="26" step="1" value="14" class="popover-slider" />
         </div>
       </div>

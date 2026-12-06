@@ -34,10 +34,18 @@ import {
 import {
   COMPOSER_COL_W,
   COMPOSER_LEGEND_W,
+  computeWaterfallScrollForCol,
+  getGridBodyWidth,
   getMaxScrollX,
+  getMinScrollX,
   hitTestComposerGrid,
   renderComposerGrid
 } from './composerGridRenderer.js';
+import {
+  getSkyStripBounds,
+  hitTestComposerSkyStrip,
+  renderComposerSkyStrip
+} from './composerSkyStripRenderer.js';
 
 export class ComposerStudioController {
   constructor(el, engine, actions) {
@@ -52,7 +60,11 @@ export class ComposerStudioController {
     this.selStart = null;
     this.selEnd = null;
     this.tool = 'draw'; // 'draw' | 'erase' | 'select'
+    this.viewMode = 'grid'; // 'grid' | 'sky'
+    this.playheadAnchorRatio = 0.26;
     this.scrollX = 0;
+    this.skyScrollX = 0;
+    this.holdColsInput = 1;
     this.clipboard = null;
     this.autoStep = false;
 
@@ -63,6 +75,7 @@ export class ComposerStudioController {
 
     this.hoverCell = null;
     this.dragState = null;
+    this.skyDrag = null;
 
     this.padManualFlashes = new Map();
     this.padLiveHolds = new Map();
@@ -106,20 +119,46 @@ export class ComposerStudioController {
     if (this.selEnd !== null) this.selEnd = Math.max(0, Math.min(maxCol, this.selEnd));
   }
 
-  ensureColumnVisible(col) {
+  ensureColumnVisible(col, { centerOnAnchor = false } = {}) {
+    const numCols = this.history.doc.columnTempos.length;
     const canvas = this.el.composerGridCanvas;
-    if (!canvas) return;
-    const prep = canvasManager.prepareCanvas(canvas);
-    const viewW = Math.max(120, (prep ? prep.width : canvas.clientWidth) - COMPOSER_LEGEND_W);
-    const colLeft = col * COMPOSER_COL_W;
-    const colRight = colLeft + COMPOSER_COL_W;
-    if (colLeft < this.scrollX + COMPOSER_COL_W * 0.5) {
-      this.scrollX = Math.max(0, colLeft - COMPOSER_COL_W);
-    } else if (colRight > this.scrollX + viewW - COMPOSER_COL_W * 0.5) {
-      this.scrollX = Math.max(0, colRight - viewW + COMPOSER_COL_W * 1.5);
+    if (canvas) {
+      const minScroll = getMinScrollX(canvas, this.playheadAnchorRatio);
+      const maxScroll = getMaxScrollX(canvas, numCols, this.playheadAnchorRatio);
+      if (centerOnAnchor) {
+        const target = computeWaterfallScrollForCol(canvas, col, this.playheadAnchorRatio);
+        this.scrollX = Math.max(minScroll, Math.min(maxScroll, target));
+      } else {
+        const bodyW = getGridBodyWidth(canvas);
+        const colLeft = col * COMPOSER_COL_W;
+        const colRight = colLeft + COMPOSER_COL_W;
+        if (colLeft < this.scrollX + COMPOSER_COL_W * 0.5 || colRight > this.scrollX + bodyW - COMPOSER_COL_W * 0.5) {
+          const target = computeWaterfallScrollForCol(canvas, col, this.playheadAnchorRatio);
+          this.scrollX = Math.max(minScroll, Math.min(maxScroll, target));
+        }
+      }
     }
-    const maxScroll = getMaxScrollX(canvas, this.history.doc.columnTempos.length);
-    this.scrollX = Math.max(0, Math.min(maxScroll, this.scrollX));
+
+    const skyCanvas = this.el.composerSkyStripCanvas;
+    if (skyCanvas) {
+      const b = getSkyStripBounds(skyCanvas, numCols, this.playheadAnchorRatio);
+      const targetSky = b.scrollForCol(col);
+      this.skyScrollX = Math.max(b.minScrollX, Math.min(b.maxScrollX, targetSky));
+    }
+  }
+
+  setViewMode(nextMode) {
+    const mode = nextMode === 'sky' ? 'sky' : 'grid';
+    this.viewMode = mode;
+    this.el.composerStudio?.classList.toggle('sky-view-mode', mode === 'sky');
+    this.el.composerSkyViewWrap?.classList.toggle('hidden', mode !== 'sky');
+    if (this.el.composerViewToggleGroup) {
+      for (const btn of this.el.composerViewToggleGroup.querySelectorAll('button[data-cview]')) {
+        btn.classList.toggle('active', btn.dataset.cview === mode);
+      }
+    }
+    this.ensureColumnVisible(this.cursorCol, { centerOnAnchor: true });
+    this.syncToolbarUi();
   }
 
   applyUserReverb() {
@@ -131,7 +170,7 @@ export class ComposerStudioController {
   async open({ blank = false } = {}) {
     const s = store.getState();
     if (s.isRecording) {
-      showToast('Hãy dừng quay video trước khi mở Sửa sheet', { type: 'warn' });
+      showToast('Hãy dừng quay video trước khi mở Chỉnh sửa', { type: 'warn' });
       return;
     }
     if (s.phoneStudio) {
@@ -172,7 +211,7 @@ export class ComposerStudioController {
       });
     } else if ((s.song.notes?.length || 0) > 800) {
       initialDoc = await taskProgress.run(
-        'Mở Sheet Studio v5',
+        'Mở chế độ Chỉnh sửa',
         (update) => workerClient.importToComposerDoc(s.rawJson, s.song, (pct, stage) => update(pct, stage)),
         { detail: `${s.song.notes.length.toLocaleString()} nốt` }
       );
@@ -198,12 +237,17 @@ export class ComposerStudioController {
     document.body.classList.add('composer-active');
     this.el.composerStudio?.classList.remove('hidden');
     if (this.el.composerGridCanvas) canvasManager.register(this.el.composerGridCanvas);
+    if (this.el.composerSkyStripCanvas) canvasManager.register(this.el.composerSkyStripCanvas);
     if (this.el.composerPadCanvas) canvasManager.register(this.el.composerPadCanvas);
 
     store.setState({ composerActive: true }, 'composer:changed', { active: true });
     this.el.openComposerBtn?.classList.add('active');
 
+    this.setViewMode(this.viewMode);
     this.syncAllUi();
+    requestAnimationFrame(() => {
+      if (this.active) this.ensureColumnVisible(this.cursorCol, { centerOnAnchor: true });
+    });
 
     const instNames = [...new Set(this.history.doc.layers.map((l) => l.name))];
     if (instNames.length > 0 && typeof location !== 'undefined' && location.protocol !== 'file:') {
@@ -226,6 +270,7 @@ export class ComposerStudioController {
     document.body.classList.remove('composer-active');
     this.el.composerStudio?.classList.add('hidden');
     if (this.el.composerGridCanvas) canvasManager.unregister(this.el.composerGridCanvas);
+    if (this.el.composerSkyStripCanvas) canvasManager.unregister(this.el.composerSkyStripCanvas);
     if (this.el.composerPadCanvas) canvasManager.unregister(this.el.composerPadCanvas);
 
     if (!applied && this.snapshot) {
@@ -279,6 +324,21 @@ export class ComposerStudioController {
       this.history.setMeta({ pitch: e.target.value });
       this.syncToolbarUi();
       e.target.blur();
+    });
+
+    this.el.composerViewToggleGroup?.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-cview]');
+      if (!btn) return;
+      this.setViewMode(btn.dataset.cview);
+    });
+
+    this.el.composerHoldMinusBtn?.addEventListener('click', () => {
+      this.holdColsInput = Math.max(1, this.holdColsInput - 1);
+      this.syncToolbarUi();
+    });
+    this.el.composerHoldPlusBtn?.addEventListener('click', () => {
+      this.holdColsInput = Math.min(16, this.holdColsInput + 1);
+      this.syncToolbarUi();
     });
 
     this.el.composerToolGroup?.addEventListener('click', (e) => {
@@ -354,6 +414,7 @@ export class ComposerStudioController {
     this.el.composerNextColBtn?.addEventListener('click', () => this.moveCursor(1, false));
 
     this.bindGridPointerEvents();
+    this.bindSkyStripPointerEvents();
     this.bindPadPointerEvents();
 
     store.on('samples:updated', () => {
@@ -380,9 +441,11 @@ export class ComposerStudioController {
     canvas.addEventListener('wheel', (e) => {
       if (!this.active) return;
       e.preventDefault();
+      if (this.isPreviewPlaying) this.stopPreview();
       const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      const maxScroll = getMaxScrollX(canvas, this.history.doc.columnTempos.length);
-      this.scrollX = Math.max(0, Math.min(maxScroll, this.scrollX + delta * 0.9));
+      const minScroll = getMinScrollX(canvas, this.playheadAnchorRatio);
+      const maxScroll = getMaxScrollX(canvas, this.history.doc.columnTempos.length, this.playheadAnchorRatio);
+      this.scrollX = Math.max(minScroll, Math.min(maxScroll, this.scrollX + delta * 0.9));
     }, { passive: false });
 
     canvas.addEventListener('pointerdown', (e) => {
@@ -391,7 +454,23 @@ export class ComposerStudioController {
       if (!layer) return;
       const spec = getComposerInstSpec(layer.name);
       const numCols = this.history.doc.columnTempos.length;
-      const hit = hitTestComposerGrid(canvas, this.scrollX, e.clientX, e.clientY, spec.keyCount, numCols, layer.notes);
+      const hit = hitTestComposerGrid(
+        canvas,
+        this.scrollX,
+        e.clientX,
+        e.clientY,
+        spec.keyCount,
+        numCols,
+        layer.notes,
+        this.playheadAnchorRatio
+      );
+
+      if (hit.zone === 'playheadHandle') {
+        canvas.setPointerCapture?.(e.pointerId);
+        this.dragState = { mode: 'playheadAnchor' };
+        canvas.style.cursor = 'ew-resize';
+        return;
+      }
 
       if (hit.zone === 'keyLegend' && hit.key >= 0) {
         this.auditionKey(layer, hit.key, 0.35);
@@ -506,16 +585,41 @@ export class ComposerStudioController {
 
     canvas.addEventListener('pointermove', (e) => {
       if (!this.active) return;
+
+      if (this.dragState?.mode === 'playheadAnchor') {
+        const rect = canvas.getBoundingClientRect();
+        const bodyW = Math.max(80, rect.width - COMPOSER_LEGEND_W);
+        const relX = e.clientX - rect.left - COMPOSER_LEGEND_W;
+        const prevRatio = this.playheadAnchorRatio;
+        const nextRatio = Math.max(0.08, Math.min(0.88, relX / bodyW));
+        this.playheadAnchorRatio = nextRatio;
+        // Keep current column anchored under handle as user drags its fixed position
+        this.scrollX -= (nextRatio - prevRatio) * bodyW;
+        canvas.style.cursor = 'ew-resize';
+        return;
+      }
+
       const layer = this.getActiveLayer();
       if (!layer) return;
       const spec = getComposerInstSpec(layer.name);
       const numCols = this.history.doc.columnTempos.length;
-      const hit = hitTestComposerGrid(canvas, this.scrollX, e.clientX, e.clientY, spec.keyCount, numCols, layer.notes);
+      const hit = hitTestComposerGrid(
+        canvas,
+        this.scrollX,
+        e.clientX,
+        e.clientY,
+        spec.keyCount,
+        numCols,
+        layer.notes,
+        this.playheadAnchorRatio
+      );
 
       this.hoverCell = (hit.zone === 'cell' || hit.zone === 'keyLegend') ? { col: hit.col, key: hit.key } : null;
 
       if (!this.dragState) {
-        if (this.tool === 'draw' && hit.zone === 'cell' && hit.hitNote && hit.isHoldRightEdge && hit.hitNote.holdCols >= 2) {
+        if (hit.zone === 'playheadHandle') {
+          canvas.style.cursor = 'ew-resize';
+        } else if (this.tool === 'draw' && hit.zone === 'cell' && hit.hitNote && hit.isHoldRightEdge && hit.hitNote.holdCols >= 2) {
           canvas.style.cursor = 'ew-resize';
         } else if (hit.zone === 'ruler' || hit.zone === 'tempo' || hit.zone === 'keyLegend') {
           canvas.style.cursor = 'pointer';
@@ -585,6 +689,118 @@ export class ComposerStudioController {
     });
   }
 
+  bindSkyStripPointerEvents() {
+    const canvas = this.el.composerSkyStripCanvas;
+    if (!canvas) return;
+    const wrap = this.el.composerSkyViewWrap;
+
+    canvas.addEventListener('wheel', (e) => {
+      if (!this.active) return;
+      e.preventDefault();
+      if (this.isPreviewPlaying) this.stopPreview();
+      const b = getSkyStripBounds(canvas, this.history.doc.columnTempos.length, this.playheadAnchorRatio);
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      this.skyScrollX = Math.max(b.minScrollX, Math.min(b.maxScrollX, this.skyScrollX + delta * 0.95));
+    }, { passive: false });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!this.active) return;
+      const numCols = this.history.doc.columnTempos.length;
+      const hit = hitTestComposerSkyStrip(canvas, this.skyScrollX, this.playheadAnchorRatio, e.clientX, e.clientY, numCols);
+      canvas.setPointerCapture?.(e.pointerId);
+
+      if (hit.zone === 'playheadHandle') {
+        this.skyDrag = { mode: 'anchor', pointerId: e.pointerId };
+        canvas.style.cursor = 'ew-resize';
+        return;
+      }
+
+      this.skyDrag = {
+        mode: 'panOrClick',
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startScrollX: this.skyScrollX,
+        moved: false,
+        hit
+      };
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!this.active) return;
+      const numCols = this.history.doc.columnTempos.length;
+      if (!this.skyDrag) {
+        const hit = hitTestComposerSkyStrip(canvas, this.skyScrollX, this.playheadAnchorRatio, e.clientX, e.clientY, numCols);
+        canvas.style.cursor = hit.zone === 'playheadHandle'
+          ? 'ew-resize'
+          : (hit.zone === 'tempo' || hit.zone === 'append' ? 'pointer' : 'grab');
+        return;
+      }
+      if (e.pointerId !== this.skyDrag.pointerId) return;
+
+      if (this.skyDrag.mode === 'anchor') {
+        const rect = canvas.getBoundingClientRect();
+        const prev = this.playheadAnchorRatio;
+        const next = Math.max(0.1, Math.min(0.86, (e.clientX - rect.left) / Math.max(80, rect.width)));
+        this.playheadAnchorRatio = next;
+        this.skyScrollX -= (next - prev) * rect.width;
+        return;
+      }
+
+      const dx = e.clientX - this.skyDrag.startX;
+      if (!this.skyDrag.moved && Math.abs(dx) > 5) {
+        this.skyDrag.moved = true;
+        if (this.isPreviewPlaying) this.stopPreview();
+        wrap?.classList.add('panning');
+      }
+      if (!this.skyDrag.moved) return;
+
+      const b = getSkyStripBounds(canvas, numCols, this.playheadAnchorRatio);
+      this.skyScrollX = Math.max(b.minScrollX, Math.min(b.maxScrollX, this.skyDrag.startScrollX - dx));
+    });
+
+    const endSkyDrag = (e) => {
+      if (!this.skyDrag || e.pointerId !== this.skyDrag.pointerId) return;
+      const drag = this.skyDrag;
+      this.skyDrag = null;
+      wrap?.classList.remove('panning');
+      if (drag.mode !== 'panOrClick' || drag.moved) return;
+
+      const hit = drag.hit;
+      if (hit.zone === 'append') {
+        this.stopPreview();
+        const prevLen = this.history.doc.columnTempos.length;
+        this.history.appendColumns(8, this.history.doc.columnTempos[prevLen - 1] ?? 0);
+        this.cursorCol = prevLen;
+        this.ensureColumnVisible(prevLen, { centerOnAnchor: true });
+        this.syncToolbarUi();
+        return;
+      }
+      if (hit.zone === 'tempo' && hit.col >= 0) {
+        this.stopPreview();
+        const curTc = this.history.doc.columnTempos[hit.col] ?? 0;
+        this.history.setColumnTempo(hit.col, hit.col, (curTc + 1) % 4);
+        this.cursorCol = hit.col;
+        this.syncToolbarUi();
+        return;
+      }
+      if (hit.zone === 'card' && hit.col >= 0) {
+        this.cursorCol = hit.col;
+        this.selStart = null;
+        this.selEnd = null;
+        this.ensureColumnVisible(hit.col, { centerOnAnchor: true });
+        if (this.isPreviewPlaying && this.previewColTimesMs.length > hit.col) {
+          this.engine.seek(this.previewColTimesMs[hit.col]);
+        } else {
+          this.auditionColumn(hit.col);
+        }
+        this.syncToolbarUi();
+      }
+    };
+
+    canvas.addEventListener('pointerup', endSkyDrag);
+    canvas.addEventListener('pointercancel', endSkyDrag);
+  }
+
   bindPadPointerEvents() {
     const pad = this.el.composerPadCanvas;
     if (!pad) return;
@@ -604,16 +820,17 @@ export class ComposerStudioController {
     if (keyIdx < 0 || keyIdx >= spec.keyCount) return;
 
     this.stopPreview();
-    const res = this.history.toggleNote(this.activeLayerIdx, this.cursorCol, keyIdx, 1);
+    const holdSpan = this.viewMode === 'sky' ? Math.max(1, this.holdColsInput) : 1;
+    const res = this.history.toggleNote(this.activeLayerIdx, this.cursorCol, keyIdx, holdSpan);
     if (res.added) {
-      this.auditionKey(layer, keyIdx, 0.3);
+      this.auditionKey(layer, keyIdx, holdSpan >= 2 ? 0.55 : 0.3);
       this.flashPadKey(keyIdx);
       if (this.autoStep) {
         if (this.cursorCol >= this.history.doc.columnTempos.length - 1) {
           this.history.appendColumns(8, this.history.doc.columnTempos[this.cursorCol] ?? 0);
         }
         this.cursorCol++;
-        this.ensureColumnVisible(this.cursorCol);
+        this.ensureColumnVisible(this.cursorCol, { centerOnAnchor: true });
       }
     }
     this.renderLayerList();
@@ -930,6 +1147,10 @@ export class ComposerStudioController {
     if (this.el.composerRedoBtn) this.el.composerRedoBtn.disabled = !this.history.canRedo();
     if (this.el.composerPasteBtn) this.el.composerPasteBtn.disabled = !this.clipboard;
     if (this.el.composerDeleteColBtn) this.el.composerDeleteColBtn.disabled = doc.columnTempos.length <= 1;
+    if (this.el.composerHoldVal) this.el.composerHoldVal.textContent = String(this.holdColsInput);
+    if (this.el.composerHoldWrap) {
+      this.el.composerHoldWrap.classList.toggle('hidden', this.viewMode !== 'sky');
+    }
 
     if (this.el.composerStatusText) {
       const totalCols = doc.columnTempos.length;
@@ -1097,9 +1318,17 @@ export class ComposerStudioController {
           const t1 = times[cIdx + 1] ?? (t0 + 250);
           const frac = t1 > t0 ? Math.max(0, Math.min(1, (nowMs - t0) / (t1 - t0))) : 0;
           playheadCol = cIdx + frac;
+
+          // Fixed Playhead Waterfall: lock scroll smoothly to playheadCol so notes flow right-to-left into the fixed strike bar!
+          if (this.viewMode === 'grid' && this.el.composerGridCanvas) {
+            this.scrollX = computeWaterfallScrollForCol(this.el.composerGridCanvas, playheadCol, this.playheadAnchorRatio);
+          } else if (this.viewMode === 'sky' && this.el.composerSkyStripCanvas) {
+            const b = getSkyStripBounds(this.el.composerSkyStripCanvas, this.history.doc.columnTempos.length, this.playheadAnchorRatio);
+            this.skyScrollX = b.scrollForCol(playheadCol);
+          }
+
           if (cIdx !== this.cursorCol) {
             this.cursorCol = cIdx;
-            this.ensureColumnVisible(cIdx);
             this.syncToolbarUi();
           }
         }
@@ -1107,12 +1336,13 @@ export class ComposerStudioController {
           const pLayer = this.previewSong.layers[this.activeLayerIdx];
           if (pLayer) {
             const notes = this.previewSong.notes;
+            const approachWin = this.viewMode === 'sky' ? 520 : 0;
             for (let i = 0; i < notes.length; i++) {
               const n = notes[i];
               if (n.layer !== this.activeLayerIdx) continue;
               const dtMs = n.time - nowMs;
               const isHeld = this.engine.globalSustainEnabled && pLayer.sustainEnabled && n.isHeld && dtMs <= 0 && (-dtMs) <= n.durationMs;
-              if (isHeld || (dtMs >= -260 && dtMs <= 0)) {
+              if (isHeld || (dtMs >= -260 && dtMs <= approachWin)) {
                 padNotesWindow.push({ note: n, dtMs, layer: pLayer });
               }
             }
@@ -1121,7 +1351,7 @@ export class ComposerStudioController {
       }
     }
 
-    if (this.el.composerGridCanvas) {
+    if (this.viewMode === 'grid' && this.el.composerGridCanvas) {
       renderComposerGrid(this.el.composerGridCanvas, {
         doc: this.history.doc,
         activeLayerIdx: this.activeLayerIdx,
@@ -1132,7 +1362,22 @@ export class ComposerStudioController {
         scrollX: this.scrollX,
         keyLabels,
         playheadCol,
+        playheadAnchorRatio: this.playheadAnchorRatio,
+        isPlaying: this.isPreviewPlaying,
         hoverCell: this.hoverCell
+      });
+    } else if (this.viewMode === 'sky' && this.el.composerSkyStripCanvas) {
+      renderComposerSkyStrip(this.el.composerSkyStripCanvas, {
+        doc: this.history.doc,
+        activeLayerIdx: this.activeLayerIdx,
+        spec,
+        cursorCol: this.cursorCol,
+        selStart: this.selStart,
+        selEnd: this.selEnd,
+        skyScrollX: this.skyScrollX,
+        playheadCol,
+        playheadAnchorRatio: this.playheadAnchorRatio,
+        isPlaying: this.isPreviewPlaying
       });
     }
 
@@ -1148,8 +1393,8 @@ export class ComposerStudioController {
       }
       renderSkyBoard(this.el.composerPadCanvas, {
         notesWindow: padNotesWindow,
-        showApproach: false,
-        approachWindowMs: 400,
+        showApproach: this.isPreviewPlaying && this.viewMode === 'sky',
+        approachWindowMs: 520,
         hitFadeMs: 260,
         mergedMode: false,
         singleLayerColor: color.css,

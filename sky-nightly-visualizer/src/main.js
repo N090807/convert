@@ -56,6 +56,7 @@ import { drawSpectrumBar } from './renderer/effectsRenderer.js';
 import { initToast, showToast } from './ui/toast.js';
 import { taskProgress } from './ui/taskProgress.js';
 import { initFormControls } from './ui/formControls.js';
+import { initWebPlatformIntegration } from './ui/webPlatformIntegration.js';
 import { BoardInteractionManager } from './ui/boardInteraction.js';
 import { MultiGridView } from './ui/multiGridView.js';
 import { MergedBoardView } from './ui/mergedBoardView.js';
@@ -255,8 +256,13 @@ function gatherElements() {
     mergedCanvas: byId('mergedCanvas'),
     mergedLegend: byId('mergedLegend'),
     practiceStudio: byId('practiceStudio'),
+    practiceLayerPrevBtn: byId('practiceLayerPrevBtn'),
     practiceLayerSelect: byId('practiceLayerSelect'),
+    practiceLayerNextBtn: byId('practiceLayerNextBtn'),
+    practiceLayerPills: byId('practiceLayerPills'),
     practiceModeGroup: byId('practiceModeGroup'),
+    practiceHintWrap: byId('practiceHintWrap'),
+    practiceHintChk: byId('practiceHintChk'),
     practiceSpeedWrap: byId('practiceSpeedWrap'),
     practiceSpeedSelect: byId('practiceSpeedSelect'),
     practiceSelfPlayWrap: byId('practiceSelfPlayWrap'),
@@ -273,15 +279,22 @@ function gatherElements() {
     practiceCorrect: byId('practiceCorrect'),
     practiceWrong: byId('practiceWrong'),
     practiceFeedback: byId('practiceFeedback'),
+    practicePlayPauseBtn: byId('practicePlayPauseBtn'),
+    practiceRestartBtn: byId('practiceRestartBtn'),
     practicePrevBtn: byId('practicePrevBtn'),
     practiceNextBtn: byId('practiceNextBtn'),
+    practiceCurrentTime: byId('practiceCurrentTime'),
+    practiceTimeSlider: byId('practiceTimeSlider'),
+    practiceTotalTime: byId('practiceTotalTime'),
     practiceResetStatsBtn: byId('practiceResetStatsBtn'),
+    practiceStageArea: byId('practiceStageArea'),
     practiceBoardCanvas: byId('practiceBoardCanvas'),
 
     composerStudio: byId('composerStudio'),
     composerTitleInput: byId('composerTitleInput'),
     composerBpmInput: byId('composerBpmInput'),
     composerPitchSelect: byId('composerPitchSelect'),
+    composerViewToggleGroup: byId('composerViewToggleGroup'),
     composerToolGroup: byId('composerToolGroup'),
     composerTempoGroup: byId('composerTempoGroup'),
     composerInsertColBtn: byId('composerInsertColBtn'),
@@ -296,11 +309,18 @@ function gatherElements() {
     composerExitBtn: byId('composerExitBtn'),
     composerAddLayerBtn: byId('composerAddLayerBtn'),
     composerLayerList: byId('composerLayerList'),
+    composerSkyViewWrap: byId('composerSkyViewWrap'),
+    composerSkyStripCanvas: byId('composerSkyStripCanvas'),
+    composerGridWrap: byId('composerGridWrap'),
     composerGridCanvas: byId('composerGridCanvas'),
     composerStatusText: byId('composerStatusText'),
     composerCopyBtn: byId('composerCopyBtn'),
     composerPasteBtn: byId('composerPasteBtn'),
     composerClearSelBtn: byId('composerClearSelBtn'),
+    composerHoldWrap: byId('composerHoldWrap'),
+    composerHoldMinusBtn: byId('composerHoldMinusBtn'),
+    composerHoldVal: byId('composerHoldVal'),
+    composerHoldPlusBtn: byId('composerHoldPlusBtn'),
     composerAutoStepChk: byId('composerAutoStepChk'),
     composerPadCanvas: byId('composerPadCanvas'),
     composerPrevColBtn: byId('composerPrevColBtn'),
@@ -431,6 +451,7 @@ function bootstrap() {
     qwertyEnabled: saved.qwertyEnabled,
     showKeyLabels: saved.showKeyLabels,
     practiceWaitMode: saved.practiceWaitMode,
+    practiceShowHints: saved.practiceShowHints !== false,
     loopSpeedStep: saved.loopSpeedStep,
     playlistAutoNext: saved.playlistAutoNext,
     phoneRatio: saved.phoneRatio,
@@ -568,8 +589,8 @@ function bootstrap() {
             const fetched = await engine.autoFetchSamples(instNames, {
               onProgress: fetchProg
                 ? ({ done, total, pct, instName }) => {
-                    fetchProg.update(pct, `${instName} · ${done} / ${total}`);
-                  }
+                  fetchProg.update(pct, `${instName} · ${done} / ${total}`);
+                }
                 : null
             });
             if (fetchProg) fetchProg.done();
@@ -679,9 +700,9 @@ function bootstrap() {
           try {
             const subReporter = batchHandle
               ? (subPct, stage) => {
-                  const overall = Math.round(((i + Math.max(0, Math.min(100, subPct)) / 100) / musicFiles.length) * 100);
-                  batchHandle.update(overall, `${i + 1}/${musicFiles.length} · ${stage || file.name}`);
-                }
+                const overall = Math.round(((i + Math.max(0, Math.min(100, subPct)) / 100) / musicFiles.length) * 100);
+                batchHandle.update(overall, `${i + 1}/${musicFiles.length} · ${stage || file.name}`);
+              }
               : null;
             if (batchHandle) {
               batchHandle.update(Math.round((i / musicFiles.length) * 100), `${i + 1}/${musicFiles.length} · ${file.name}`);
@@ -1230,6 +1251,7 @@ function bootstrap() {
 
   el.practiceHeaderBtn?.addEventListener('click', () => actions.togglePractice());
 
+  initWebPlatformIntegration({ engine, playlist, actions });
   playlist.init();
 
   engine.onPracticeWaitChange = (keys) => {
@@ -1506,7 +1528,7 @@ function bootstrap() {
         const data = await res.json();
         await actions.loadSkysheetData(data, 'default', { skipLibrarySave: true });
         return;
-      } catch (_) {}
+      } catch (_) { }
     }
   }
 

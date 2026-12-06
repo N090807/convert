@@ -115,7 +115,12 @@ export class ShortcutsManager {
       return;
     }
 
-    // Practice Studio chord step navigation (Shift + Left/Right)
+    // Practice Studio shortcuts: Shift+Left/Right steps chords, Alt+Left/Right switches layer
+    if (this.practice?.active && e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      this.practice.cycleLayer(e.key === 'ArrowLeft' ? -1 : 1);
+      return;
+    }
     if (this.practice?.active && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();
       this.practice.step(e.key === 'ArrowLeft' ? -1 : 1);
@@ -163,6 +168,10 @@ export class ShortcutsManager {
 
     if (e.code === 'Space') {
       e.preventDefault();
+      if (this.practice?.active && this.practice.mode === 'rhythm') {
+        this.practice.toggleRhythmPause();
+        return;
+      }
       this.actions.togglePlayPause();
       this.youtubeHud.flashCenterIcon(this.engine.isPlaying ? 'play' : 'pause');
       if (this.youtubeHud.isImmersiveMode()) {

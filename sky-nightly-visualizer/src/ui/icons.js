@@ -64,6 +64,22 @@ export const ICONS = {
   skyRoot: `<polygon points="10,2.5 17.5,10 10,17.5 2.5,10"/><circle cx="10" cy="10" r="5.3"/>`,
   skyDiamond: `<polygon points="10,2.75 17.25,10 10,17.25 2.75,10"/>`,
   skyCircle: `<circle cx="10" cy="10" r="6.75"/>`,
+  sparkles: `<path d="M10 3l1.45 4.2L15.75 8.7l-4.3 1.45L10 14.45l-1.45-4.3L4.25 8.7l4.3-1.5z"/><path d="M15.75 13.75l.65 1.85 1.85.65-1.85.65-.65 1.85-.65-1.85-1.85-.65 1.85-.65z" stroke-width="1.35"/>`,
+  moon: `<path d="M15.75 12.6A6.5 6.5 0 0 1 7.4 4.25a6.5 6.5 0 1 0 8.35 8.35z"/>`,
+  droplet: `<path d="M10 3.25s5 5.35 5 8.6a5 5 0 1 1-10 0c0-3.25 5-8.6 5-8.6z"/>`,
+  waves: `<path d="M3 7.5c1.75-1.5 3.5-1.5 5.25 0s3.5 1.5 5.25 0 2.5-1.2 3.5-.4"/><path d="M3 12.5c1.75-1.5 3.5-1.5 5.25 0s3.5 1.5 5.25 0 2.5-1.2 3.5-.4"/>`,
+  stereo: `<circle cx="6.25" cy="10" r="3.25"/><circle cx="13.75" cy="10" r="3.25"/>`,
+  transpose: `<path d="M6.5 4.5v11M3.75 7.25L6.5 4.5l2.75 2.75M13.5 15.5v-11M10.75 12.75l2.75 2.75 2.75-2.75"/>`,
+  bulb: `<path d="M7.5 14.5h5M8.25 16.75h3.5"/><path d="M6.75 12.2A4.75 4.75 0 1 1 13.25 12.2c-.6.55-1 1.25-1.15 2.3H7.9c-.15-1.05-.55-1.75-1.15-2.3z"/>`,
+  bulbOff: `<path d="M3.25 3.25l13.5 13.5"/><path d="M8.25 16.75h3.5M7.5 14.5h4.2"/><path d="M6.75 12.2A4.75 4.75 0 0 1 6.3 6.35M9.1 4.1a4.75 4.75 0 0 1 4.15 8.1"/>`,
+  layers: `<path d="M10 3.5L17 7.25 10 11 3 7.25z"/><path d="M3 10.75L10 14.5l7-3.75"/><path d="M3 14.25L10 18l7-3.75"/>`,
+  timer: `<circle cx="10" cy="11" r="6"/><path d="M10 8v3l2.25 1.5M8 2.75h4M10 2.75V5"/>`,
+  usb: `<path d="M10 16.5V4M7.75 6.25L10 4l2.25 2.25"/><path d="M10 13l-3.5-2.25V9M10 11.25l3.5-2V8"/><circle cx="6.5" cy="8" r="1.15" fill="currentColor" stroke="none"/><rect x="12.5" y="6.25" width="2.2" height="2.2" rx="0.4" fill="currentColor" stroke="none"/><circle cx="10" cy="16.5" r="1.35" fill="currentColor" stroke="none"/>`,
+  corner: `<path d="M4.5 15.5V9.5a5 5 0 0 1 5-5h6"/>`,
+  shield: `<path d="M10 3l6 2.5v4.6c0 3.5-2.55 6.25-6 7.15-3.45-.9-6-3.65-6-7.15V5.5z"/>`,
+  waterfall: `<path d="M4 4.5h12M4 9.5h12M4 14.5h12" opacity="0.35"/><path d="M7 3v14" stroke-width="2"/><rect x="10" y="5.5" width="5" height="2.5" rx="1" fill="currentColor" stroke="none"/><rect x="8.5" y="10.5" width="6.5" height="2.5" rx="1" fill="currentColor" stroke="none"/>`,
+  skyPad: `<rect x="3" y="4.5" width="14" height="11" rx="2"/><circle cx="6.75" cy="8.25" r="1" fill="currentColor" stroke="none"/><circle cx="10" cy="8.25" r="1" fill="currentColor" stroke="none"/><circle cx="13.25" cy="8.25" r="1" fill="currentColor" stroke="none"/><circle cx="6.75" cy="11.75" r="1" fill="currentColor" stroke="none"/><circle cx="10" cy="11.75" r="1" fill="currentColor" stroke="none"/><circle cx="13.25" cy="11.75" r="1" fill="currentColor" stroke="none"/>`,
+  swipe: `<path d="M6.5 7l-3 3 3 3M13.5 7l3 3-3 3M4 10h12"/>`,
 };
 
 /**

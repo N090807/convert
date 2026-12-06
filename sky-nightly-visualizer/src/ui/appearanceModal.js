@@ -26,7 +26,7 @@ const DEFAULT_APPEARANCE = {
   bgDim: 35,
   bgBlur: 0,
   uiAccentColor: '#7dd3fc',
-  uiCardOpacity: 78,
+  uiCardOpacity: 48,
   uiCardBlur: 12,
   uiCardRadius: 14
 };
@@ -294,10 +294,12 @@ export class AppearanceController {
     rootStyle.setProperty('--accent-glow', `rgba(${accentRgbStr}, 0.36)`);
     rootStyle.setProperty('--border-bright', `rgba(${accentRgbStr}, 0.42)`);
 
-    const opacity = Math.max(0.15, Math.min(0.96, (Number(s.uiCardOpacity) || 78) / 100));
-    const activeOpacity = Math.min(0.98, opacity + 0.14);
+    const opacity = Math.max(0.08, Math.min(0.95, Number(s.uiCardOpacity ?? 48) / 100));
+    const activeOpacity = Math.min(0.88, opacity + 0.14);
+    const softOpacity = Math.max(0.05, opacity * 0.55);
     rootStyle.setProperty('--bg-card', `rgba(15, 23, 44, ${opacity.toFixed(2)})`);
     rootStyle.setProperty('--bg-card-active', `rgba(20, 31, 58, ${activeOpacity.toFixed(2)})`);
+    rootStyle.setProperty('--bg-surface-soft', `rgba(12, 19, 38, ${softOpacity.toFixed(2)})`);
 
     const cardBlur = Math.max(0, Math.min(24, Number(s.uiCardBlur ?? 12)));
     rootStyle.setProperty('--card-blur', `${cardBlur}px`);

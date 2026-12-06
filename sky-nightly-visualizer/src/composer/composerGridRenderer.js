@@ -1,6 +1,9 @@
 /**
- * Multi-track Sequencer Grid Canvas Renderer for Sky Nightly v5 Sheet Studio.
- * Zero getBoundingClientRect() and zero hex parsing inside renderComposerGrid() (60fps safe).
+ * Multi-track Waterfall Sequencer Grid Canvas Renderer for "Chỉnh sửa" (Sheet Editor).
+ * - Fixed draggable playhead strike bar (`playheadAnchorRatio`) while notes flow right-to-left
+ *   into the strike line during playback like piano waterfall videos.
+ * - Translucent airy canvas over Sky background.
+ * - Zero getBoundingClientRect() and zero hex parsing inside renderComposerGrid() (60fps safe).
  */
 
 import { KEY_SHAPES, QWERTY_LABELS } from '../config/skyConstants.js';
@@ -26,6 +29,12 @@ const ACCENT_RGB = [125, 211, 252];
 const PLAYHEAD_RGB = [52, 211, 153];
 const FLAG_RGB = [253, 224, 71];
 const SLATE_RGB = [148, 163, 184];
+
+function clampAnchorRatio(r) {
+  const n = Number(r);
+  if (!Number.isFinite(n)) return 0.26;
+  return Math.max(0.08, Math.min(0.88, n));
+}
 
 function roundRect(ctx, x, y, w, h, r) {
   const rad = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
@@ -94,16 +103,35 @@ function drawMiniSkySymbol(ctx, shape, cx, cy, r, strokeStyle, fillStyle = null,
   ctx.restore();
 }
 
-export function getMaxScrollX(canvas, numCols) {
-  const prep = canvasManager.prepareCanvas(canvas);
-  const viewW = prep ? prep.width : (canvas?.clientWidth || 600);
-  const bodyW = Math.max(1, viewW - COMPOSER_LEGEND_W);
-  const totalW = numCols * COMPOSER_COL_W;
-  return Math.max(0, totalW - bodyW + COMPOSER_COL_W);
+export function getGridBodyWidth(canvas) {
+  const prep = (canvas && typeof canvas.getContext === 'function') ? canvasManager.prepareCanvas(canvas) : null;
+  const viewW = prep ? prep.width : (canvas?.clientWidth || 640);
+  return Math.max(80, viewW - COMPOSER_LEGEND_W);
 }
 
 /**
- * Render the interactive multi-track sheet grid canvas.
+ * Negative minimum scrollX allows Column 0 to sit directly under the fixed playhead strike bar.
+ */
+export function getMinScrollX(canvas, playheadAnchorRatio = 0.26) {
+  const bodyW = getGridBodyWidth(canvas);
+  return -Math.round(clampAnchorRatio(playheadAnchorRatio) * bodyW);
+}
+
+export function getMaxScrollX(canvas, numCols, playheadAnchorRatio = 0.26) {
+  const bodyW = getGridBodyWidth(canvas);
+  const anchorOffset = Math.round(clampAnchorRatio(playheadAnchorRatio) * bodyW);
+  const totalW = Math.max(1, numCols) * COMPOSER_COL_W;
+  return Math.max(0, totalW - anchorOffset);
+}
+
+export function computeWaterfallScrollForCol(canvas, colFloat, playheadAnchorRatio = 0.26) {
+  const bodyW = getGridBodyWidth(canvas);
+  const anchorOffset = clampAnchorRatio(playheadAnchorRatio) * bodyW;
+  return colFloat * COMPOSER_COL_W - anchorOffset;
+}
+
+/**
+ * Render the interactive multi-track waterfall grid canvas with fixed draggable playhead.
  */
 export function renderComposerGrid(canvas, state) {
   const prep = canvasManager.prepareCanvas(canvas);
@@ -121,6 +149,8 @@ export function renderComposerGrid(canvas, state) {
     scrollX = 0,
     keyLabels = QWERTY_LABELS,
     playheadCol = null,
+    playheadAnchorRatio = 0.26,
+    isPlaying = false,
     hoverCell = null
   } = state;
 
@@ -135,23 +165,25 @@ export function renderComposerGrid(canvas, state) {
   const bodyH = Math.max(1, height - bodyY);
   const rowH = bodyH / Math.max(1, keyCount);
 
+  const anchorRatio = clampAnchorRatio(playheadAnchorRatio);
+  const anchorX = bodyX + Math.round(anchorRatio * bodyW);
+
   ctx.clearRect(0, 0, width, height);
 
-  // Determine visible column slice
-  const firstVisCol = Math.max(0, Math.floor(scrollX / COMPOSER_COL_W));
-  const lastVisCol = Math.min(numCols - 1, Math.ceil((scrollX + bodyW) / COMPOSER_COL_W));
+  const firstVisCol = Math.max(0, Math.floor(scrollX / COMPOSER_COL_W) - 1);
+  const lastVisCol = Math.min(numCols - 1, Math.ceil((scrollX + bodyW) / COMPOSER_COL_W) + 1);
 
   const hasSel = selStart !== null && selEnd !== null;
   const sMin = hasSel ? Math.min(selStart, selEnd) : -1;
   const sMax = hasSel ? Math.max(selStart, selEnd) : -1;
 
-  // 1. Grid Body (clipped to right of sticky legend, below header)
+  // 1. Grid Body
   ctx.save();
   ctx.beginPath();
   ctx.rect(bodyX, bodyY, bodyW, bodyH);
   ctx.clip();
 
-  // Horizontal row bands (row 0 = highest keyCount - 1, row keyCount-1 = key 0)
+  // Horizontal row bands (translucent so Sky backdrop shows through)
   for (let r = 0; r < keyCount; r++) {
     const keyIdx = keyCount - 1 - r;
     const ry = bodyY + r * rowH;
@@ -160,7 +192,7 @@ export function renderComposerGrid(canvas, state) {
       ctx.fillStyle = rgba(ACCENT_RGB, 0.055);
       ctx.fillRect(bodyX, ry, bodyW, rowH);
     } else if (r % 2 === 1) {
-      ctx.fillStyle = 'rgba(15, 23, 44, 0.28)';
+      ctx.fillStyle = 'rgba(15, 23, 44, 0.2)';
       ctx.fillRect(bodyX, ry, bodyW, rowH);
     }
     ctx.fillStyle = rgba(SLATE_RGB, isRoot ? 0.16 : 0.08);
@@ -171,29 +203,37 @@ export function renderComposerGrid(canvas, state) {
   for (let c = firstVisCol; c <= lastVisCol; c++) {
     const cx = bodyX + c * COMPOSER_COL_W - scrollX;
     if (hasSel && c >= sMin && c <= sMax) {
-      ctx.fillStyle = rgba(ACCENT_RGB, 0.14);
+      ctx.fillStyle = rgba(ACCENT_RGB, 0.15);
       ctx.fillRect(cx, bodyY, COMPOSER_COL_W, bodyH);
     }
-    if (c === cursorCol) {
-      ctx.fillStyle = rgba(ACCENT_RGB, 0.11);
+    if (c === cursorCol && !isPlaying) {
+      ctx.fillStyle = rgba(ACCENT_RGB, 0.1);
       ctx.fillRect(cx, bodyY, COMPOSER_COL_W, bodyH);
     }
     const isMeasure = c % 4 === 0;
     const isBp = bpSet.has(c) && c > 0;
     ctx.fillStyle = isBp
-      ? rgba(FLAG_RGB, 0.42)
+      ? rgba(FLAG_RGB, 0.44)
       : rgba(SLATE_RGB, isMeasure ? 0.22 : 0.09);
     ctx.fillRect(cx, bodyY, isBp ? 1.5 : 1, bodyH);
   }
 
-  // Hover preview cell
+  // Hover cell highlight
   if (hoverCell && hoverCell.col >= 0 && hoverCell.col < numCols && hoverCell.key >= 0 && hoverCell.key < keyCount) {
     const hx = bodyX + hoverCell.col * COMPOSER_COL_W - scrollX;
     const hr = keyCount - 1 - hoverCell.key;
     const hy = bodyY + hr * rowH;
-    ctx.fillStyle = rgba(ACCENT_RGB, 0.09);
+    ctx.fillStyle = rgba(ACCENT_RGB, 0.1);
     ctx.fillRect(hx + 1, hy + 1, COMPOSER_COL_W - 2, rowH - 2);
   }
+
+  // Soft waterfall strike aura behind fixed playhead bar
+  const auraGrad = ctx.createLinearGradient(anchorX - 18, 0, anchorX + 16, 0);
+  auraGrad.addColorStop(0, rgba(PLAYHEAD_RGB, 0));
+  auraGrad.addColorStop(0.55, rgba(PLAYHEAD_RGB, isPlaying ? 0.18 : 0.07));
+  auraGrad.addColorStop(1, rgba(PLAYHEAD_RGB, 0));
+  ctx.fillStyle = auraGrad;
+  ctx.fillRect(anchorX - 18, bodyY, 34, bodyH);
 
   // Ghost notes from other visible layers
   for (let li = 0; li < layers.length; li++) {
@@ -204,22 +244,24 @@ export function renderComposerGrid(canvas, state) {
     const ghostPadY = Math.max(3, rowH * 0.28);
     const ghostH = Math.max(4, rowH - ghostPadY * 2);
 
-    ctx.fillStyle = rgba(color, layer.muted ? 0.12 : 0.26);
     for (let ni = 0; ni < layer.notes.length; ni++) {
       const n = layer.notes[ni];
       if (n.key < 0 || n.key >= keyCount) continue;
-      const endCol = n.col + (n.holdCols || 1) - 1;
+      const span = Math.max(1, n.holdCols || 1);
+      const endCol = n.col + span - 1;
       if (endCol < firstVisCol || n.col > lastVisCol) continue;
+      const isStriking = isPlaying && playheadCol !== null && playheadCol >= n.col && playheadCol <= n.col + span;
       const nx = bodyX + n.col * COMPOSER_COL_W - scrollX + 4;
-      const nw = Math.max(10, (n.holdCols || 1) * COMPOSER_COL_W - 8);
+      const nw = Math.max(10, span * COMPOSER_COL_W - 8);
       const nr = keyCount - 1 - n.key;
       const ny = bodyY + nr * rowH + ghostPadY;
+      ctx.fillStyle = rgba(color, isStriking ? 0.65 : (layer.muted ? 0.12 : 0.26));
       roundRect(ctx, nx, ny, nw, ghostH, Math.min(4, ghostH * 0.45));
       ctx.fill();
     }
   }
 
-  // Active layer notes & sustain spans
+  // Active layer notes & sustain spans (with piano-waterfall strike glow at anchorX!)
   const activeLayer = layers[activeLayerIdx];
   if (activeLayer && Array.isArray(activeLayer.notes)) {
     const rgb = getLayerColorEntry(activeLayerIdx).rgb;
@@ -240,33 +282,36 @@ export function renderComposerGrid(canvas, state) {
       const ny = bodyY + nr * rowH + notePadY;
       const nw = span * COMPOSER_COL_W - notePadX * 2;
       const rad = Math.min(6, noteH * 0.35);
-      const isAtCursor = cursorCol >= n.col && cursorCol <= endCol;
+      const isStriking = isPlaying && playheadCol !== null && playheadCol >= n.col && playheadCol <= n.col + span;
+      const isAtCursor = !isPlaying && cursorCol >= n.col && cursorCol <= endCol;
+
+      if (isStriking) {
+        ctx.save();
+        ctx.shadowColor = rgba(rgb, 0.9);
+        ctx.shadowBlur = 14;
+      }
 
       if (span >= 2) {
-        // Continuous sustain ribbon
         roundRect(ctx, nx, ny, nw, noteH, rad);
-        ctx.fillStyle = rgba(rgb, isAtCursor ? 0.38 : 0.28);
+        ctx.fillStyle = rgba(rgb, isStriking ? 0.64 : (isAtCursor ? 0.38 : 0.28));
         ctx.fill();
-        ctx.strokeStyle = rgba(rgb, isAtCursor ? 0.92 : 0.68);
-        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = isStriking ? '#f8fafc' : rgba(rgb, isAtCursor ? 0.92 : 0.68);
+        ctx.lineWidth = isStriking ? 1.8 : 1.25;
         ctx.stroke();
 
-        // Brighter onset head covering the first column
         const headW = COMPOSER_COL_W - notePadX * 2;
         roundRect(ctx, nx, ny, headW, noteH, rad);
-        ctx.fillStyle = rgba(rgb, isAtCursor ? 0.56 : 0.42);
+        ctx.fillStyle = rgba(rgb, isStriking ? 0.85 : (isAtCursor ? 0.56 : 0.42));
         ctx.fill();
 
-        // Right-edge drag handle tick
         const handleX = nx + nw - 5;
         const handleH = Math.max(6, noteH * 0.52);
         roundRect(ctx, handleX, ny + (noteH - handleH) * 0.5, 2.5, handleH, 1.25);
         ctx.fillStyle = 'rgba(248, 250, 252, 0.85)';
         ctx.fill();
 
-        // Hold length tag when wide enough
-        if (span >= 2 && noteH >= 15) {
-          ctx.fillStyle = 'rgba(248, 250, 252, 0.78)';
+        if (noteH >= 15) {
+          ctx.fillStyle = 'rgba(248, 250, 252, 0.82)';
           ctx.font = '600 9.5px var(--font-mono), monospace';
           ctx.textAlign = 'right';
           ctx.textBaseline = 'middle';
@@ -274,23 +319,30 @@ export function renderComposerGrid(canvas, state) {
         }
       } else {
         roundRect(ctx, nx, ny, nw, noteH, rad);
-        ctx.fillStyle = rgba(rgb, isAtCursor ? 0.54 : 0.34);
+        ctx.fillStyle = rgba(rgb, isStriking ? 0.82 : (isAtCursor ? 0.54 : 0.34));
         ctx.fill();
-        ctx.strokeStyle = rgba(rgb, isAtCursor ? 0.96 : 0.78);
-        ctx.lineWidth = isAtCursor ? 1.5 : 1.2;
+        ctx.strokeStyle = isStriking ? '#f8fafc' : rgba(rgb, isAtCursor ? 0.96 : 0.78);
+        ctx.lineWidth = isStriking ? 1.8 : (isAtCursor ? 1.5 : 1.2);
         ctx.stroke();
       }
 
-      // Authentic Sky symbol centered inside onset column
+      if (isStriking) {
+        ctx.restore();
+        // Waterfall strike flare right on the fixed bar intersection
+        ctx.fillStyle = 'rgba(248, 250, 252, 0.95)';
+        roundRect(ctx, anchorX - 2, ny - 1, 4, noteH + 2, 2);
+        ctx.fill();
+      }
+
       const symCx = nx + (COMPOSER_COL_W - notePadX * 2) * 0.5;
       const symCy = ny + noteH * 0.5;
       const shape = getShapeForKey(n.key, keyCount);
-      drawMiniSkySymbol(ctx, shape, symCx, symCy, symR, 'rgba(248, 250, 252, 0.94)', null, 1.35);
+      drawMiniSkySymbol(ctx, shape, symCx, symCy, symR, 'rgba(248, 250, 252, 0.96)', null, 1.35);
     }
   }
 
-  // Cursor column outline
-  if (cursorCol >= firstVisCol && cursorCol <= lastVisCol) {
+  // Cursor column outline when paused
+  if (!isPlaying && cursorCol >= firstVisCol && cursorCol <= lastVisCol) {
     const cx = bodyX + cursorCol * COMPOSER_COL_W - scrollX;
     ctx.strokeStyle = rgba(ACCENT_RGB, 0.55);
     ctx.lineWidth = 1.5;
@@ -308,14 +360,15 @@ export function renderComposerGrid(canvas, state) {
     ctx.setLineDash([]);
   }
 
-  // Playback playhead
-  if (playheadCol !== null && Number.isFinite(playheadCol)) {
-    const px = bodyX + playheadCol * COMPOSER_COL_W - scrollX;
-    if (px >= bodyX - 4 && px <= width + 4) {
-      ctx.fillStyle = rgba(PLAYHEAD_RGB, 0.95);
-      ctx.fillRect(px - 1, bodyY, 2, bodyH);
-    }
+  // Fixed Playhead Strike Line (anchored at anchorX; notes flow into it!)
+  ctx.save();
+  ctx.fillStyle = rgba(PLAYHEAD_RGB, isPlaying ? 0.96 : 0.72);
+  if (isPlaying) {
+    ctx.shadowColor = rgba(PLAYHEAD_RGB, 0.9);
+    ctx.shadowBlur = 10;
   }
+  ctx.fillRect(anchorX - 1, bodyY, 2, bodyH);
+  ctx.restore();
 
   ctx.restore();
 
@@ -325,7 +378,7 @@ export function renderComposerGrid(canvas, state) {
   ctx.rect(bodyX, 0, bodyW, COMPOSER_HEADER_H);
   ctx.clip();
 
-  ctx.fillStyle = 'rgba(11, 18, 36, 0.95)';
+  ctx.fillStyle = 'rgba(11, 18, 36, 0.84)';
   ctx.fillRect(bodyX, 0, bodyW, COMPOSER_HEADER_H);
 
   for (let c = firstVisCol; c <= lastVisCol; c++) {
@@ -342,7 +395,6 @@ export function renderComposerGrid(canvas, state) {
     ctx.fillStyle = rgba(SLATE_RGB, isMeasure ? 0.28 : 0.1);
     ctx.fillRect(cx, 0, 1, COMPOSER_HEADER_H);
 
-    // Column index (1-based on measure boundaries or cursor)
     if (isMeasure || isCursor) {
       ctx.fillStyle = isCursor ? '#f8fafc' : 'rgba(148, 163, 184, 0.86)';
       ctx.font = isCursor ? '600 10px var(--font-mono), monospace' : '500 10px var(--font-mono), monospace';
@@ -354,7 +406,6 @@ export function renderComposerGrid(canvas, state) {
       ctx.fillRect(cx + COMPOSER_COL_W * 0.5 - 1, COMPOSER_RULER_H * 0.5 - 1, 2, 2);
     }
 
-    // Breakpoint flag triangle
     if (isBp) {
       ctx.fillStyle = rgba(FLAG_RGB, 0.95);
       ctx.beginPath();
@@ -365,7 +416,6 @@ export function renderComposerGrid(canvas, state) {
       ctx.fill();
     }
 
-    // Bottom tempo changer pill
     const tc = [0, 1, 2, 3].includes(colTempos[c]) ? colTempos[c] : 0;
     const tRgb = TEMPO_RGB[tc];
     const pillX = cx + 3;
@@ -387,17 +437,25 @@ export function renderComposerGrid(canvas, state) {
     ctx.fillText(TEMPO_LABELS[tc], cx + COMPOSER_COL_W * 0.5, pillY + pillH * 0.5 + 0.5);
   }
 
-  // Playhead cap on ruler
-  if (playheadCol !== null && Number.isFinite(playheadCol)) {
-    const px = bodyX + playheadCol * COMPOSER_COL_W - scrollX;
-    ctx.fillStyle = rgba(PLAYHEAD_RGB, 0.98);
-    ctx.beginPath();
-    ctx.moveTo(px - 5, 0);
-    ctx.lineTo(px + 5, 0);
-    ctx.lineTo(px, 8);
-    ctx.closePath();
-    ctx.fill();
-  }
+  // Draggable Fixed Playhead Handle Pill on Top Ruler
+  const handleW = 18;
+  const handleH = 14;
+  ctx.save();
+  roundRect(ctx, anchorX - handleW * 0.5, 2, handleW, handleH, 4);
+  ctx.fillStyle = rgba(PLAYHEAD_RGB, isPlaying ? 0.96 : 0.85);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(anchorX - 4, handleH + 1);
+  ctx.lineTo(anchorX + 4, handleH + 1);
+  ctx.lineTo(anchorX, handleH + 6);
+  ctx.closePath();
+  ctx.fill();
+  // Subtle vertical grip bars inside pill
+  ctx.fillStyle = '#041122';
+  ctx.fillRect(anchorX - 3.5, 5.5, 1.5, 7);
+  ctx.fillRect(anchorX - 0.75, 5.5, 1.5, 7);
+  ctx.fillRect(anchorX + 2, 5.5, 1.5, 7);
+  ctx.restore();
 
   ctx.fillStyle = rgba(SLATE_RGB, 0.2);
   ctx.fillRect(bodyX, COMPOSER_RULER_H - 1, bodyW, 1);
@@ -405,11 +463,10 @@ export function renderComposerGrid(canvas, state) {
   ctx.restore();
 
   // 3. Sticky Left Key Legend
-  ctx.fillStyle = 'rgba(11, 18, 36, 0.96)';
+  ctx.fillStyle = 'rgba(11, 18, 36, 0.86)';
   ctx.fillRect(0, 0, COMPOSER_LEGEND_W, height);
 
-  // Corner header label
-  ctx.fillStyle = 'rgba(148, 163, 184, 0.75)';
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.78)';
   ctx.font = '600 9.5px var(--font-mono), monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -459,18 +516,33 @@ export function renderComposerGrid(canvas, state) {
 }
 
 /**
- * Hit-test pointer coordinates against the composer grid canvas.
- * Only invoked on pointer events (never inside the 60fps RAF loop).
+ * Hit-test pointer coordinates against the composer waterfall grid canvas.
  */
-export function hitTestComposerGrid(canvas, scrollX, clientX, clientY, keyCount, numCols, activeNotes = []) {
+export function hitTestComposerGrid(
+  canvas,
+  scrollX,
+  clientX,
+  clientY,
+  keyCount,
+  numCols,
+  activeNotes = [],
+  playheadAnchorRatio = 0.26
+) {
   const rect = canvas.getBoundingClientRect();
   const x = clientX - rect.left;
   const y = clientY - rect.top;
+  const bodyW = Math.max(1, rect.width - COMPOSER_LEGEND_W);
   const bodyH = Math.max(1, rect.height - COMPOSER_HEADER_H);
   const rowH = bodyH / Math.max(1, keyCount);
 
   if (x < 0 || y < 0 || x > rect.width || y > rect.height) {
     return { zone: 'none', col: -1, key: -1, isHoldRightEdge: false, hitNote: null };
+  }
+
+  // Check draggable fixed playhead handle on top ruler first
+  const anchorX = COMPOSER_LEGEND_W + Math.round(clampAnchorRatio(playheadAnchorRatio) * bodyW);
+  if (y <= COMPOSER_RULER_H + 4 && Math.abs(x - anchorX) <= 13) {
+    return { zone: 'playheadHandle', col: -1, key: -1, isHoldRightEdge: false, hitNote: null };
   }
 
   const rawRow = Math.floor((y - COMPOSER_HEADER_H) / rowH);

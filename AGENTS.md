@@ -21,8 +21,11 @@ d:\SkyVisualizer\
 │   ├── package.json                    # Vite dev / build / preview
 │   ├── vite.config.js                  # base: './', publicDir: 'public'
 │   ├── public/
-│   │   └── instruments/                # 44 thư mục nhạc cụ Sky mặc định (570 .mp3 + 44 meta.json, ~24.8 MB)
-│   └── src/                            # 48 mô-đun JS & CSS tách theo Single Responsibility Principle
+│   │   ├── instruments/                # 44 thư mục nhạc cụ Sky mặc định (570 .mp3 + 44 meta.json, ~24.8 MB)
+│   │   ├── favicon.svg / *.png         # Bộ icon web & PWA (favicon-32, apple-touch-icon, icon-192, icon-512)
+│   │   ├── og-preview.png              # Ảnh xem trước chia sẻ liên kết Open Graph / Twitter Card (1200×630)
+│   │   └── site.webmanifest            # Web App Manifest (PWA)
+│   └── src/                            # Các mô-đun JS & CSS tách theo Single Responsibility Principle
 └── transferMethod/                     # Bộ đặc tả thuật toán, validator & codec Python (xem transferMethod/AGENTS.md)
 ```
 
@@ -75,17 +78,19 @@ d:\SkyVisualizer\
 | | `src/audio/midiWavAudit.js` | Tự tổng hợp MIDI 12 bán cung sang WAV PCM trong trình duyệt (`synthesizeMidiToMonoPcm`, `autoSynthesizeAndAuditMidi`) để đối chiếu Goertzel DSP & nghe A/B không cần nạp WAV ngoài |
 | | `src/audio/webMidiInput.js` | Hỗ trợ kết nối đàn MIDI USB/Bluetooth trực tiếp qua Web MIDI API (tự tương thích cả Practice Studio & Sustain duration) |
 | **Practice** | `src/practice/practiceSession.js` | Logic thuần không phụ thuộc DOM: `buildChordFrames()`, `findFrameIndexAtOrAfter()`, lớp `PracticeSession` chấm điểm chế độ `wait` & `rhythm`, quét nốt bỏ lỡ (`sweepMisses`), tính độ chính xác & chuỗi |
-| | `src/practice/practiceStudioController.js` | Điều phối giao diện Practice Studio: tự bắt đầu ngay khi vào, đổi đàn/chế độ, dải khung hợp âm bấm tua nhanh, phản hồi tức thì đúng/sai/sớm/trễ, khôi phục snapshot khi thoát |
+| | `src/practice/practiceStudioController.js` | Điều phối Practice Studio gọn thoáng 4 tầng trên nền trong suốt: tự bắt đầu ngay, thanh chọn/lướt chuyển đàn nhanh (`Alt+←/→` + vuốt nền), lướt kéo ngang dải khuôn nốt có quán tính, công tắc ẩn gợi ý, tạm dừng/tiếp tục chế độ Theo nhịp, thanh tua mốc thời gian cho cả 2 chế độ |
 | **Composer** | `src/composer/composerModel.js` | Lõi thuần Node-testable chuẩn Sky Music Nightly v5 (`INV-1..INV-8`): `ComposerHistory` (Undo/Redo 60 bước), `importSkysheetToComposerDoc`, `compileComposerDocToHybrid`, và bộ lượng tử hóa `quantizeLiveRecordingToHybrid` (`1/2/4/8`, tự cắt khoảng lặng đầu) |
-| | `src/composer/composerGridRenderer.js` | Bộ vẽ lưới sequencer đa tầng 60fps: thước cột + cờ ngắt trang + nhãn chia nhịp `1x/1/2/1/4/1/8`, nốt mờ tầng khác, dải kéo ngân `holdCols` có tay nắm mép phải, chú giải phím chuẩn Sky bám lề trái |
-| | `src/composer/composerStudioController.js` | Điều phối Sheet Studio v5: vẽ/kéo ngân/xóa/chọn vùng, chép/dán/dọn nốt, chèn/+16/xóa cột, ngắt trang, bàn phím nhập nốt đồng bộ `renderSkyBoard` + gõ phím theo layout, nghe thử giữ snapshot gốc khi hủy, áp dụng & xuất `.json` |
+| | `src/composer/composerGridRenderer.js` | Bộ vẽ lưới sequencer thác nốt 60fps: thanh phát cố định kéo vị trí được (`playheadAnchorRatio`), nốt chạy từ phải sang trái qua thanh phát kiểu video piano thác nước, thước cột + cờ ngắt trang + nhãn nhịp `1x/1/2/1/4/1/8`, dải kéo ngân `holdCols`, chú giải phím Sky bám lề trái |
+| | `src/composer/composerSkyStripRenderer.js` | Bộ vẽ dải thẻ hợp âm `3×5` trực quan kiểu Sky Nightly cho chế độ `Đàn Sky`: thẻ mini trôi qua thanh phát cố định kéo được, chấm mờ tầng khác, nhịp cột bấm đổi trực tiếp, thẻ `+8 cột` cuối dải |
+| | `src/composer/composerStudioController.js` | Điều phối chế độ `Chỉnh sửa` (Sheet Studio v5): chuyển 2 góc nhìn `Lưới nhịp` / `Đàn Sky`, kéo vị trí thanh phát cố định, vẽ/kéo ngân (`Ngân` ± cột)/xóa/chọn vùng, chép/dán/dọn nốt, chèn/+16/xóa cột, ngắt trang, bàn phím nhập nốt đồng bộ `renderSkyBoard` + gõ phím, nghe thử giữ snapshot gốc khi hủy, áp dụng & xuất `.json` |
 | **Renderer** | `src/renderer/canvasManager.js` | Quản lý kích thước canvas theo CSS px & DPR qua `ResizeObserver` |
 | | `src/renderer/skyBoardRenderer.js` | Vẽ bàn phím thích ứng (`3×5`/`2×4`/`2×3`/`2×2`), hình học chuẩn Sky (tròn / thoi / hình thoi lồng tròn ở 3 phím gốc 0, 7, 14) kèm hiệu ứng lật trục dọc 180° + ánh sáng lướt 3D, sóng cộng hưởng đồng dạng (tia sao 4 hướng cho phím gốc), dây nối chòm sao khi đánh hợp âm, hạt sáng dẫn đầu vòng giữ nốt, nhãn phím căn giữa ô, tách bạch hoàn toàn `practiceMode` |
-| | `src/renderer/practiceStripRenderer.js` | Vẽ dải khung hợp âm xem trước (mini lưới + mốc giây + ký hiệu sóng vector & thời lượng ngân) & hit-test bấm để nhảy tới khung |
+| | `src/renderer/practiceStripRenderer.js` | Vẽ dải khung hợp âm xem trước cuộn ngang liên tục (`scrollPx` kéo tay/chuột + quán tính, 60fps culling), hỗ trợ chế độ ẩn gợi ý (`hideHints`), thẻ trong suốt hòa nền và hit-test bấm để nhảy tới khung |
 | | `src/renderer/timelineRenderer.js` | Vẽ bản đồ mật độ nốt + dải sustain ribbons + vùng lặp A-B + playhead |
 | | `src/renderer/starfieldRenderer.js` | Bộ vẽ nền động toàn web 60fps: 7 hiệu ứng (`stars`, `aurora`, `sakura`, `meteor`, `rain`, `snow`, `orbs`, `none`), mật độ/tốc độ, Audio Reactive, và vẽ cover-fit ảnh nền riêng cho xuất video `.webm` |
 | | `src/renderer/effectsRenderer.js` | Vẽ thanh sóng âm (Audio Spectrum) dùng trong Phone Studio và xuất video |
-| **UI** | `src/ui/icons.js` | Bộ biểu tượng SVG nét mảnh đồng bộ (`20×20`, `stroke 1.65`) & helper `svgIcon()`, `setButtonIconText()` thay thế toàn bộ emoji trên web |
+| **UI** | `src/ui/icons.js` | Bộ biểu tượng SVG nét mảnh đồng bộ (`20×20`, `stroke 1.65`) cho toàn bộ nút và icon dẫn dòng `.row-icon` (`14×14`) trước từng dòng menu Cài đặt/Giao diện/Quay ĐT & helper `svgIcon()`, `setButtonIconText()` (0 emoji) |
+| | `src/ui/webPlatformIntegration.js` | Đồng bộ động `document.title` theo bài đang phát, `<meta name="theme-color">` theo chủ đề/màu nhấn, và tích hợp `navigator.mediaSession` cho phím điều khiển media hệ thống |
 | | `src/ui/headerController.js` | Thanh Header gọn gàng, menu `Mở & Lưu`, `Trình chiếu`, Cài đặt 2 tab (`Cơ bản` / `Nâng cao`), chọn bố cục bàn phím, Modal Hướng dẫn & Phím tắt (`?`) |
 | | `src/ui/multiGridView.js` | Lưới đa tầng: đổi nhạc cụ & **đổi tông (Pitch) riêng từng tầng**, nút loa, `Solo` (tự ẩn khi chỉ có 1 tầng), bộ trộn thu gọn mặc định khi nhiều tầng, nút Xem riêng & Luyện tập (toàn bộ SVG), bấm toàn bộ thẻ đàn để mở xem riêng khi chưa phóng to |
 | | `src/ui/mergedBoardView.js` | Chế độ Gộp 1 đàn + chip chú thích thu gọn có chọn nhạc cụ & đổi Pitch riêng từng tầng đồng bộ 2 chiều, bấm tên đàn để mở Xem riêng |
@@ -131,9 +136,11 @@ d:\SkyVisualizer\
    - **Tách bạch hiệu ứng phím luyện tập:** Trong `PracticeStudioController` (và tầng đang bật chế độ chờ bấm), `renderSkyBoard` nhận `practiceMode: true` để timeline (`dtMs <= 0`) **không tự kích hoạt** flash đánh trúng, sóng lan, hay vòng cung kéo nốt lên các phím đang chờ hoặc bỏ lỡ. Chỉ thao tác bấm thật của người chơi (`manualFlashes` / `liveHolds`) mới tạo sáng phím, hiệu ứng lật trục dọc và vòng cung giữ nốt; phím đang chờ hiển thị viền vàng nhịp thở dịu (+ vòng nét đứt mảnh nếu là nốt cần giữ ngân).
    - **Ký hiệu phím chuẩn Sky: Children of the Light + Lật trục dọc 180°:** `KEY_SHAPES` tuân đúng cột trong game (cột `0, 2, 4` = hình tròn đơn; cột `1, 3` = hình thoi đơn; 3 phím gốc đường chéo `0, 7, 14` = hình thoi lồng hình tròn tiếp xúc 4 cạnh, `circleR = halfDiag / √2`), chữ phím căn chính giữa ô, và mỗi lần đánh kích hoạt hiệu ứng lật quanh trục dọc (`scaleX = max(0.08, |cos(π·eased)|)` trong 280ms). Không dùng chấm sao xoay vòng gây rối mắt quanh phím.
    - **Vòng cung giữ nốt đồng bộ thời gian kéo:** Khi giữ phím sống (`liveHolds`), vẽ vòng cung tiến trình chạy theo chiều kim đồng hồ từ đỉnh 12h (`-π/2`) theo đúng `targetDurationMs` tra từ `engine.resolveExpectedHoldDurationMs(layerIdx, keyIdx)` (hoặc mặc định `DEFAULT_LIVE_HOLD_MS = 1200ms`).
-4. **2 Chế độ tập & Chấm điểm:**
+4. **2 Chế độ tập, Chấm điểm & Điều khiển nâng cao:**
    - **Chờ bấm đúng:** Dừng chờ đúng hợp âm, viền vàng nhịp thở gợi ý phím cần bấm.
-   - **Theo nhịp:** Chạy liên tục, cửa sổ chấm `±180ms` báo `Đúng nhịp` / `Sớm Xms` / `Trễ Xms`, tự quét nốt bỏ lỡ (`missed`), tùy chọn `Tự đánh phần này` (dùng `autoPlayMutedLayer` tắt tiếng tự phát riêng đàn đang tập).
+   - **Theo nhịp:** Chạy liên tục, có nút **Tạm dừng / Tiếp tục** (`#practicePlayPauseBtn` hoặc phím `Space`) và **Từ đầu** (`#practiceRestartBtn`), cửa sổ chấm `±180ms` báo `Đúng nhịp` / `Sớm Xms` / `Trễ Xms`, tự quét nốt bỏ lỡ (`missed`), tùy chọn `Tự đánh phần này` (dùng `autoPlayMutedLayer` tắt tiếng tự phát riêng đàn đang tập).
+   - **Bố cục thoáng trên nền động & Chuyển đàn nhanh:** Gỡ bỏ thanh bên thô, tổ chức thành 4 hàng nổi trong suốt; có dải nút chọn nhanh từng tầng (`#practiceLayerPills`), nút trước/sau, phím tắt `Alt + ←` / `Alt + →`, và cử chỉ **lướt ngang trên vùng nền hoặc thanh HUD** để sang đàn kế tiếp (giữ nguyên vuốt glissando trên 15 phím đàn).
+   - **Lướt dải khuôn nốt, Ẩn gợi ý & Thanh tua 2 chế độ:** Dải `#practiceStripCanvas` hỗ trợ dùng tay/chuột kéo lướt trái-phải liên tục kèm quán tính; công tắc `Hiện gợi ý` (`#practiceHintChk`, mặc định bật) cho phép ẩn toàn bộ gợi ý trên bàn đàn & dải khuôn nốt để luyện trí nhớ; thanh slider `#practiceTimeSlider` chỉnh trực tiếp mốc thời gian cho cả chế độ `Chờ bấm đúng` lẫn `Theo nhịp`.
 
 ### 4.2b. Đặt tên Bài hát trong JSON & Tệp Xuất (`Tên bài - Nhạc cụ`) & Đổi Pitch từng tầng
 - `parseMidiBinary` không để tên track nhạc cụ chung chung (như `"Piano"`, `"Acoustic Grand Piano"`, `"Track 1"`) trên Track 0 ghi đè tên bài hát từ tên tệp `.mid`. Chỉ nhận `FF 03` ở Track 0 nếu Track 0 có 0 nốt (conductor track) và không phải tên nhạc cụ chung chung.
@@ -170,16 +177,21 @@ d:\SkyVisualizer\
 - Thanh Đánh tự do cung cấp chỉnh tông nhanh (`− / +`), nút `Quay video (.webm)` và `Khung quay ĐT`:
   - `VideoRecorder.start()` gọi `engine.initContext()` trước khi lấy luồng âm thanh ghi hình, **không** gọi `engine.play()` khi `song.isFreePlay === true` (tránh tự dừng sau 2 giây), giữ khung phím sáng `alpha = 1` và hiển thị `● LIVE · m:ss` trên video `.webm`.
 
-### 4.5b. Sheet Studio v5 (`Sửa sheet`) & Khôi phục Cài đặt Reverb
-- **Sheet Studio v5 (`src/composer/*`):** mở từ nút `Sửa sheet` trên Header, `Tạo sheet trống (Studio v5)` trong `Mở & Lưu`, hoặc `Tạo / Sửa sheet` ở màn hình chào. Tuân thủ chuẩn Hybrid v3+v5 (`INV-1..INV-8`, `Specy/genshin-music` v5): lưới sequencer đa tầng, kéo ngang tạo/chỉnh dải ngân `holdCols`, chia nhịp từng cột (`1x / 1/2 / 1/4 / 1/8`), ngắt trang (`breakpoints`), công cụ Vẽ/Xóa/Chọn, Chép/Dán/Dọn nốt, Chèn/+16/Xóa cột, Undo/Redo 60 bước, đổi nhạc cụ & tông riêng từng tầng (hỗ trợ cả nhạc cụ 4/6/8 phím và biến thể `Aurora`), bàn phím Sky nhập nốt đồng bộ (`Y..P / H..; / N../`), nghe thử khôi phục snapshot gốc nếu bấm `Thoát`, nút `Áp dụng` và `Xuất .json`.
+### 4.5b. Chế độ `Chỉnh sửa` (Sheet Studio v5) & Khôi phục Cài đặt Reverb
+- **Chỉnh sửa (`src/composer/*`):** mở từ nút `Chỉnh sửa` trên Header, `Tạo sheet trống (Studio v5)` trong `Mở & Lưu`, hoặc `Tạo / Chỉnh sửa` ở màn hình chào. Tuân thủ chuẩn Hybrid v3+v5 (`INV-1..INV-8`, `Specy/genshin-music` v5):
+  - **Thanh phát cố định kiểu thác piano:** Khi phát nghe thử, thanh phát giữ cố định tại vị trí `playheadAnchorRatio` (mặc định `26%`, có thể nắm tay kéo đặt sang trái/phải theo ý muốn) trong khi các nốt / thẻ hợp âm chạy từ phải sang trái đi qua thanh phát kèm ánh sáng bùng nhẹ khi chạm vạch.
+  - **2 Chế độ chỉnh sửa chuyển đổi tức thì (`#composerViewToggleGroup`):**
+    1. **`Lưới nhịp`:** lưới sequencer đa tầng, kéo ngang tạo/chỉnh dải ngân `holdCols`, chia nhịp từng cột (`1x / 1/2 / 1/4 / 1/8`), ngắt trang (`breakpoints`), công cụ Vẽ/Xóa/Chọn, Chép/Dán/Dọn nốt, Chèn/+16/Xóa cột, Undo/Redo 60 bước.
+    2. **`Đàn Sky`:** giao diện trực quan kiểu Sky Nightly gồm dải thẻ hợp âm mini `3×5` trôi ngang ở trên + bàn đàn Sky lớn nổi thoáng không khung ở trung tâm + bộ chỉnh nhanh độ dài ngân (`Ngân − / +` cột), bấm trực tiếp phím đàn hoặc gõ phím máy tính (`Y..P / H..; / N../`) để nhập hợp âm vào cột đang chọn.
+  - Đổi nhạc cụ & tông riêng từng tầng (hỗ trợ cả nhạc cụ 4/6/8 phím và biến thể `Aurora`), nghe thử khôi phục snapshot gốc nếu bấm `Thoát`, nút `Áp dụng` và `Xuất .json`.
 - **Cài đặt Reverb (`Cài đặt → Cơ bản`):** hiển thị đầy đủ công tắc `Bật Reverb` (`#reverbToggleChk`), chọn không gian (`#reverbPresetSelect`: `Tắt`, `Prairie`, `Hidden Forest`, `Valley Temple`, `Vault`) và thanh `Độ vang` (`#reverbWetSlider`, `0–100%`). Khi nạp bài mới có `"reverb": false`, ứng dụng giữ nguyên tùy chọn Reverb đang bật của người dùng thay vì tự tắt ngầm.
 
-### 4.6. Nút MIDI trên Header & Tùy biến Giao diện / Nền động Toàn Web (`🎨 Giao diện`)
-- Nút **`🎛 Chuyển MIDI`** (`#openMidiStudioBtn`) hiển thị trực tiếp trên thanh Header để mở nhanh MIDI Transfer Studio.
-- Nút **`🎨 Giao diện`** mở ngăn chỉnh kính mờ bên phải màn hình (`#appearanceDrawer`, không che tối giao diện chính để xem trước trực tiếp):
-  - **Nền & Ảnh riêng:** 10 chủ đề nền (gồm `Aurora Borealis`, `Sakura Night`, `Cyber Neon`, `Custom`, `Chroma Key`, `OLED Black`), 2 bộ chọn màu Gradient tự do, tải ảnh/GIF nền riêng (lưu IndexedDB, tự vẽ vào video `.webm`, tự ẩn khi dùng Chroma Key/OLED), thanh Độ tối phủ (`0–85%`) và Độ mờ ảnh (`0–20px`).
-  - **7 Hiệu ứng động toàn web 60fps:** `stars`, `aurora`, `sakura`, `meteor`, `rain`, `snow`, `orbs` (+ `none`), chỉnh Mật độ (`20–200%`), Tốc độ (`20–250%`), và **Nhịp sáng theo tiếng đàn (`Audio Reactive`)**.
-  - **Chỉnh khung giao diện tự do:** Màu nhấn chủ đạo (`--accent`) + 6 mẫu màu nhanh, Độ mờ đục khung (`15–95%`), Độ kính mờ (`0–24px`), Độ bo góc (`4–26px`), nút `↺ Khôi phục gốc`.
+### 4.6. Nền Trong suốt, Icon Dẫn dòng, Tối ưu Di động & Hoàn thiện Web
+- **Nền trong suốt thoáng đãng:** Giảm độ mờ đục thẻ mặc định `uiCardOpacity` xuống `48%` (`--bg-card`, `--bg-surface-soft`), bỏ khung viền/nền nặng ở chế độ Gộp 1 đàn, Xem riêng 1 tầng, Đánh tự do, Practice Studio và chế độ `Đàn Sky` để luôn nhìn rõ nền động Sky phía sau (vẫn tùy chỉnh tự do từ `8%–95%` trong `Giao diện`).
+- **Nút MIDI & Ngăn `Giao diện` (`#appearanceDrawer`):** Nút `Chuyển MIDI` (`#openMidiStudioBtn`) đặt ngay trên Header; ngăn trượt kính mờ chỉnh 10 chủ đề nền, 2 màu Gradient, ảnh/GIF nền (IndexedDB), 7 hiệu ứng động 60fps + Audio Reactive, màu nhấn, độ trong suốt, kính mờ và bo góc.
+- **Icon dẫn dòng trực quan:** Toàn bộ dòng cài đặt, thuộc tính, toggle trong `Cài đặt` (Cơ bản & Nâng cao), `Giao diện` và `Studio Quay ĐT` đều có icon SVG mảnh đồng bộ `.row-icon` (`14×14`) phía trước để dễ quét mắt.
+- **Tối ưu Di động & Đổi kích thước cửa sổ:** Dùng `100dvh`, `viewport-fit=cover`, `env(safe-area-inset-*)`, `overscroll-behavior: none`, `tabular-nums`; tự thu gọn nút Header thành icon trên màn nhỏ (`<= 560px`) và chuyển menu/popover sang dạng sheet cố định vừa màn hình trên `<= 680px`.
+- **Hoàn thiện Web, PWA & Xem trước liên kết:** Đóng gói sẵn `public/favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `og-preview.png` (`1200×630`), `site.webmanifest`, đầy đủ thẻ `Open Graph`, `Twitter Card`, `canonical` (`https://n090807.github.io/convert/`), cập nhật động `document.title` + `theme-color` và tích hợp `navigator.mediaSession` (`src/ui/webPlatformIntegration.js`).
 
 ---
 
@@ -187,9 +199,10 @@ d:\SkyVisualizer\
 
 | Phím tắt | Tác dụng |
 | :--- | :--- |
-| `Space` | Phát / Tạm dừng bài nhạc |
+| `Space` | Phát / Tạm dừng bài nhạc (hoặc Tạm dừng / Tiếp tục chế độ `Theo nhịp` trong Practice Studio) |
 | `←` / `→` | Tua lùi / tới 5 giây |
 | `Shift + ←` / `Shift + →` | Nhảy hợp âm trước / sau (trong Practice Studio) |
+| `Alt + ←` / `Alt + →` | Chuyển nhanh sang đàn trước / sau (trong Practice Studio) |
 | `1`–`9` / `0` | Xem riêng (hoặc chuyển) đàn số `1–9` / Quay lại xem tất cả |
 | `F2` hoặc `` ` `` | Bật / tắt chế độ gõ đàn bằng phím máy tính (`Y..P / H..; / N../`) |
 | `K` | Bật nhanh chế độ gõ đàn (khi đang tắt) |
