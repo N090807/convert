@@ -332,6 +332,10 @@ export class TransportDock {
     this.el.speedStepUpBtn?.addEventListener('click', () => {
       this.applyPlaybackSpeed((store.getState().playbackRate || 1) + 0.05);
     });
+    this.el.speedPopoverCloseBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.closeSpeedPopover();
+    });
 
     if (this.el.speedCustomInput) {
       this.el.speedCustomInput.addEventListener('keydown', (e) => {

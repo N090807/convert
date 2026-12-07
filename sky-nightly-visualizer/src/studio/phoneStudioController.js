@@ -415,6 +415,8 @@ export class PhoneStudioController {
       });
     }
     if (this.el.phoneCloseBtn) this.el.phoneCloseBtn.addEventListener('click', () => this.setActive(false));
+    if (this.el.phoneMobileExitBtn) this.el.phoneMobileExitBtn.addEventListener('click', () => this.setActive(false));
+    if (this.el.phoneFloatingExitBtn) this.el.phoneFloatingExitBtn.addEventListener('click', () => this.setActive(false));
     if (this.el.phoneCollapseBtn) {
       this.el.phoneCollapseBtn.addEventListener('click', () => this.setPanelCollapsed(true));
     }

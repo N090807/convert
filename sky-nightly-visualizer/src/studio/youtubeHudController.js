@@ -178,7 +178,12 @@ export class YoutubeHudController {
   }
 
   bindEvents() {
-    [this.el.ytHud, this.el.phoneStudioPanel].forEach((panel) => {
+    [
+      this.el.ytHud,
+      this.el.phoneStudioPanel,
+      this.el.phoneFloatingExpandBtn,
+      this.el.phoneFloatingExitBtn
+    ].forEach((panel) => {
       if (!panel) return;
       panel.addEventListener('pointerenter', () => {
         this.pointerOverOverlay = true;
@@ -190,9 +195,12 @@ export class YoutubeHudController {
       });
     });
 
-    window.addEventListener('pointermove', () => {
+    const wakeHud = () => {
       if (this.isImmersiveMode()) this.revealHud(false);
-    }, { passive: true });
+    };
+    window.addEventListener('pointermove', wakeHud, { passive: true });
+    window.addEventListener('pointerdown', wakeHud, { passive: true });
+    window.addEventListener('touchstart', wakeHud, { passive: true });
 
     const onBrowserFsChange = () => {
       const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);

@@ -256,6 +256,29 @@ export class HeaderController {
 
     this.el.settingsPopover.addEventListener('click', (e) => e.stopPropagation());
 
+    this.el.mobileHeaderBackBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.actions.mobileNavigateBack?.();
+    });
+
+    this.el.settingsMobileCloseBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.closeAllMenus();
+    });
+    this.el.settingsMobileBackBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.actions.backToMobileSidebar?.();
+    });
+
+    this.el.fileMenuMobileCloseBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.closeAllMenus();
+    });
+    this.el.fileMenuMobileBackBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.actions.backToMobileSidebar?.();
+    });
+
     document.addEventListener('click', (e) => {
       const t = e.target;
       const insideFile = Boolean(this.el.fileMenuBtn?.contains(t) || this.el.fileMenuDropdown?.contains(t));
@@ -307,9 +330,9 @@ export class HeaderController {
       if (e.target === this.el.helpModal) this.closeHelpModal();
     });
 
-    this.el.openMidiStudioBtn?.addEventListener('click', () => this.actions.openMidiStudio?.());
-    this.el.openMidiStudioMenuBtn?.addEventListener('click', () => this.actions.openMidiStudio?.());
-    this.el.emptyMidiStudioBtn?.addEventListener('click', () => this.actions.openMidiStudio?.());
+    this.el.openMidiStudioBtn?.addEventListener('click', () => this.actions.openMidiStudio?.({ fromSidebar: true }));
+    this.el.openMidiStudioMenuBtn?.addEventListener('click', () => this.actions.openMidiStudio?.({ fromSidebar: false }));
+    this.el.emptyMidiStudioBtn?.addEventListener('click', () => this.actions.openMidiStudio?.({ fromSidebar: false }));
 
     this.el.openComposerBtn?.addEventListener('click', () => this.actions.toggleComposer?.());
     this.el.newSheetMenuBtn?.addEventListener('click', () => this.actions.openComposer?.({ blank: true }));

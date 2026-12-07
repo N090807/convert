@@ -443,6 +443,11 @@ export class AppearanceController {
       this.toggle();
     });
     this.el.appearanceCloseBtn?.addEventListener('click', () => this.close());
+    this.el.appearanceMobileDoneBtn?.addEventListener('click', () => this.close());
+    this.el.appearanceMobileBackBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.actions?.backToMobileSidebar?.();
+    });
     this.el.appearanceDrawer?.addEventListener('click', (e) => e.stopPropagation());
     document.addEventListener('click', (e) => {
       if (!this.isOpen()) return;

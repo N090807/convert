@@ -519,6 +519,35 @@ body.phone-studio.phone-panel-collapsed.yt-idle .phone-floating-expand-btn {
   transform: translate3d(12px, 0, 0);
 }
 
+/* Mobile-only floating Exit/Back button when Phone Studio panel is collapsed */
+.phone-floating-exit-btn {
+  display: none !important;
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
+  z-index: var(--z-studio-panel);
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px 7px 9px;
+  border-radius: 999px;
+  background: rgba(10, 17, 36, 0.9);
+  border: 1px solid var(--border-bright);
+  color: #e0f2fe;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+body.is-mobile-ui.phone-studio.phone-panel-collapsed .phone-floating-exit-btn {
+  display: inline-flex !important;
+}
+body.is-mobile-ui.phone-studio.phone-panel-collapsed.yt-idle .phone-floating-exit-btn {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(-12px, 0, 0);
+}
+
 .phone-spectrum-canvas {
   display: none;
   width: min(260px, 78%);
@@ -570,7 +599,8 @@ body.phone-studio .phone-lyric-line:not(.hidden) {
     grid-template-columns: 1fr 1fr;
     gap: 6px;
   }
-  #phoneFsBtn {
+  #phoneFsBtn,
+  #phoneMobileExitBtn {
     grid-column: 1 / -1;
   }
 }
@@ -580,7 +610,8 @@ body.phone-studio .phone-lyric-line:not(.hidden) {
   body.phone-studio .app,
   .phone-studio-panel,
   .phone-tabs::before,
-  .phone-floating-expand-btn {
+  .phone-floating-expand-btn,
+  .phone-floating-exit-btn {
     transition: none !important;
   }
 }

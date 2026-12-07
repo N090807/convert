@@ -103,6 +103,9 @@
 
   <div class="rotate-prompt-overlay hidden" id="rotatePromptOverlay" role="dialog" aria-modal="true" aria-labelledby="rotatePromptTitle">
     <div class="rotate-prompt-card">
+      <button type="button" class="mini-btn rotate-prompt-close-btn mobile-only-btn" id="rotatePromptCloseBtn" title="Đóng" data-i18n-title="common.close" aria-label="Đóng" data-i18n-aria="common.close">
+        <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
+      </button>
       <div class="rotate-phone-stage" aria-hidden="true">
         <div class="rotate-phone-arc"></div>
         <div class="rotate-phone-device">
@@ -123,6 +126,10 @@
           <span data-i18n="rotate.compactBtn">Thu gọn thanh bar</span>
         </button>
         <button type="button" class="rotate-keep-btn" id="rotateKeepPortraitBtn" data-i18n="rotate.keepPortrait">Dùng màn dọc</button>
+        <button type="button" class="rotate-back-btn mobile-only-btn" id="rotatePromptBackBtn">
+          <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
+          <span data-i18n="common.back">Quay lại</span>
+        </button>
       </div>
     </div>
   </div>
@@ -138,6 +145,9 @@
         </button>
         <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" title="Thu gọn thanh bên (Ctrl+B)" data-i18n-title="nav.collapseTitle" aria-label="Thu gọn thanh bên" data-i18n-aria="nav.collapseTitle" aria-expanded="true">
           <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="2"/><path d="M7.75 3.5v13M13 8l-2 2 2 2"/></svg>
+        </button>
+        <button type="button" class="mini-btn mobile-sidebar-close-btn mobile-only-btn" id="mobileSidebarCloseBtn" title="Đóng" data-i18n-title="common.close" aria-label="Đóng" data-i18n-aria="common.close">
+          <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
         </button>
       </div>
 
@@ -245,6 +255,9 @@
         <div class="topbar-left">
           <button type="button" id="mobileSidebarBtn" class="mobile-sidebar-btn" aria-label="Mở thanh điều hướng" data-i18n-aria="nav.openMobile" aria-expanded="false">
             <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="2"/><path d="M7.75 3.5v13"/></svg>
+          </button>
+          <button type="button" id="mobileHeaderBackBtn" class="mobile-header-back-btn mobile-only-btn hidden" title="Quay lại" data-i18n-title="common.back" aria-label="Quay lại" data-i18n-aria="common.back">
+            <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
           </button>
           <div class="song-meta">
             <div class="song-title-group" id="songTitleGroup">
@@ -587,6 +600,12 @@
                 <svg class="ui-icon ui-icon-trailing" width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 8l4.5 4.5L14.5 8"/></svg>
               </button>
               <div class="dropdown-menu hidden" id="composerExportDropdown" role="menu">
+                <div class="mobile-sheet-head mobile-only-flex">
+                  <span class="mobile-sheet-title" data-i18n="composer.export">Xuất tệp</span>
+                  <button type="button" class="mini-btn mobile-sheet-close-btn mobile-only-btn" id="composerExportMobileCloseBtn" title="Đóng" data-i18n-title="common.close" aria-label="Đóng" data-i18n-aria="common.close">
+                    <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
+                  </button>
+                </div>
                 <div class="menu-group-label" data-i18n="export.groupSky">Bản nhạc Sky</div>
                 <button type="button" class="menu-item accent" id="composerExportJsonBtn" role="menuitem">
                   <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5v9M6.5 9.25L10 12.75l3.5-3.5"/><path d="M4 15.5h12"/></svg>
@@ -929,6 +948,9 @@
                   </div>
                   <button type="button" class="mini-btn" id="speedStepUpBtn" title="+0.05x" aria-label="+0.05x">+</button>
                 </div>
+                <button type="button" class="mini-btn mobile-sheet-close-btn mobile-only-btn" id="speedPopoverCloseBtn" title="Đóng" data-i18n-title="common.close" aria-label="Đóng" data-i18n-aria="common.close">
+                  <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
+                </button>
               </div>
               <input type="range" id="speedRangeSlider" min="0.25" max="2.5" step="0.05" value="1"
                 class="speed-range-slider" aria-label="Tốc độ phát" data-i18n-aria="transport.speedLabel" />
@@ -970,8 +992,16 @@
   <!-- Sidebar Portaled Flyout Menus & Popovers (root body level: never clipped by sidebar overflow/backdrop-filter) -->
   <div class="popover-panel playlist-popover sidebar-flyout-panel hidden" id="playlistPopover" role="dialog" aria-label="Danh sách bài hát" data-i18n-aria="playlist.title">
     <div class="playlist-head">
+      <button type="button" class="mini-btn mobile-sheet-back-icon mobile-only-btn" id="playlistMobileBackBtn" title="Quay lại" data-i18n-title="common.back" aria-label="Quay lại" data-i18n-aria="common.back">
+        <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
+      </button>
       <span class="popover-title" data-i18n="playlist.title">Danh sách bài hát</span>
-      <button type="button" class="mini-btn" id="playlistClearBtn" style="width:auto;padding:0 6px;" data-i18n="common.clearAll">Xóa hết</button>
+      <div class="playlist-head-actions">
+        <button type="button" class="mini-btn" id="playlistClearBtn" style="width:auto;padding:0 6px;" data-i18n="common.clearAll">Xóa hết</button>
+        <button type="button" class="mini-btn mobile-sheet-close-btn mobile-only-btn" id="playlistMobileCloseBtn" title="Đóng" data-i18n-title="common.close" aria-label="Đóng" data-i18n-aria="common.close">
+          <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
+        </button>
+      </div>
     </div>
     <label class="popover-toggle">
       <span data-i18n="playlist.autoNext">Tự động phát bài tiếp theo</span>
@@ -984,6 +1014,16 @@
   </div>
 
   <div class="dropdown-menu sidebar-flyout-panel hidden" id="fileMenuDropdown" role="menu">
+    <div class="mobile-sheet-head mobile-only-flex">
+      <button type="button" class="mobile-back-pill mobile-only-btn" id="fileMenuMobileBackBtn">
+        <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
+        <span data-i18n="common.back">Quay lại</span>
+      </button>
+      <span class="mobile-sheet-title" data-i18n="nav.saveExport">Lưu &amp; Xuất</span>
+      <button type="button" class="mini-btn mobile-sheet-close-btn mobile-only-btn" id="fileMenuMobileCloseBtn" title="Đóng" data-i18n-title="common.close" aria-label="Đóng" data-i18n-aria="common.close">
+        <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
+      </button>
+    </div>
     <div class="menu-group-label" data-i18n="export.groupSky">Bản nhạc Sky</div>
     <button type="button" class="menu-item accent" id="exportJsonBtn" role="menuitem">
       <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5v9M6.5 9.25L10 12.75l3.5-3.5"/><path d="M4 15.5h12"/></svg>
@@ -1036,6 +1076,16 @@
 
   <div class="popover-panel settings-popover sidebar-flyout-panel hidden" id="settingsPopover" role="dialog"
     aria-label="Cài đặt" data-i18n-aria="settings.aria">
+    <div class="mobile-sheet-head mobile-only-flex">
+      <button type="button" class="mobile-back-pill mobile-only-btn" id="settingsMobileBackBtn">
+        <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
+        <span data-i18n="common.back">Quay lại</span>
+      </button>
+      <span class="mobile-sheet-title" data-i18n="settings.aria">Cài đặt</span>
+      <button type="button" class="mini-btn mobile-sheet-close-btn mobile-only-btn" id="settingsMobileCloseBtn" title="Đóng" data-i18n-title="common.close" aria-label="Đóng" data-i18n-aria="common.close">
+        <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
+      </button>
+    </div>
     <div class="settings-tabs" id="settingsTabs" role="tablist" style="--tab-idx:0;">
       <button type="button" class="settings-tab active" data-settings-tab="basic" role="tab"
         aria-selected="true" data-i18n="settings.tabBasic">Cơ bản</button>
@@ -1457,6 +1507,10 @@
         <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5v-4h4M16.5 7.5v-4h-4M3.5 12.5v4h4M16.5 12.5v4h-4"/></svg>
         <span data-i18n="nav.fullscreen">Toàn màn hình</span>
       </button>
+      <button type="button" id="phoneMobileExitBtn" class="mobile-only-btn" style="width:100%;justify-content:center;">
+        <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
+        <span data-i18n="common.back">Quay lại</span>
+      </button>
     </div>
   </aside>
 
@@ -1464,6 +1518,12 @@
     aria-label="Tùy chỉnh" data-i18n-aria="common.customize">
     <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg>
     <span data-i18n="common.customize">Tùy chỉnh</span>
+  </button>
+
+  <button type="button" id="phoneFloatingExitBtn" class="phone-floating-exit-btn"
+    aria-label="Quay lại" data-i18n-aria="common.back">
+    <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
+    <span data-i18n="common.back">Quay lại</span>
   </button>
 
   <div class="yt-hud" id="ytHud">
@@ -1516,6 +1576,9 @@
     aria-labelledby="midiModalHeading">
     <div class="midi-modal-dialog">
       <div class="midi-modal-header">
+        <button type="button" id="midiStudioMobileBackBtn" class="mini-btn mobile-sheet-back-icon mobile-only-btn" title="Quay lại" data-i18n-title="common.back" aria-label="Quay lại" data-i18n-aria="common.back">
+          <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
+        </button>
         <div class="midi-modal-title-wrap">
           <div class="midi-modal-title" id="midiModalHeading">
             <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v10M10 5v10M16 5v10"/><circle cx="4" cy="8.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="10" cy="12.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="16" cy="7.5" r="1.75" fill="currentColor" stroke="none"/></svg>
@@ -1732,6 +1795,7 @@
           <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M6.5 4.75l9.5 5.25-9.5 5.25z" fill="currentColor"/></svg>
           <span data-i18n="midi.loadPlayer">Mở vào trình phát</span>
         </button>
+        <button type="button" id="midiStudioMobileCloseBtn" class="mobile-only-btn" style="width:100%;justify-content:center;padding:8px 14px;" data-i18n="common.close">Đóng</button>
       </div>
     </div>
   </div>
@@ -1898,6 +1962,9 @@
   <!-- Live Appearance & Dynamic Background Customizer Drawer -->
   <aside class="appearance-drawer hidden" id="appearanceDrawer" role="dialog" aria-label="Giao diện và nền động" data-i18n-aria="app.aria">
     <div class="appearance-drawer-head">
+      <button type="button" id="appearanceMobileBackBtn" class="mini-btn mobile-sheet-back-icon mobile-only-btn" title="Quay lại" data-i18n-title="common.back" aria-label="Quay lại" data-i18n-aria="common.back">
+        <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
+      </button>
       <span class="appearance-drawer-title title-with-icon">
         <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="7.2" cy="8.2" r="1" fill="currentColor" stroke="none"/><circle cx="10.2" cy="6.6" r="1" fill="currentColor" stroke="none"/><circle cx="13" cy="8.4" r="1" fill="currentColor" stroke="none"/><circle cx="12.6" cy="12" r="1.3" fill="currentColor" stroke="none"/></svg>
         <span data-i18n="app.title">Giao diện &amp; Nền động</span>
@@ -2072,10 +2139,13 @@
 
     <div class="appearance-drawer-foot">
       <span style="font-size:11px;color:var(--text-muted);" data-i18n="common.autoSaved">Tự động lưu</span>
-      <button type="button" id="uiResetAppearanceBtn" class="mini-btn" style="width:auto;padding:0 10px;">
-        <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7.5A6 6 0 1 1 5.6 14"/><path d="M4.5 3.75v3.75h3.75"/></svg>
-        <span data-i18n="common.restoreDefault">Khôi phục gốc</span>
-      </button>
+      <div class="appearance-foot-actions">
+        <button type="button" id="uiResetAppearanceBtn" class="mini-btn" style="width:auto;padding:0 10px;">
+          <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7.5A6 6 0 1 1 5.6 14"/><path d="M4.5 3.75v3.75h3.75"/></svg>
+          <span data-i18n="common.restoreDefault">Khôi phục gốc</span>
+        </button>
+        <button type="button" id="appearanceMobileDoneBtn" class="primary mobile-only-btn" style="padding:0 12px;min-height:32px;" data-i18n="common.close">Đóng</button>
+      </div>
     </div>
   </aside>
 

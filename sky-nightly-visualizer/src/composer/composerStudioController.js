@@ -367,6 +367,10 @@ export class ComposerStudioController {
       this.closeExportMenu();
       this.exportAudioFormat('flac', this.el.composerExportFlacBtn);
     });
+    this.el.composerExportMobileCloseBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.closeExportMenu();
+    });
 
     document.addEventListener('click', (e) => {
       if (this.el.composerExportMenuAnchor && !this.el.composerExportMenuAnchor.contains(e.target)) {

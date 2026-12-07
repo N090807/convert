@@ -155,8 +155,9 @@ export class MidiStudioModal {
     }, 240);
   }
 
-  open() {
+  open(opts = {}) {
     if (!this.el.midiStudioModal) return;
+    this._openedFromSidebar = Boolean(opts && opts.fromSidebar);
     this.actions.closeHeaderMenus?.();
     openAnimated(this.el.midiStudioModal);
   }
@@ -244,6 +245,15 @@ export class MidiStudioModal {
     if (!this.el.midiStudioModal) return;
 
     this.el.midiStudioCloseBtn?.addEventListener('click', () => this.close());
+    this.el.midiStudioMobileCloseBtn?.addEventListener('click', () => this.close());
+    this.el.midiStudioMobileBackBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const backToSidebar = Boolean(this._openedFromSidebar);
+      this.close();
+      if (backToSidebar) {
+        this.actions?.openMobileSidebar?.();
+      }
+    });
     this.el.midiStudioModal.addEventListener('click', (e) => {
       if (e.target === this.el.midiStudioModal) this.close();
     });

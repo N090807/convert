@@ -84,8 +84,9 @@ export function stripPcShortcutFromTitle(rawTitle) {
 }
 
 export class MobileOrientationController {
-  constructor(el) {
+  constructor(el, actions = null) {
     this.el = el || {};
+    this.actions = actions || null;
     this.suggestDismissed = safeSessionGet(SUGGEST_DISMISS_KEY);
     this.rotateSkipped = safeSessionGet(ROTATE_SKIP_KEY);
     this.barCollapseActive = false;
@@ -302,6 +303,15 @@ export class MobileOrientationController {
       this.dismissRotatePrompt();
       this.syncSuggestBar();
     });
+
+    const cancelFromRotatePrompt = (e) => {
+      e.stopPropagation();
+      this.el.rotatePromptOverlay?.classList.add('hidden');
+      this.actions?.exitComposerFromPrompt?.();
+      this.syncSuggestBar();
+    };
+    this.el.rotatePromptCloseBtn?.addEventListener('click', cancelFromRotatePrompt);
+    this.el.rotatePromptBackBtn?.addEventListener('click', cancelFromRotatePrompt);
 
     this.el.rotatePromptOverlay?.addEventListener('click', (e) => {
       if (e.target === this.el.rotatePromptOverlay) {

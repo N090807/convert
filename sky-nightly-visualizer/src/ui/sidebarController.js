@@ -124,6 +124,11 @@ export class SidebarController {
       }
     });
 
+    this.el.mobileSidebarCloseBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.closeMobile();
+    });
+
     this.el.mobileSidebarBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.setMobileOpen(!this.mobileOpen);

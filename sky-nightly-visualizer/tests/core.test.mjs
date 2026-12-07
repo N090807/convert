@@ -964,3 +964,83 @@ test('SkyAudioEngine mobile anti-crackling: headroom curve, unison dedup, priori
   assert.equal(engine.getFrequencyData(buf), false);
   assert.deepEqual([...buf], [0, 0, 0, 0]);
 });
+
+test('TransportDock speedPopoverCloseBtn closes open speed popover cleanly', () => {
+  const mkEl = (classes = []) => {
+    const listeners = new Map();
+    const attrs = new Map();
+    return {
+      classList: createMockClassList(classes),
+      style: { setProperty: () => {} },
+      value: '100',
+      textContent: '',
+      title: '',
+      dataset: {},
+      contains: () => false,
+      addEventListener: (ev, fn) => {
+        if (!listeners.has(ev)) listeners.set(ev, []);
+        listeners.get(ev).push(fn);
+      },
+      dispatch: (ev, payload = {}) => {
+        for (const fn of (listeners.get(ev) || [])) fn({ stopPropagation: () => {}, preventDefault: () => {}, ...payload });
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      querySelectorAll: () => []
+    };
+  };
+
+  const speedMenuBtn = mkEl([]);
+  const speedPopover = mkEl(['hidden']);
+  const speedPopoverCloseBtn = mkEl([]);
+  const el = {
+    controlsDock: mkEl([]),
+    dockMoreBtn: mkEl([]),
+    freePlayBar: mkEl(['hidden']),
+    timelineCanvas: createMockCanvas(200, 26),
+    timelineWrap: mkEl([]),
+    timelineTooltip: mkEl([]),
+    currentTimeLabel: mkEl([]),
+    totalTimeLabel: mkEl([]),
+    playPauseBtn: mkEl([]),
+    restartBtn: mkEl([]),
+    back5Btn: mkEl([]),
+    fwd5Btn: mkEl([]),
+    resetMixBtn: mkEl([]),
+    masterVol: mkEl([]),
+    masterVolLabel: mkEl([]),
+    loopDrawerBtn: mkEl([]),
+    abLoopDrawer: mkEl(['hidden']),
+    loopABtn: mkEl([]),
+    loopBBtn: mkEl([]),
+    loopToggleBtn: mkEl([]),
+    loopClearBtn: mkEl(['hidden']),
+    loopRangeLabel: mkEl(['hidden']),
+    speedMenuBtn,
+    speedPopover,
+    speedPopoverCloseBtn
+  };
+
+  const mockEngine = {
+    isPlaying: false,
+    getCurrentTimeMs: () => 0,
+    setLoopConfig: () => {},
+    setMasterVolume: () => {},
+    setPlaybackRate: () => {},
+    seek: () => {},
+    play: () => {}
+  };
+
+  const prevDoc = globalThis.document;
+  globalThis.document = { addEventListener: () => {} };
+  try {
+    new TransportDock(el, mockEngine, {});
+    speedPopover.classList.remove('hidden');
+    speedMenuBtn.setAttribute('aria-expanded', 'true');
+    speedPopoverCloseBtn.dispatch('click');
+    assert.equal(speedMenuBtn.getAttribute('aria-expanded'), 'false');
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+  }
+});

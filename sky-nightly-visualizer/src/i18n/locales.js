@@ -20,6 +20,7 @@ const vi = {
 
   // Common
   'common.close': 'Đóng',
+  'common.back': 'Quay lại',
   'common.cancel': 'Hủy',
   'common.stop': 'Dừng',
   'common.exit': 'Thoát',
@@ -565,6 +566,7 @@ const en = {
 
   // Common
   'common.close': 'Close',
+  'common.back': 'Back',
   'common.cancel': 'Cancel',
   'common.stop': 'Stop',
   'common.exit': 'Exit',
@@ -1109,6 +1111,7 @@ const ja = {
   'lang.auto': '自動 ({name})',
 
   'common.close': '閉じる',
+  'common.back': '戻る',
   'common.cancel': 'キャンセル',
   'common.stop': '停止',
   'common.exit': '終了',
@@ -1635,6 +1638,7 @@ const ko = {
   'lang.auto': '자동 ({name})',
 
   'common.close': '닫기',
+  'common.back': '뒤로',
   'common.cancel': '취소',
   'common.stop': '정지',
   'common.exit': '나가기',
@@ -2161,6 +2165,7 @@ const zh = {
   'lang.auto': '自动 ({name})',
 
   'common.close': '关闭',
+  'common.back': '返回',
   'common.cancel': '取消',
   'common.stop': '停止',
   'common.exit': '退出',

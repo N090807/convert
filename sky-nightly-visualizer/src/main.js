@@ -119,6 +119,8 @@ function gatherElements() {
     landscapeLockBtn: byId('landscapeLockBtn'),
     landscapeDismissBtn: byId('landscapeDismissBtn'),
     rotatePromptOverlay: byId('rotatePromptOverlay'),
+    rotatePromptCloseBtn: byId('rotatePromptCloseBtn'),
+    rotatePromptBackBtn: byId('rotatePromptBackBtn'),
     rotateNowBtn: byId('rotateNowBtn'),
     rotateKeepPortraitBtn: byId('rotateKeepPortraitBtn'),
 
@@ -127,7 +129,9 @@ function gatherElements() {
     sidebarBrandBtn: byId('sidebarBrandBtn'),
     sidebarBackdrop: byId('sidebarBackdrop'),
     sidebarCollapseBtn: byId('sidebarCollapseBtn'),
+    mobileSidebarCloseBtn: byId('mobileSidebarCloseBtn'),
     mobileSidebarBtn: byId('mobileSidebarBtn'),
+    mobileHeaderBackBtn: byId('mobileHeaderBackBtn'),
     navHomeBtn: byId('navHomeBtn'),
     navVisualizerBtn: byId('navVisualizerBtn'),
     sidebarPlaylistCount: byId('sidebarPlaylistCount'),
@@ -151,6 +155,8 @@ function gatherElements() {
     fileMenuAnchor: byId('fileMenuAnchor'),
     fileMenuBtn: byId('fileMenuBtn'),
     fileMenuDropdown: byId('fileMenuDropdown'),
+    fileMenuMobileBackBtn: byId('fileMenuMobileBackBtn'),
+    fileMenuMobileCloseBtn: byId('fileMenuMobileCloseBtn'),
     newSheetMenuBtn: byId('newSheetMenuBtn'),
     loadDemoMenuBtn: byId('loadDemoMenuBtn'),
     clearCacheMenuBtn: byId('clearCacheMenuBtn'),
@@ -170,7 +176,9 @@ function gatherElements() {
     exportFlacBtn: byId('exportFlacBtn'),
 
     midiStudioModal: byId('midiStudioModal'),
+    midiStudioMobileBackBtn: byId('midiStudioMobileBackBtn'),
     midiStudioCloseBtn: byId('midiStudioCloseBtn'),
+    midiStudioMobileCloseBtn: byId('midiStudioMobileCloseBtn'),
     midiDropCard: byId('midiDropCard'),
     midiSourceName: byId('midiSourceName'),
     midiSourceMeta: byId('midiSourceMeta'),
@@ -228,6 +236,8 @@ function gatherElements() {
     playlistMenuAnchor: byId('playlistMenuAnchor'),
     playlistMenuBtn: byId('playlistMenuBtn'),
     playlistPopover: byId('playlistPopover'),
+    playlistMobileBackBtn: byId('playlistMobileBackBtn'),
+    playlistMobileCloseBtn: byId('playlistMobileCloseBtn'),
     playlistAutoNextChk: byId('playlistAutoNextChk'),
     playlistClearBtn: byId('playlistClearBtn'),
     playlistList: byId('playlistList'),
@@ -236,12 +246,16 @@ function gatherElements() {
     settingsMenuAnchor: byId('settingsMenuAnchor'),
     settingsMenuBtn: byId('settingsMenuBtn'),
     settingsPopover: byId('settingsPopover'),
+    settingsMobileBackBtn: byId('settingsMobileBackBtn'),
+    settingsMobileCloseBtn: byId('settingsMobileCloseBtn'),
     settingsTabs: byId('settingsTabs'),
     settingsTabBasic: byId('settingsTabBasic'),
     settingsTabAdvanced: byId('settingsTabAdvanced'),
     appearanceHeaderBtn: byId('appearanceHeaderBtn'),
     appearanceDrawer: byId('appearanceDrawer'),
+    appearanceMobileBackBtn: byId('appearanceMobileBackBtn'),
     appearanceCloseBtn: byId('appearanceCloseBtn'),
+    appearanceMobileDoneBtn: byId('appearanceMobileDoneBtn'),
     appThemeSelect: byId('appThemeSelect'),
     bgCustomTopInput: byId('bgCustomTopInput'),
     bgCustomBottomInput: byId('bgCustomBottomInput'),
@@ -395,6 +409,7 @@ function gatherElements() {
     composerExportMenuAnchor: byId('composerExportMenuAnchor'),
     composerExportBtn: byId('composerExportBtn'),
     composerExportDropdown: byId('composerExportDropdown'),
+    composerExportMobileCloseBtn: byId('composerExportMobileCloseBtn'),
     composerExportJsonBtn: byId('composerExportJsonBtn'),
     composerExportV5Btn: byId('composerExportV5Btn'),
     composerExportMidiBtn: byId('composerExportMidiBtn'),
@@ -468,6 +483,7 @@ function gatherElements() {
     speedMenuBtn: byId('speedMenuBtn'),
     speedBtnLabel: byId('speedBtnLabel'),
     speedPopover: byId('speedPopover'),
+    speedPopoverCloseBtn: byId('speedPopoverCloseBtn'),
     speedStepDownBtn: byId('speedStepDownBtn'),
     speedCustomInput: byId('speedCustomInput'),
     speedStepUpBtn: byId('speedStepUpBtn'),
@@ -488,6 +504,7 @@ function gatherElements() {
     phoneStudioPanel: byId('phoneStudioPanel'),
     phoneCollapseBtn: byId('phoneCollapseBtn'),
     phoneFloatingExpandBtn: byId('phoneFloatingExpandBtn'),
+    phoneFloatingExitBtn: byId('phoneFloatingExitBtn'),
     phoneCloseBtn: byId('phoneCloseBtn'),
     phoneTabsBar: byId('phoneTabsBar'),
     phonePaneLayout: byId('phonePaneLayout'),
@@ -512,6 +529,7 @@ function gatherElements() {
     phoneRecStartBtn: byId('phoneRecStartBtn'),
     phoneRecordWebmBtn: byId('phoneRecordWebmBtn'),
     phoneFsBtn: byId('phoneFsBtn'),
+    phoneMobileExitBtn: byId('phoneMobileExitBtn'),
 
     ytHud: byId('ytHud'),
     ytTimelineBar: byId('ytTimelineBar'),
@@ -860,6 +878,53 @@ function bootstrap() {
       sidebar?.closeMobile();
     },
 
+    openMobileSidebar() {
+      if (sidebar?.isMobileViewport()) {
+        sidebar.setMobileOpen(true);
+      }
+    },
+
+    backToMobileSidebar() {
+      actions.closeHeaderMenus();
+      if (midiStudio?.isOpen()) midiStudio.close();
+      if (sidebar?.isMobileViewport()) {
+        sidebar.setMobileOpen(true);
+      }
+    },
+
+    mobileNavigateBack() {
+      if (header?.hasOpenMenu() || appearance?.isOpen() || transport?.hasOpenSpeedPopover()) {
+        actions.closeHeaderMenus();
+        return;
+      }
+      if (composer?.active) {
+        composer.close({ applied: false });
+        return;
+      }
+      if (practice?.active) {
+        practice.close();
+        return;
+      }
+      const cur = store.getState();
+      if (cur.phoneStudio) {
+        phoneStudio?.setActive(false);
+        return;
+      }
+      if (cur.focusLayer >= 0) {
+        actions.setFocusLayer(-1);
+        return;
+      }
+      if (!cur.homeViewActive) {
+        actions.goHome();
+      }
+    },
+
+    exitComposerFromPrompt() {
+      if (composer?.active) {
+        composer.close({ applied: false });
+      }
+    },
+
     goHome() {
       actions.closeHeaderMenus();
       if (composer?.active) composer.close({ applied: false });
@@ -1183,8 +1248,8 @@ function bootstrap() {
       };
     },
 
-    openMidiStudio() {
-      midiStudio?.open();
+    openMidiStudio(opts = {}) {
+      midiStudio?.open(opts);
     },
 
     async handleSingleMusicFile(file, loadImmediately = true, batchProgress = null) {
@@ -1947,8 +2012,26 @@ function bootstrap() {
   transport = new TransportDock(el, engine, actions);
   const countdown = new CountdownOverlay(el);
   const youtubeHud = new YoutubeHudController(el, engine, actions);
-  const mobileOrientation = new MobileOrientationController(el);
+  const mobileOrientation = new MobileOrientationController(el, actions);
   const phoneStudio = new PhoneStudioController(el, engine, youtubeHud, countdown, actions);
+
+  const syncMobileHeaderBackBtn = () => {
+    if (!el.mobileHeaderBackBtn) return;
+    const s = store.getState();
+    const showBack = Boolean(
+      s.composerActive ||
+      s.practiceActive ||
+      s.focusLayer >= 0 ||
+      (!s.homeViewActive && s.song)
+    );
+    el.mobileHeaderBackBtn.classList.toggle('hidden', !showBack);
+  };
+  store.on('song:loaded', syncMobileHeaderBackBtn);
+  store.on('view:home', syncMobileHeaderBackBtn);
+  store.on('focus:changed', syncMobileHeaderBackBtn);
+  store.on('composer:changed', syncMobileHeaderBackBtn);
+  store.on('state:change', syncMobileHeaderBackBtn);
+  syncMobileHeaderBackBtn();
   const videoRecorder = new VideoRecorder(el, engine, starfield, phoneStudio, countdown, youtubeHud, actions);
   new ShortcutsManager({
     engine,

@@ -16,6 +16,162 @@ body.is-mobile-ui:not(.has-hardware-kbd) .pc-only-setting {
   display: none !important;
 }
 
+/* Mobile-only Back & Close controls: strictly hidden on desktop PCs */
+.mobile-only-btn,
+.mobile-only-flex {
+  display: none !important;
+}
+
+body.is-mobile-ui .mobile-only-btn:not(.hidden) {
+  display: inline-flex !important;
+}
+
+body.is-mobile-ui .mobile-only-flex:not(.hidden) {
+  display: flex !important;
+}
+
+body.is-mobile-ui #sidebarCollapseBtn {
+  display: none !important;
+}
+
+.mobile-header-back-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0 !important;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.mobile-sidebar-close-btn,
+.mobile-sheet-back-icon,
+.mobile-sheet-close-btn {
+  min-width: 32px;
+  min-height: 32px;
+  width: 32px;
+  height: 32px;
+  padding: 0 !important;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.mobile-sheet-head {
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0 9px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+body.is-mobile-ui #settingsPopover .mobile-sheet-head,
+body.is-mobile-ui #fileMenuDropdown .mobile-sheet-head,
+body.is-mobile-ui #composerExportDropdown .mobile-sheet-head {
+  position: sticky;
+  top: -12px;
+  z-index: 6;
+  margin: -12px -12px 4px;
+  padding: 10px 12px 9px;
+  background: rgba(10, 17, 36, 0.98);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+body.is-mobile-ui #fileMenuDropdown .mobile-sheet-head,
+body.is-mobile-ui #composerExportDropdown .mobile-sheet-head {
+  top: -7px;
+  margin: -7px -7px 4px;
+  padding: 8px 10px;
+}
+
+.mobile-back-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 32px;
+  padding: 4px 9px 4px 6px;
+  font-size: 12px;
+  font-weight: 650;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.mobile-sheet-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #f0f9ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.playlist-head-actions,
+.appearance-foot-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+body.is-mobile-ui .playlist-head {
+  justify-content: flex-start;
+}
+
+body.is-mobile-ui .playlist-head .popover-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.is-mobile-ui .appearance-drawer-head {
+  justify-content: flex-start;
+}
+
+body.is-mobile-ui .appearance-drawer-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+body.is-mobile-ui #midiStudioCloseBtn,
+body.is-mobile-ui #styleChoiceCloseBtn,
+body.is-mobile-ui #helpModalCloseBtn,
+body.is-mobile-ui #appearanceCloseBtn,
+body.is-mobile-ui #phoneCloseBtn,
+body.is-mobile-ui #phoneCollapseBtn {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 !important;
+  justify-content: center;
+}
+
+body.is-mobile-ui.clean-mode .clean-exit-btn {
+  opacity: 0.9;
+}
+
+.rotate-prompt-close-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 32px;
+  height: 32px;
+  padding: 0 !important;
+  align-items: center;
+  justify-content: center;
+}
+
+.rotate-back-btn {
+  background: transparent;
+  border-color: rgba(148, 163, 184, 0.2);
+  color: var(--text-muted);
+  justify-content: center;
+}
+
 /* Header Quick Mobile Immersive Button — visible on mobile / touch devices */
 .mobile-expand-btn {
   display: none;
@@ -152,6 +308,7 @@ body.recording-active .landscape-suggest-bar {
 }
 
 .rotate-prompt-card {
+  position: relative;
   width: min(350px, 100%);
   display: flex;
   flex-direction: column;

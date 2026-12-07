@@ -86,6 +86,14 @@ export class PlaylistController {
     if (this.el.playlistClearBtn) {
       this.el.playlistClearBtn.addEventListener('click', () => this.clearAll());
     }
+    this.el.playlistMobileCloseBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.closePopover();
+    });
+    this.el.playlistMobileBackBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.actions.backToMobileSidebar?.();
+    });
   }
 
   async addOrUpdateSong({
