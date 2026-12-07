@@ -12,17 +12,19 @@ export function detectMobileViewport() {
   return window.innerWidth <= 860;
 }
 
-function computeCappedDpr() {
+function computeCappedDpr(mobileLite = false) {
   if (typeof window === 'undefined') return 1;
+  if (mobileLite) return 1;
   const raw = window.devicePixelRatio || 1;
   return Math.min(raw, detectMobileViewport() ? 1.25 : 2);
 }
 
 class CanvasManager {
   constructor() {
-    this.entries = new Map(); // HTMLCanvasElement -> { width, height, ctx, maxDpr, dirty, inView }
+    this.entries = new Map(); // HTMLCanvasElement -> { width, height, ctx, maxDpr, dirty, inView, lastDpr }
     this.mobileViewport = detectMobileViewport();
-    this.dpr = computeCappedDpr();
+    this.mobileLite = false;
+    this.dpr = computeCappedDpr(false);
 
     this.observer = typeof ResizeObserver !== 'undefined'
       ? new ResizeObserver((list) => {
@@ -47,13 +49,13 @@ class CanvasManager {
             if (!entry) continue;
             entry.inView = Boolean(item.isIntersecting);
           }
-        }, { rootMargin: '100px 0px' })
+        }, { rootMargin: this.mobileViewport ? '24px 0px' : '100px 0px' })
       : null;
 
     if (typeof window !== 'undefined') {
       window.addEventListener('resize', () => {
         this.mobileViewport = detectMobileViewport();
-        const nextDpr = computeCappedDpr();
+        const nextDpr = computeCappedDpr(this.mobileLite);
         if (nextDpr !== this.dpr) {
           this.dpr = nextDpr;
           for (const entry of this.entries.values()) {
@@ -61,6 +63,19 @@ class CanvasManager {
           }
         }
       }, { passive: true });
+    }
+  }
+
+  setMobileLiteMode(enabled) {
+    const next = Boolean(enabled);
+    if (this.mobileLite === next) return;
+    this.mobileLite = next;
+    const nextDpr = computeCappedDpr(this.mobileLite);
+    if (nextDpr !== this.dpr) {
+      this.dpr = nextDpr;
+      for (const entry of this.entries.values()) {
+        entry.dirty = true;
+      }
     }
   }
 
@@ -137,7 +152,7 @@ class CanvasManager {
 
     const dpr = Math.min(this.dpr, entry.maxDpr || 2);
     let resized = false;
-    if (entry.dirty) {
+    if (entry.dirty || entry.lastDpr !== dpr) {
       const targetW = Math.round(entry.width * dpr);
       const targetH = Math.round(entry.height * dpr);
       if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -145,6 +160,7 @@ class CanvasManager {
         canvas.height = targetH;
       }
       entry.dirty = false;
+      entry.lastDpr = dpr;
       resized = true;
     }
 

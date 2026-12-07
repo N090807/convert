@@ -291,6 +291,11 @@ const vi = {
   'settings.language': 'Ngôn ngữ',
   'settings.fpsLimit': 'Giới hạn FPS',
   'settings.fpsLimitTitle': 'Tốc độ khung hình hiển thị (30 / 60 / 120 FPS)',
+  'settings.perfMode': 'Chế độ giảm tải',
+  'settings.perfModeTitle': 'Tự động tối ưu chống giật lag và rè âm thanh cho điện thoại',
+  'settings.perfAuto': 'Tự động',
+  'settings.perfLite': 'Siêu nhẹ',
+  'settings.perfFull': 'Đầy đủ',
   'settings.theme': 'Chủ đề nền',
   'settings.sustain': 'Ngân dài nốt nhạc',
   'settings.speakerSafe': 'Bảo vệ loa',
@@ -548,7 +553,10 @@ const vi = {
   'toast.appearanceReset': 'Đã khôi phục giao diện mặc định',
   'toast.wallpaperApplied': 'Đã áp dụng hình nền: {name}',
   'toast.wallpaperError': 'Lỗi tải hình nền: {msg}',
-  'toast.fpsChanged': 'Đã đặt giới hạn {fps} FPS'
+  'toast.fpsChanged': 'Đã đặt giới hạn {fps} FPS',
+  'toast.perfModeAuto': 'Chế độ giảm tải: Tự động theo cấu hình máy',
+  'toast.perfModeLite': 'Chế độ Siêu nhẹ: Đã tắt hiệu ứng nặng & tối ưu chống rè',
+  'toast.perfModeFull': 'Chế độ Đầy đủ: Đã tắt giới hạn giảm tải tự động'
 };
 
 const en = {
@@ -828,6 +836,11 @@ const en = {
   'settings.language': 'Language',
   'settings.fpsLimit': 'FPS Limit',
   'settings.fpsLimitTitle': 'Display frame rate cap (30 / 60 / 120 FPS)',
+  'settings.perfMode': 'Performance mode',
+  'settings.perfModeTitle': 'Optimize rendering and audio load to prevent lag and crackling on mobile',
+  'settings.perfAuto': 'Auto',
+  'settings.perfLite': 'Lite',
+  'settings.perfFull': 'Full',
   'settings.theme': 'Theme',
   'settings.sustain': 'Note sustain',
   'settings.speakerSafe': 'Speaker protection',
@@ -1085,7 +1098,10 @@ const en = {
   'toast.appearanceReset': 'Appearance reset to defaults',
   'toast.wallpaperApplied': 'Wallpaper applied: {name}',
   'toast.wallpaperError': 'Failed to load wallpaper: {msg}',
-  'toast.fpsChanged': 'Frame rate set to {fps} FPS'
+  'toast.fpsChanged': 'Frame rate set to {fps} FPS',
+  'toast.perfModeAuto': 'Performance mode: Auto (adaptive)',
+  'toast.perfModeLite': 'Lite mode: Heavy effects paused & anti-crackling enabled',
+  'toast.perfModeFull': 'Full mode: Automatic load shedding disabled'
 };
 
 const ja = {
@@ -1354,6 +1370,11 @@ const ja = {
   'settings.language': '言語',
   'settings.fpsLimit': 'FPS上限',
   'settings.fpsLimitTitle': '描画フレームレート上限 (30 / 60 / 120 FPS)',
+  'settings.perfMode': '負荷軽減モード',
+  'settings.perfModeTitle': 'スマートフォンでのカクつきや音割れを防ぐ負荷軽減モード',
+  'settings.perfAuto': '自動',
+  'settings.perfLite': '軽量',
+  'settings.perfFull': '標準',
   'settings.theme': 'テーマ',
   'settings.sustain': '長音サステイン',
   'settings.speakerSafe': 'スピーカー保護',
@@ -1603,7 +1624,10 @@ const ja = {
   'toast.appearanceReset': '外観を初期設定に戻しました',
   'toast.wallpaperApplied': '壁紙を適用: {name}',
   'toast.wallpaperError': '壁紙の読み込み失敗: {msg}',
-  'toast.fpsChanged': 'FPS上限を {fps} に設定しました'
+  'toast.fpsChanged': 'FPS上限を {fps} に設定しました',
+  'toast.perfModeAuto': '負荷軽減モード: 自動 (端末に合わせて最適化)',
+  'toast.perfModeLite': '軽量モード: 重い演出を停止し音割れ防止を強化しました',
+  'toast.perfModeFull': '標準モード: 自動負荷軽減をオフにしました'
 };
 
 const ko = {
@@ -1872,6 +1896,11 @@ const ko = {
   'settings.language': '언어',
   'settings.fpsLimit': 'FPS 제한',
   'settings.fpsLimitTitle': '화면 프레임 속도 제한 (30 / 60 / 120 FPS)',
+  'settings.perfMode': '성능 최적화',
+  'settings.perfModeTitle': '모바일 끊김 및 소리 깨짐을 방지하는 부하 감소 모드',
+  'settings.perfAuto': '자동',
+  'settings.perfLite': '초경량',
+  'settings.perfFull': '전체',
   'settings.theme': '테마',
   'settings.sustain': '지속음(서스테인)',
   'settings.speakerSafe': '스피커 보호',
@@ -2121,7 +2150,10 @@ const ko = {
   'toast.appearanceReset': '외관이 기본값으로 복원되었습니다',
   'toast.wallpaperApplied': '배경화면 적용: {name}',
   'toast.wallpaperError': '배경화면 로드 실패: {msg}',
-  'toast.fpsChanged': 'FPS 제한을 {fps}으로 설정했습니다'
+  'toast.fpsChanged': 'FPS 제한을 {fps}으로 설정했습니다',
+  'toast.perfModeAuto': '성능 모드: 자동 (기기 사양에 맞춰 최적화)',
+  'toast.perfModeLite': '초경량 모드: 무거운 효과를 끄고 소리 깨짐 방지를 활성화했습니다',
+  'toast.perfModeFull': '전체 모드: 자동 부하 감소를 해제했습니다'
 };
 
 const zh = {
@@ -2390,6 +2422,11 @@ const zh = {
   'settings.language': '语言',
   'settings.fpsLimit': 'FPS 上限',
   'settings.fpsLimitTitle': '画面渲染帧率上限 (30 / 60 / 120 FPS)',
+  'settings.perfMode': '性能减载模式',
+  'settings.perfModeTitle': '针对手机自动优化画面与音频负载，防止卡顿与破音',
+  'settings.perfAuto': '自动',
+  'settings.perfLite': '超轻',
+  'settings.perfFull': '完整',
   'settings.theme': '背景主题',
   'settings.sustain': '长音延音',
   'settings.speakerSafe': '扬声器保护',
@@ -2639,7 +2676,10 @@ const zh = {
   'toast.appearanceReset': '已恢复默认外观',
   'toast.wallpaperApplied': '已应用壁纸: {name}',
   'toast.wallpaperError': '壁纸加载失败: {msg}',
-  'toast.fpsChanged': '帧率上限已设为 {fps} FPS'
+  'toast.fpsChanged': '帧率上限已设为 {fps} FPS',
+  'toast.perfModeAuto': '减载模式: 自动 (根据设备性能动态调节)',
+  'toast.perfModeLite': '超轻模式: 已关闭重度特效并开启防破音优化',
+  'toast.perfModeFull': '完整模式: 已关闭自动减载限制'
 };
 
 export const LOCALES = { vi, en, ja, ko, zh };

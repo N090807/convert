@@ -5,6 +5,15 @@ import { WaterfallFxPool } from '../src/renderer/waterfallFx.js';
 import { renderSkyBoardToContext } from '../src/renderer/skyBoardRenderer.js';
 import { normalizeFpsLimit, shouldRenderFrame } from '../src/utils/framePacer.js';
 import {
+  MobilePerformanceGovernor,
+  computeMobilePolyphonyBudget,
+  computeVoicePriority,
+  detectDevicePerfProfile,
+  isLiteProfileActive,
+  normalizePerfMode
+} from '../src/utils/mobileLoadGovernor.js';
+import { SkyAudioEngine, computeEnsembleGainScale } from '../src/audio/audioEngine.js';
+import {
   normalizeLanguageSetting,
   resolveBrowserLanguage,
   resolveEffectiveLocale
@@ -776,4 +785,182 @@ test('TransportDock setLoopA/setLoopB execute without i18n t() shadowing and syn
 
   // Cleanup shared store state
   store.setState({ song: null, compareWavActive: false, playbackRate: 1 }, null);
+});
+
+test('mobileLoadGovernor profiles devices, avoids 30 FPS false-positives, and escalates/recovers cleanly', () => {
+  assert.equal(normalizePerfMode('LITE'), 'lite');
+  assert.equal(normalizePerfMode('full'), 'full');
+  assert.equal(normalizePerfMode('unknown'), 'auto');
+
+  const lowPhone = detectDevicePerfProfile({
+    innerWidth: 360,
+    innerHeight: 740,
+    maxTouchPoints: 5,
+    hardwareConcurrency: 4,
+    deviceMemory: 3,
+    userAgent: 'Mozilla/5.0 (Linux; Android 13; Mobile)',
+    coarsePointer: true
+  });
+  assert.equal(lowPhone.isMobile, true);
+  assert.equal(lowPhone.tier, 'low');
+  assert.equal(isLiteProfileActive('auto', lowPhone), true);
+  assert.equal(isLiteProfileActive('full', lowPhone), false);
+
+  const midPhone = detectDevicePerfProfile({
+    innerWidth: 412,
+    innerHeight: 915,
+    maxTouchPoints: 5,
+    hardwareConcurrency: 8,
+    deviceMemory: 8,
+    userAgent: 'Mozilla/5.0 (Linux; Android 14; Mobile)',
+    coarsePointer: true
+  });
+  assert.equal(midPhone.isMobile, true);
+  assert.equal(midPhone.tier, 'mid');
+  assert.equal(isLiteProfileActive('auto', midPhone), true);
+
+  const desktop = detectDevicePerfProfile({
+    innerWidth: 1920,
+    innerHeight: 1080,
+    maxTouchPoints: 0,
+    hardwareConcurrency: 12,
+    deviceMemory: 16,
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+    coarsePointer: false
+  });
+  assert.equal(desktop.isMobile, false);
+  assert.equal(desktop.tier, 'high');
+  assert.equal(isLiteProfileActive('auto', desktop), false);
+  assert.equal(isLiteProfileActive('lite', desktop), true);
+
+  // Voice priority & polyphony budgets
+  assert.ok(
+    computeVoicePriority({ isLive: true }) >
+    computeVoicePriority({ isFocusedLayer: true }) &&
+    computeVoicePriority({ isFocusedLayer: true }) >
+    computeVoicePriority({ layerIndex: 0, keyIndex: 10 }) &&
+    computeVoicePriority({ layerIndex: 0, keyIndex: 10 }) >
+    computeVoicePriority({ layerIndex: 2, keyIndex: 2 }) &&
+    computeVoicePriority({ layerIndex: 2, keyIndex: 2 }) >
+    computeVoicePriority({ layerIndex: 2, keyIndex: 13 })
+  );
+  assert.equal(computeMobilePolyphonyBudget({ liteActive: true, tier: 'low', shedLevel: 0 }), 12);
+  assert.equal(computeMobilePolyphonyBudget({ liteActive: true, tier: 'low', shedLevel: 2 }), 9);
+  assert.equal(computeMobilePolyphonyBudget({ liteActive: false, isMobile: false, speakerSafeMode: false }), 42);
+
+  // 30 FPS pacer immunity: 33.3ms frame gaps with 3ms work must NEVER trigger shedding
+  const gov = new MobilePerformanceGovernor(lowPhone);
+  let tMs = 1000;
+  for (let i = 0; i < 120; i++) {
+    tMs += 33.33;
+    gov.recordRenderedFrame({ perfNow: tMs, workMs: 3.0, fpsLimit: 30, isPlaying: true, isRecording: false });
+  }
+  assert.equal(gov.shedLevel, 0, '30 FPS steady light work must not false-trigger shedding');
+
+  // Sustained heavy frame work escalates 0 -> 1 -> 2
+  for (let i = 0; i < 45; i++) {
+    tMs += 26;
+    gov.recordRenderedFrame({ perfNow: tMs, workMs: 18, fpsLimit: 60, isPlaying: true, isRecording: false });
+  }
+  assert.ok(gov.shedLevel >= 1, 'sustained heavy work should escalate to shedLevel >= 1');
+  const dir1 = gov.resolveDirectives({
+    perfMode: 'auto',
+    bgEffect: 'sakura',
+    bgAudioReactive: true,
+    particlesEnabled: true,
+    viewMode: 'multi',
+    focusLayer: -1,
+    isPlaying: true,
+    isRecording: false
+  });
+  assert.equal(dir1.effectiveBgEffect, 'none');
+  assert.equal(dir1.effectiveParticles, false);
+  assert.equal(dir1.dprCap, 1.0);
+
+  for (let i = 0; i < 55; i++) {
+    tMs += 30;
+    gov.recordRenderedFrame({ perfNow: tMs, workMs: 19, fpsLimit: 60, isPlaying: true, isRecording: false });
+  }
+  assert.equal(gov.shedLevel, 2, 'continued overload should escalate to shedLevel 2');
+  const dir2 = gov.resolveDirectives({
+    perfMode: 'auto',
+    bgEffect: 'stars',
+    bgAudioReactive: true,
+    particlesEnabled: true,
+    viewMode: 'multi',
+    focusLayer: -1,
+    isPlaying: true,
+    isRecording: false
+  });
+  assert.equal(dir2.suppressSecondaryApproach, true);
+  assert.equal(dir2.timelineMinIntervalMs, 110);
+
+  // Full mode immediately resets shedding
+  gov.setPerfMode('full');
+  assert.equal(gov.shedLevel, 0);
+
+  // Hysteresis recovery back down after sustained light work (>4s)
+  gov.setPerfMode('auto');
+  gov.shedLevel = 1;
+  gov.emaWorkMs = 3.0;
+  gov.emaGapMs = 16.7;
+  for (let i = 0; i < 270; i++) {
+    tMs += 16.7;
+    gov.recordRenderedFrame({ perfNow: tMs, workMs: 2.5, fpsLimit: 60, isPlaying: true, isRecording: false });
+  }
+  assert.equal(gov.shedLevel, 0, 'sustained light load >4s should smoothly recover shedLevel to 0');
+});
+
+test('SkyAudioEngine mobile anti-crackling: headroom curve, unison dedup, priority shedding, and DSP bypass', () => {
+  // Desktop headroom curve unchanged; mobileLite headroom curve provides extra micro-speaker margin
+  assert.equal(computeEnsembleGainScale(2, false), 1.0);
+  assert.ok(computeEnsembleGainScale(8, true) < computeEnsembleGainScale(8, false));
+  assert.ok(computeEnsembleGainScale(20, true) >= 0.36);
+
+  const engine = new SkyAudioEngine();
+  engine.setMobileAudioProfile({ liteActive: true, tier: 'low', shedLevel: 0 });
+  assert.equal(engine.maxVoices, 12);
+
+  // 12ms unison deduplication
+  assert.equal(engine.shouldSkipMobileUnison('grandpiano:7:0', 1.000), false);
+  assert.equal(engine.shouldSkipMobileUnison('grandpiano:7:0', 1.008), true);
+  assert.equal(engine.shouldSkipMobileUnison('grandpiano:7:0', 1.030), false);
+
+  // Priority voice headroom drops simultaneous low-priority chord filler without stealing higher-priority melody/live voices
+  engine.maxVoices = 4;
+  engine.activeSources.clear();
+  for (let i = 0; i < 4; i++) {
+    engine.activeSources.add({
+      priority: i === 0 ? 100 : 75,
+      isLive: i === 0,
+      isSustained: false,
+      startTime: 2.00,
+      stopping: false,
+      gain: null,
+      nodes: []
+    });
+  }
+  // Low-priority secondary ornament firing in the same 45ms chord burst should be cleanly dropped
+  assert.equal(engine.ensureVoiceHeadroom(34, 2.01, false), false);
+  assert.equal(engine.activeSources.size, 4);
+
+  // Live user touch (priority 100) MUST still steal a non-live voice and succeed
+  assert.equal(engine.ensureVoiceHeadroom(100, 2.01, true), true);
+  assert.equal(engine.activeSources.size, 3);
+  assert.ok([...engine.activeSources].some((v) => v.isLive), 'live voice must remain protected');
+
+  // Emergency shedLevel 2 bypasses reverb send gain without flipping user reverbEnabled preference
+  engine.reverbEnabled = true;
+  engine.reverbPreset = 'forest';
+  engine.reverbWet = 35;
+  assert.ok(engine.getEffectiveReverbSendGain() > 0);
+  engine.setMobileAudioProfile({ liteActive: true, tier: 'low', shedLevel: 2 });
+  assert.equal(engine.getEffectiveReverbSendGain(), 0);
+  assert.equal(engine.reverbEnabled, true);
+
+  // Analyser inactive returns false and zeroes target buffer
+  const buf = new Uint8Array([99, 88, 77, 66]);
+  engine.setAnalyserActive(false);
+  assert.equal(engine.getFrequencyData(buf), false);
+  assert.deepEqual([...buf], [0, 0, 0, 0]);
 });

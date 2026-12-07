@@ -35,6 +35,7 @@ const DEFAULT_SETTINGS = {
   bgBuiltinId: '',
   bgSlideshowSec: 30,
   bgUserCustomized: false,
+  bgEffectUserCustomized: false,
   bgEffect: 'stars',
   bgEffectDensity: 100,
   bgEffectSpeed: 100,
@@ -72,6 +73,8 @@ const DEFAULT_SETTINGS = {
   videoResolution: '1080p',
   videoFps: 30,
   fpsLimit: 60,
+  perfMode: 'auto',
+  mobileLiteDefaultsApplied: false,
   language: 'auto',
   countdownSec: 3
 };

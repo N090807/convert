@@ -31,6 +31,7 @@ import {
   getKeyboardLayout
 } from './config/skyConstants.js';
 import { getInstrumentDisplayName, isInstrumentSustainable, resolveBuiltinInstrument } from './config/instruments.js';
+import { getBuiltinBackgroundById } from './config/backgrounds.js';
 import { DEFAULT_ACCENT_RGB } from './config/palette.js';
 import { store, getEffectiveViewMode } from './state/store.js';
 import { loadSettings, saveSettings } from './state/persistence.js';
@@ -51,6 +52,12 @@ import { workerClient } from './workers/workerClient.js';
 import { waitNextPaint, yieldToMain } from './utils/asyncYield.js';
 import { initGlobalErrorBoundary, reportRuntimeError } from './utils/errorBoundary.js';
 import { normalizeFpsLimit, shouldRenderFrame } from './utils/framePacer.js';
+import {
+  MobilePerformanceGovernor,
+  detectDevicePerfProfile,
+  isLiteProfileActive,
+  normalizePerfMode
+} from './utils/mobileLoadGovernor.js';
 import { initI18n, normalizeLanguageSetting, setLanguage as applyI18nLanguage, t } from './i18n/index.js';
 import { canvasManager } from './renderer/canvasManager.js';
 import { StarfieldRenderer } from './renderer/starfieldRenderer.js';
@@ -288,6 +295,7 @@ function gatherElements() {
     transposeUpBtn: byId('transposeUpBtn'),
     languageSelect: byId('languageSelect'),
     fpsLimitGroup: byId('fpsLimitGroup'),
+    perfModeGroup: byId('perfModeGroup'),
     themeSelect: byId('themeSelect'),
     approachToggleChk: byId('approachToggleChk'),
     particlesChk: byId('particlesChk'),
@@ -542,8 +550,39 @@ function bootstrap() {
   const saved = loadSettings();
   const initialLang = normalizeLanguageSetting(saved.language);
   const initialFps = normalizeFpsLimit(saved.fpsLimit);
+  const devicePerfProfile = detectDevicePerfProfile();
+  const perfGovernor = new MobilePerformanceGovernor(devicePerfProfile);
+  const initialPerfMode = normalizePerfMode(saved.perfMode);
+  perfGovernor.setPerfMode(initialPerfMode);
+  const initialLiteActive = isLiteProfileActive(initialPerfMode, devicePerfProfile);
+
+  // Apply gentle anti-lag / anti-crackling defaults once on untouched mobile installs
+  // (never overwrites subsequent manual toggles by the user)
+  let initBgEffect = saved.bgEffect;
+  let initBgAudioReactive = saved.bgAudioReactive;
+  let initParticles = saved.particlesEnabled;
+  let initReverbRaw = saved.reverbEnabled;
+  let initStereoStage = saved.stereoAutoStage;
+  if (initialLiteActive && !saved.mobileLiteDefaultsApplied) {
+    if (!saved.bgEffectUserCustomized) initBgEffect = 'none';
+    initBgAudioReactive = false;
+    initParticles = false;
+    initReverbRaw = false;
+    initStereoStage = false;
+    saveSettings({
+      mobileLiteDefaultsApplied: true,
+      bgAudioReactive: false,
+      particlesEnabled: false,
+      reverbEnabled: false,
+      stereoAutoStage: false
+    });
+  }
+
+  document.documentElement.classList.toggle('mobile-lite', initialLiteActive);
+  canvasManager.setMobileLiteMode(initialLiteActive);
+
   initI18n(initialLang);
-  const initialReverbEnabled = saved.reverbEnabled !== false && saved.reverbPreset !== 'off' && (saved.reverbWet ?? 30) > 0;
+  const initialReverbEnabled = initReverbRaw !== false && saved.reverbPreset !== 'off' && (saved.reverbWet ?? 30) > 0;
   store.setState({
     viewMode: saved.viewMode,
     showApproach: saved.showApproach,
@@ -552,7 +591,7 @@ function bootstrap() {
     reverbEnabled: initialReverbEnabled,
     reverbPreset: saved.reverbPreset,
     reverbWet: saved.reverbWet,
-    stereoAutoStage: saved.stereoAutoStage,
+    stereoAutoStage: initStereoStage,
     transposeSemitones: saved.transposeSemitones,
     masterVolume: saved.masterVolume,
     playbackRate: saved.playbackRate,
@@ -561,10 +600,11 @@ function bootstrap() {
     bgBuiltinId: saved.bgBuiltinId || '',
     bgSlideshowSec: saved.bgSlideshowSec ?? 30,
     bgUserCustomized: Boolean(saved.bgUserCustomized),
-    bgEffect: saved.bgEffect,
+    bgEffectUserCustomized: Boolean(saved.bgEffectUserCustomized),
+    bgEffect: initBgEffect,
     bgEffectDensity: saved.bgEffectDensity,
     bgEffectSpeed: saved.bgEffectSpeed,
-    bgAudioReactive: saved.bgAudioReactive,
+    bgAudioReactive: initBgAudioReactive,
     bgCustomTop: saved.bgCustomTop,
     bgCustomBottom: saved.bgCustomBottom,
     bgDim: saved.bgDim,
@@ -573,7 +613,7 @@ function bootstrap() {
     uiCardOpacity: saved.uiCardOpacity,
     uiCardBlur: saved.uiCardBlur,
     uiCardRadius: saved.uiCardRadius,
-    particlesEnabled: saved.particlesEnabled,
+    particlesEnabled: initParticles,
     spectrumEnabled: saved.spectrumEnabled,
     adaptBoardShape: saved.adaptBoardShape,
     keyboardLayout: saved.keyboardLayout,
@@ -596,22 +636,29 @@ function bootstrap() {
     videoResolution: saved.videoResolution,
     videoFps: saved.videoFps === 60 ? 60 : 30,
     fpsLimit: initialFps,
+    perfMode: initialPerfMode,
     language: initialLang,
     countdownSec: saved.countdownSec
   }, null);
 
   const engine = new SkyAudioEngine();
+  engine.setMobileAudioProfile({
+    liteActive: initialLiteActive,
+    tier: devicePerfProfile.tier,
+    shedLevel: 0
+  });
   engine.setMasterVolume(saved.masterVolume);
   engine.setPlaybackRate(saved.playbackRate);
   engine.setGlobalSustain(saved.globalSustainEnabled);
   engine.setSpeakerSafeMode(saved.speakerSafeMode !== false);
   engine.setReverbPreset(saved.reverbPreset, saved.reverbWet);
   engine.setReverb(initialReverbEnabled);
-  engine.setStereoAutoStage(saved.stereoAutoStage);
+  engine.setStereoAutoStage(initStereoStage);
   engine.setTranspose(saved.transposeSemitones);
   engine.setPracticeWaitMode(saved.practiceWaitMode, -1);
 
   const starfield = new StarfieldRenderer(el.skyBg);
+  starfield.setEffect(initBgEffect);
   applyThemeToDocument(saved.themeId, starfield);
 
   const interaction = new BoardInteractionManager(engine);
@@ -697,6 +744,74 @@ function bootstrap() {
       store.setState({ fpsLimit }, 'settings:changed');
       saveSettings({ fpsLimit });
       showToast(t('toast.fpsChanged', { fps: fpsLimit }), { type: 'info', duration: 1600 });
+    },
+
+    isMobileLiteActive() {
+      return perfGovernor.isLiteActive(store.getState().perfMode);
+    },
+
+    setPerfMode(rawMode) {
+      const perfMode = normalizePerfMode(rawMode);
+      perfGovernor.setPerfMode(perfMode);
+      const liteActive = isLiteProfileActive(perfMode, devicePerfProfile);
+      document.documentElement.classList.toggle('mobile-lite', liteActive);
+      canvasManager.setMobileLiteMode(liteActive);
+
+      const cur = store.getState();
+      if (perfMode === 'lite') {
+        engine.setMobileAudioProfile({
+          liteActive: true,
+          tier: devicePerfProfile.tier,
+          shedLevel: perfGovernor.shedLevel
+        });
+        engine.setReverb(false);
+        engine.setStereoAutoStage(false);
+        starfield.setEffect('none');
+        const litePatch = {
+          perfMode: 'lite',
+          bgEffect: 'none',
+          bgEffectUserCustomized: false,
+          bgAudioReactive: false,
+          particlesEnabled: false,
+          reverbEnabled: false,
+          stereoAutoStage: false
+        };
+        store.setState(litePatch, 'settings:changed');
+        saveSettings({ ...litePatch, mobileLiteDefaultsApplied: true });
+        appearance?.syncUI?.();
+        showToast(t('toast.perfModeLite'), { type: 'info', duration: 2400 });
+        return;
+      }
+
+      if (perfMode === 'full') {
+        perfGovernor.reset();
+        engine.setMobileAudioProfile({
+          liteActive: false,
+          tier: devicePerfProfile.tier,
+          shedLevel: 0
+        });
+        const fullPatch = { perfMode: 'full' };
+        if (!cur.bgEffectUserCustomized && cur.bgEffect === 'none') {
+          const matchedBg = getBuiltinBackgroundById(cur.bgBuiltinId);
+          fullPatch.bgEffect = matchedBg ? matchedBg.effect : 'stars';
+          starfield.setEffect(fullPatch.bgEffect);
+        }
+        store.setState(fullPatch, 'settings:changed');
+        saveSettings(fullPatch);
+        appearance?.syncUI?.();
+        showToast(t('toast.perfModeFull'), { type: 'info', duration: 2200 });
+        return;
+      }
+
+      engine.setMobileAudioProfile({
+        liteActive,
+        tier: devicePerfProfile.tier,
+        shedLevel: perfGovernor.shedLevel
+      });
+      store.setState({ perfMode: 'auto' }, 'settings:changed');
+      saveSettings({ perfMode: 'auto' });
+      appearance?.syncUI?.();
+      showToast(t('toast.perfModeAuto'), { type: 'info', duration: 2000 });
     },
 
     closeHeaderMenus() {
@@ -1974,15 +2089,26 @@ function bootstrap() {
   const perLayerNotesPool = [];
   const mergedNotesPool = [];
   const noteEntryPool = [];
+  const secondaryHitOnlyPool = [];
   let layerIsActiveBuf = new Uint8Array(16);
   let lastPacedPerf = 0;
   let lastBgPerf = 0;
+  let lastTimelinePerf = 0;
+  let lastStripPerf = 0;
   let lastFramePerf = 0;
   let emaFrameMs = 16.6;
   let frameCount = 0;
   let idleDirtyVersion = 0;
   let lastIdleSig = '';
-  const bumpIdleDirty = () => { idleDirtyVersion++; };
+  let lastSyncedAudioLite = initialLiteActive;
+  let lastSyncedAudioShed = 0;
+  let lastSyncedAnalyserOn = false;
+  let lastSyncedStarEffect = initBgEffect;
+  const bumpIdleDirty = () => {
+    idleDirtyVersion++;
+    lastTimelinePerf = 0;
+    lastStripPerf = 0;
+  };
   store.on('song:loaded', bumpIdleDirty);
   store.on('layer:updated', bumpIdleDirty);
   store.on('layers:reset', bumpIdleDirty);
@@ -2013,6 +2139,8 @@ function bootstrap() {
       lastPacedPerf = perfNow;
     }
 
+    const frameWorkStart = performance.now();
+
     if (lastFramePerf > 0) {
       const dt = perfNow - lastFramePerf;
       if (dt > 0 && dt < 200) {
@@ -2022,30 +2150,57 @@ function bootstrap() {
     lastFramePerf = perfNow;
     frameCount++;
 
+    const perfDir = perfGovernor.resolveDirectives({ ...s, isPlaying: engine.isPlaying });
+    if (perfDir.liteActive !== lastSyncedAudioLite || perfDir.shedLevel !== lastSyncedAudioShed) {
+      lastSyncedAudioLite = perfDir.liteActive;
+      lastSyncedAudioShed = perfDir.shedLevel;
+      engine.setMobileAudioProfile({
+        liteActive: perfDir.liteActive,
+        tier: devicePerfProfile.tier,
+        shedLevel: perfDir.shedLevel
+      });
+    }
+
+    const needAnalyser = Boolean(
+      (perfDir.effectiveBgAudioReactive && perfDir.effectiveBgEffect !== 'none') ||
+      ((s.isRecording || s.phoneStudio) && s.spectrumEnabled)
+    );
+    if (needAnalyser !== lastSyncedAnalyserOn) {
+      lastSyncedAnalyserOn = needAnalyser;
+      engine.setAnalyserActive(needAnalyser);
+    }
+
+    if (perfDir.effectiveBgEffect !== lastSyncedStarEffect) {
+      lastSyncedStarEffect = perfDir.effectiveBgEffect;
+      starfield.setEffect(perfDir.effectiveBgEffect);
+    }
+
     const isMobile = canvasManager.isMobileViewport();
     const soundActive = engine.isActivelyProducingSound() || interaction.hasAnyActiveInput();
     // Throttle cross-thread FFT reads (~20fps) to avoid blocking WebAudio render thread
     const fftDiv = targetFps >= 120 ? 6 : (targetFps <= 30 ? 2 : 3);
-    if (s.bgAudioReactive && soundActive) {
+    if (perfDir.effectiveBgAudioReactive && perfDir.effectiveBgEffect !== 'none' && soundActive) {
       if ((frameCount % fftDiv) === 0 && engine.getFrequencyData(spectrumFreqBuf)) {
         let sum = 0;
         for (let i = 0; i < 24; i++) sum += spectrumFreqBuf[i];
         starfield.setAudioLevel(sum / (24 * 210));
       }
-    } else {
+    } else if (starfield.audioLevel > 0.001) {
       starfield.setAudioLevel(0);
     }
 
     const layerLen = s.song?.layers?.length || 0;
-    const bgMinIntervalMs = s.isRecording
-      ? 0
-      : ((isMobile || targetFps <= 30 || (soundActive && layerLen >= 6) || emaFrameMs > 28) ? 31.2 : 14.5);
-    if (bgMinIntervalMs === 0 || lastBgPerf === 0 || (perfNow - lastBgPerf) >= bgMinIntervalMs) {
-      lastBgPerf = perfNow;
-      try {
-        starfield.render(perfNow);
-      } catch (err) {
-        reportRuntimeError('starfield.render', err);
+    if (perfDir.effectiveBgEffect !== 'none') {
+      const bgMinIntervalMs = s.isRecording
+        ? 0
+        : ((isMobile || perfDir.liteActive || targetFps <= 30 || (soundActive && layerLen >= 6) || emaFrameMs > 28) ? 31.2 : 14.5);
+      if (bgMinIntervalMs === 0 || lastBgPerf === 0 || (perfNow - lastBgPerf) >= bgMinIntervalMs) {
+        lastBgPerf = perfNow;
+        try {
+          starfield.render(perfNow);
+        } catch (err) {
+          reportRuntimeError('starfield.render', err);
+        }
       }
     }
 
@@ -2055,6 +2210,13 @@ function bootstrap() {
       } catch (err) {
         reportRuntimeError('composer.render', err);
       }
+      perfGovernor.recordRenderedFrame({
+        perfNow,
+        workMs: performance.now() - frameWorkStart,
+        fpsLimit: targetFps,
+        isPlaying: engine.isPlaying,
+        isRecording: Boolean(s.isRecording)
+      });
       return;
     }
 
@@ -2065,11 +2227,19 @@ function bootstrap() {
     if (s.song) {
       const nowMs = engine.getCurrentTimeMs();
       transport.syncTimeDisplay(nowMs);
-      renderTimeline(el.timelineCanvas, nowMs, s.song, s.timelineBitmap, {
-        loopA: s.loopA,
-        loopB: s.loopB,
-        loopEnabled: s.loopEnabled
-      });
+      const shouldDrawTimeline =
+        perfDir.timelineMinIntervalMs <= 0 ||
+        !engine.isPlaying ||
+        lastTimelinePerf === 0 ||
+        (perfNow - lastTimelinePerf) >= perfDir.timelineMinIntervalMs;
+      if (shouldDrawTimeline) {
+        lastTimelinePerf = perfNow;
+        renderTimeline(el.timelineCanvas, nowMs, s.song, s.timelineBitmap, {
+          loopA: s.loopA,
+          loopB: s.loopB,
+          loopEnabled: s.loopEnabled
+        });
+      }
       youtubeHud.updateProgress(nowMs);
 
       // Update live synchronized lyrics
@@ -2110,6 +2280,8 @@ function bootstrap() {
       const approachScaled = APPROACH_MS * engine.playbackRate;
       const hitScaled = HIT_FADE_MS * engine.playbackRate;
       const notes = s.song.notes;
+      const needFutureNotes = Boolean(s.showApproach || s.practiceActive || s.isRecording);
+      const upperNoteWindowMs = needFutureNotes ? approachScaled : 0;
 
       const sustainLookback = Math.max(
         hitScaled,
@@ -2117,7 +2289,7 @@ function bootstrap() {
         (s.song.maxNoteDurationMs || 0) + 120
       );
       const minT = nowMs - sustainLookback;
-      const maxT = nowMs + Math.max(approachScaled, ACTIVITY_LOOKAHEAD_MS * engine.playbackRate);
+      const maxT = nowMs + Math.max(upperNoteWindowMs, ACTIVITY_LOOKAHEAD_MS * engine.playbackRate);
       let idx = engine.findNoteIndex(minT);
 
       const layerCount = s.song.layers.length;
@@ -2157,7 +2329,7 @@ function bootstrap() {
           layerIsActive[n.layer] = 1;
         }
 
-        if (isCurrentlyHeld || (dtMs >= -hitScaled && dtMs <= approachScaled)) {
+        if (isCurrentlyHeld || (dtMs >= -hitScaled && dtMs <= upperNoteWindowMs)) {
           let entry = noteEntryPool[entryPoolIdx];
           if (!entry) {
             entry = { note: null, dtMs: 0, layer: null };
@@ -2193,10 +2365,19 @@ function bootstrap() {
         }
       } else {
         if (!s.isRecording && stageNoteStrip) {
-          try {
-            stageNoteStrip.render(perfNow, nowMs, s);
-          } catch (err) {
-            reportRuntimeError('stageNoteStrip.render', err);
+          const shouldDrawStrip =
+            perfDir.stripMinIntervalMs <= 0 ||
+            !engine.isPlaying ||
+            Boolean(stageNoteStrip.drag) ||
+            lastStripPerf === 0 ||
+            (perfNow - lastStripPerf) >= perfDir.stripMinIntervalMs;
+          if (shouldDrawStrip) {
+            lastStripPerf = perfNow;
+            try {
+              stageNoteStrip.render(perfNow, nowMs, s);
+            } catch (err) {
+              reportRuntimeError('stageNoteStrip.render', err);
+            }
           }
         }
         try {
@@ -2222,9 +2403,18 @@ function bootstrap() {
               }
 
               const layerObj = s.song.layers[l];
+              const suppressCardApproach = Boolean(perfDir.suppressSecondaryApproach && !isSingleOrFree && l !== practiceLayerIdx);
+              let cardNotes = perLayerNotes[l];
+              if (suppressCardApproach && cardNotes.length > 0) {
+                secondaryHitOnlyPool.length = 0;
+                for (let ni = 0; ni < cardNotes.length; ni++) {
+                  if (cardNotes[ni].dtMs <= 0) secondaryHitOnlyPool.push(cardNotes[ni]);
+                }
+                cardNotes = secondaryHitOnlyPool;
+              }
               renderSkyBoard(cardObj.canvas, {
-                notesWindow: perLayerNotes[l],
-                showApproach: s.showApproach,
+                notesWindow: cardNotes,
+                showApproach: suppressCardApproach ? false : s.showApproach,
                 approachWindowMs: approachScaled,
                 hitFadeMs: hitScaled,
                 mergedMode: false,
@@ -2240,7 +2430,7 @@ function bootstrap() {
                 maxKeyUsed: layerObj.maxKeyUsed,
                 waitingKeys: l === practiceLayerIdx ? s.waitingKeys : null,
                 practiceMode: l === practiceLayerIdx,
-                particlesEnabled: s.particlesEnabled,
+                particlesEnabled: perfDir.effectiveParticles,
                 nowPerf: perfNow
               });
             }
@@ -2268,7 +2458,7 @@ function bootstrap() {
               showKeyLabels: s.showKeyLabels,
               keyLabels: activeKeyLabels,
               waitingKeys: s.waitingKeys,
-              particlesEnabled: s.particlesEnabled,
+              particlesEnabled: perfDir.effectiveParticles,
               nowPerf: perfNow
             });
           }
@@ -2291,6 +2481,14 @@ function bootstrap() {
           reportRuntimeError('videoRecorder.render', err);
         }
       }
+
+      perfGovernor.recordRenderedFrame({
+        perfNow,
+        workMs: performance.now() - frameWorkStart,
+        fpsLimit: targetFps,
+        isPlaying: engine.isPlaying,
+        isRecording: Boolean(s.isRecording)
+      });
     }
   }
 

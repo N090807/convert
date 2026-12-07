@@ -19,9 +19,29 @@ import {
 } from '../state/persistence.js';
 import { yieldToMain } from '../utils/asyncYield.js';
 import { fetchWithTimeout } from '../utils/safeFetch.js';
+import { detectDevicePerfProfile } from '../utils/mobileLoadGovernor.js';
+import { prewarmLoopableSamples } from './sampleLooper.js';
 
 const AUDIO_FILE_RE = /^(\d{1,2})\.(mp3|wav|ogg|m4a|flac)$/i;
 const AURORA_VARIANT_KEYS = ['aurora', 'aurora_eh', 'aurora_oo'];
+
+function isDecodeConstrainedDevice() {
+  const profile = detectDevicePerfProfile();
+  return Boolean(profile.isMobile || profile.tier === 'low');
+}
+
+async function runBoundedPool(items, concurrency, worker) {
+  if (!Array.isArray(items) || items.length === 0) return;
+  const limit = Math.max(1, Math.min(concurrency, items.length));
+  let cursor = 0;
+  const workers = Array.from({ length: limit }, async () => {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      await worker(items[idx], idx);
+    }
+  });
+  await Promise.all(workers);
+}
 
 export class SampleLoader {
   constructor() {
@@ -214,20 +234,37 @@ export class SampleLoader {
       }
 
       let okCount = 0;
-      await Promise.all(builtin.files.map(async (fileName, k) => {
+      const constrained = isDecodeConstrainedDevice();
+      const fileConcurrency = constrained ? 3 : 8;
+      const sustainCfg = builtin.sustain || null;
+      const shouldPrewarm = Boolean(sustainCfg && sustainCfg.loopMode !== 'none');
+      const prewarmEntries = [];
+
+      await runBoundedPool(builtin.files, fileConcurrency, async (fileName, k) => {
         const url = `./instruments/${encodeURIComponent(builtin.folder)}/${encodeURIComponent(fileName)}`;
         const decoded = await this.fetchAndDecodeUrl(ctx, url);
         if (decoded) {
           this.sampleMap.set(`${targetKey}/${k}`, decoded);
           okCount++;
+          if (shouldPrewarm) {
+            const noteLoop = sustainCfg?.noteLoops?.[k] || null;
+            const loopHint = noteLoop
+              ? { start: noteLoop.start, end: noteLoop.end, crossfade: sustainCfg.loopCrossfade || 0.08 }
+              : null;
+            prewarmEntries.push({ buffer: decoded, loopHint });
+          }
         }
         if (onFileDone) onFileDone(builtin.displayName || builtin.id);
-      }));
+        if (constrained) await yieldToMain();
+      });
 
       if (okCount > 0) {
         this.loadedInstruments.add(targetKey);
         this.loadedInstrumentNames.set(targetKey, builtin.id);
         this.touchBuiltinLru(targetKey);
+        if (shouldPrewarm && prewarmEntries.length > 0) {
+          prewarmLoopableSamples(prewarmEntries, ctx, yieldToMain).catch(() => {});
+        }
         return true;
       }
       return false;
@@ -280,8 +317,9 @@ export class SampleLoader {
     };
 
     let loadedCount = 0;
+    const instConcurrency = isDecodeConstrainedDevice() ? 2 : 4;
 
-    await Promise.all(unique.map(async (instName) => {
+    await runBoundedPool(unique, instConcurrency, async (instName) => {
       const builtin = resolveBuiltinInstrument(instName);
       if (builtin) {
         this.touchBuiltinLru(builtin.id.toLowerCase());
@@ -297,7 +335,9 @@ export class SampleLoader {
       }
 
       let okForInst = 0;
-      await Promise.all(Array.from({ length: 15 }, async (_, k) => {
+      const keyIndices = Array.from({ length: 15 }, (_, k) => k);
+      const fileConcurrency = isDecodeConstrainedDevice() ? 3 : 8;
+      await runBoundedPool(keyIndices, fileConcurrency, async (k) => {
         const urls = [
           `./instruments/${instName}/${k}.mp3`,
           `./assets/audio/${instName}/${k}.mp3`,
@@ -315,14 +355,14 @@ export class SampleLoader {
             break;
           }
         }
-      }));
+      });
 
       if (okForInst > 0) {
         this.loadedInstruments.add(keyPrefix);
         this.loadedInstrumentNames.set(keyPrefix, instName);
         loadedCount++;
       }
-    }));
+    });
 
     this.pruneUnusedBuiltins(unique, 20);
     return loadedCount;
@@ -410,7 +450,9 @@ export class SampleLoader {
     let decodedCount = 0;
     let processed = 0;
     const instrumentsFound = new Set();
-    const BATCH_SIZE = 8;
+    const constrained = isDecodeConstrainedDevice();
+    const BATCH_SIZE = constrained ? 3 : 8;
+    const prewarmEntries = [];
 
     for (let i = 0; i < records.length; i += BATCH_SIZE) {
       const batch = records.slice(i, i + BATCH_SIZE);
@@ -430,6 +472,9 @@ export class SampleLoader {
               this.loadedInstrumentNames.set(rec.instLower, rec.instName);
             }
           }
+          if (isInstrumentSustainable(rec.instName || rec.instLower)) {
+            prewarmEntries.push({ buffer: buf, loopHint: null });
+          }
           decodedCount++;
         } catch (_) {}
       }));
@@ -438,6 +483,10 @@ export class SampleLoader {
         onProgress({ done: processed, total: records.length, pct });
       }
       await yieldToMain();
+    }
+
+    if (prewarmEntries.length > 0) {
+      prewarmLoopableSamples(prewarmEntries, ctx, yieldToMain).catch(() => {});
     }
 
     return { decodedCount, instrumentsFound: [...instrumentsFound] };

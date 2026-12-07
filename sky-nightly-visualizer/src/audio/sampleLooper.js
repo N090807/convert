@@ -10,9 +10,10 @@ const loopSampleCache = new WeakMap();
  * @param {AudioBuffer} rawBuffer
  * @param {BaseAudioContext} targetCtx
  * @param {{ start: number, end: number, crossfade?: number } | null} [loopHint]
- * @returns {{ buffer: AudioBuffer, loopStart: number, loopEnd: number }}
+ * @param {boolean} [allowSyncBuild=true] When false, returns non-looping rawBuffer on cache miss instead of stalling audio scheduling.
+ * @returns {{ buffer: AudioBuffer, loopStart: number, loopEnd: number, canLoop: boolean }}
  */
-export function getLoopableSample(rawBuffer, targetCtx, loopHint = null) {
+export function getLoopableSample(rawBuffer, targetCtx, loopHint = null, allowSyncBuild = true) {
   const hintKey = loopHint && Number.isFinite(loopHint.start) && Number.isFinite(loopHint.end)
     ? `${loopHint.start}:${loopHint.end}:${loopHint.crossfade || 0.05}`
     : 'auto';
@@ -20,6 +21,14 @@ export function getLoopableSample(rawBuffer, targetCtx, loopHint = null) {
   let perBufMap = loopSampleCache.get(rawBuffer);
   if (perBufMap && perBufMap.has(hintKey)) {
     return perBufMap.get(hintKey);
+  }
+  if (!allowSyncBuild) {
+    return {
+      buffer: rawBuffer,
+      loopStart: 0,
+      loopEnd: 0,
+      canLoop: false
+    };
   }
   if (!perBufMap) {
     perBufMap = new Map();
@@ -113,7 +122,8 @@ export function getLoopableSample(rawBuffer, targetCtx, loopHint = null) {
     const fallback = {
       buffer: rawBuffer,
       loopStart: loopStartSample / sr,
-      loopEnd: Math.max((loopStartSample + 64) / sr, loopEndSample / sr)
+      loopEnd: Math.max((loopStartSample + 64) / sr, loopEndSample / sr),
+      canLoop: true
     };
     perBufMap.set(hintKey, fallback);
     return fallback;
@@ -141,8 +151,31 @@ export function getLoopableSample(rawBuffer, targetCtx, loopHint = null) {
   const result = {
     buffer: outBuf,
     loopStart: loopStartSample / sr,
-    loopEnd: loopEndSample / sr
+    loopEnd: loopEndSample / sr,
+    canLoop: true
   };
   perBufMap.set(hintKey, result);
   return result;
+}
+
+/**
+ * Incrementally pre-build equal-power loop buffers for a sustainable instrument
+ * right after sample decoding so real-time note scheduling hits O(1) cache.
+ * @param {Array<{ buffer: AudioBuffer, loopHint?: { start: number, end: number, crossfade?: number } | null }>} entries
+ * @param {BaseAudioContext} targetCtx
+ * @param {(() => Promise<void>) | null} [yieldFn]
+ */
+export async function prewarmLoopableSamples(entries, targetCtx, yieldFn = null) {
+  if (!Array.isArray(entries) || entries.length === 0 || !targetCtx) return;
+  for (let i = 0; i < entries.length; i++) {
+    const item = entries[i];
+    if (item && item.buffer) {
+      try {
+        getLoopableSample(item.buffer, targetCtx, item.loopHint || null, true);
+      } catch (_) {}
+    }
+    if (yieldFn && ((i + 1) % 3 === 0)) {
+      await yieldFn();
+    }
+  }
 }

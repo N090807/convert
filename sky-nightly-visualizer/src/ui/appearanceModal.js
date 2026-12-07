@@ -290,7 +290,12 @@ export class AppearanceController {
     const url = getBuiltinBackgroundUrl(bg);
     this.applyWallpaperUrl(url, bg.posX, bg.posY);
 
-    const nextEffect = applyMatchedEffect ? bg.effect : (store.getState().bgEffect || bg.effect);
+    const curState = store.getState();
+    const liteActive = Boolean(this.actions?.isMobileLiteActive?.());
+    const suppressAutoEffect = liteActive && !curState.bgEffectUserCustomized;
+    const nextEffect = suppressAutoEffect
+      ? 'none'
+      : (applyMatchedEffect ? bg.effect : (curState.bgEffect || bg.effect));
     const statePatch = {
       bgSourceMode: mode,
       bgBuiltinId: bg.id,
@@ -306,7 +311,7 @@ export class AppearanceController {
         bgBuiltinId: bg.id,
         bgUserCustomized: true
       };
-      if (persistEffect) storagePatch.bgEffect = nextEffect;
+      if (persistEffect && !suppressAutoEffect) storagePatch.bgEffect = nextEffect;
       saveSettings(storagePatch);
     }
 
@@ -599,7 +604,7 @@ export class AppearanceController {
     });
 
     this.el.bgEffectSelect?.addEventListener('change', (e) => {
-      this.updatePatch({ bgEffect: e.target.value });
+      this.updatePatch({ bgEffect: e.target.value, bgEffectUserCustomized: true });
       e.target.blur();
     });
     this.el.bgDensitySlider?.addEventListener('input', (e) => {
@@ -636,19 +641,24 @@ export class AppearanceController {
       this.stopSlideshowTimer();
       await clearCustomWallpaper();
       const prevId = store.getState().bgBuiltinId;
-      saveSettings({
+      const liteActive = Boolean(this.actions?.isMobileLiteActive?.());
+      const resetPatch = {
         ...DEFAULT_APPEARANCE,
-        bgUserCustomized: false
-      });
+        bgEffect: liteActive ? 'none' : DEFAULT_APPEARANCE.bgEffect,
+        bgAudioReactive: !liteActive,
+        bgUserCustomized: false,
+        bgEffectUserCustomized: false
+      };
+      saveSettings(resetPatch);
       store.setState({
-        ...DEFAULT_APPEARANCE,
+        ...resetPatch,
         hasCustomWallpaper: false
       }, null);
       const freshBg = pickRandomBuiltinBackground(prevId);
       this.activateBuiltinBackground(freshBg, {
         mode: 'random',
         userCustomized: false,
-        applyMatchedEffect: true,
+        applyMatchedEffect: !liteActive,
         persistEffect: false
       });
       showToast(t('toast.appearanceReset'));

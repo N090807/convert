@@ -10,6 +10,7 @@ import { resolveBuiltinInstrument } from '../config/instruments.js';
 import { store } from '../state/store.js';
 import { getCachedSampleStats, saveSettings } from '../state/persistence.js';
 import { normalizeFpsLimit } from '../utils/framePacer.js';
+import { normalizePerfMode } from '../utils/mobileLoadGovernor.js';
 import { LOCALE_NATIVE_NAMES, SUPPORTED_LOCALES, resolveBrowserLanguage, t } from '../i18n/index.js';
 import { showToast } from './toast.js';
 import { setButtonIconText } from './icons.js';
@@ -448,6 +449,14 @@ export class HeaderController {
       });
     }
 
+    if (this.el.perfModeGroup) {
+      this.el.perfModeGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-perf]');
+        if (!btn) return;
+        this.actions.setPerfMode?.(btn.dataset.perf);
+      });
+    }
+
     if (this.el.themeSelect) {
       this.el.themeSelect.addEventListener('change', (e) => {
         this.actions.setTheme(e.target.value);
@@ -691,6 +700,12 @@ export class HeaderController {
       const curFps = normalizeFpsLimit(s.fpsLimit);
       this.el.fpsLimitGroup.querySelectorAll('button[data-fps]').forEach((btn) => {
         btn.classList.toggle('active', parseInt(btn.dataset.fps, 10) === curFps);
+      });
+    }
+    if (this.el.perfModeGroup) {
+      const curPerf = normalizePerfMode(s.perfMode);
+      this.el.perfModeGroup.querySelectorAll('button[data-perf]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.perf === curPerf);
       });
     }
     if (this.el.transposeLabel) {

@@ -121,8 +121,35 @@ export class StarfieldRenderer {
     return off;
   }
 
+  _syncCanvasVisibility() {
+    if (!this.canvas) return;
+    const hideCanvas = !this.theme.showStars || this.effect === 'none';
+    if (hideCanvas) {
+      if (!this._clearedEmpty) {
+        const ctx = this.canvas.getContext('2d');
+        if (ctx) ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        this._clearedEmpty = true;
+      }
+      this.canvas.classList.add('hidden');
+    } else {
+      this._clearedEmpty = false;
+      this.canvas.classList.remove('hidden');
+    }
+  }
+
   setTheme(themeId) {
     this.theme = SKY_THEMES[themeId] || SKY_THEMES.night;
+    this._syncCanvasVisibility();
+  }
+
+  setEffect(effectId) {
+    const next = effectId || 'none';
+    if (this.effect === next) {
+      this._syncCanvasVisibility();
+      return;
+    }
+    this.effect = next;
+    this._syncCanvasVisibility();
   }
 
   setConfig({ effect, density, speed, audioReactive, accentRgb } = {}) {
@@ -131,6 +158,7 @@ export class StarfieldRenderer {
     if (speed !== undefined) this.speed = Math.max(0.2, Math.min(2.5, Number(speed) / 100));
     if (audioReactive !== undefined) this.audioReactive = Boolean(audioReactive);
     if (accentRgb !== undefined) this.accentRgb = accentRgb;
+    this._syncCanvasVisibility();
   }
 
   setAudioLevel(level0to1) {
@@ -457,17 +485,17 @@ export class StarfieldRenderer {
 
   render(perfMs) {
     if (!this.canvas) return;
-    const prep = canvasManager.prepareCanvas(this.canvas);
-    if (!prep) return;
-    const { ctx, width, height, resized } = prep;
     if (!this.theme.showStars || this.effect === 'none') {
-      if (resized || !this._clearedEmpty) {
-        ctx.clearRect(0, 0, width, height);
-        this._clearedEmpty = true;
-      }
+      this._syncCanvasVisibility();
       this.lastPerfSec = perfMs * 0.001;
       return;
     }
+    if (this.canvas.classList.contains('hidden')) {
+      this.canvas.classList.remove('hidden');
+    }
+    const prep = canvasManager.prepareCanvas(this.canvas);
+    if (!prep) return;
+    const { ctx, width, height } = prep;
     this._clearedEmpty = false;
     ctx.clearRect(0, 0, width, height);
     this.advanceAndDraw(ctx, width, height, perfMs * 0.001);
