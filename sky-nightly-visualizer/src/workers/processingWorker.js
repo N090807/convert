@@ -76,6 +76,7 @@ function runConvertFromSession(options) {
       ? 0
       : (Number(options.maxLayers) || 12),
     softForteSplit: Boolean(options.softForteSplit),
+    normalizeModulation: options.normalizeModulation !== false,
     usePedal: studioSession.usePedal,
     autoBalanceVolume: options.autoBalanceVolume !== false,
     enabledTrackIds,

@@ -61,6 +61,7 @@ export class MidiStudioModal {
       maxPolyphony: 3,
       maxLayers: 12,
       softForteSplit: false,
+      normalizeModulation: true,
       usePedal: true,
       autoBalanceVolume: true,
       enabledTrackIds: new Set(),
@@ -81,11 +82,13 @@ export class MidiStudioModal {
     this.renderEmptyPreview();
 
     store.on('lang:changed', () => {
-      const prevPitch = this.el.midiPitchSelect?.value || 'AUTO';
+      const prevPitch = this.el.midiPitchSelect?.value || this.state.rootPitch || 'AUTO';
       const prevSolo = this.el.midiSoloInstSelect?.value || this.state.soloInstrument;
       this.populateSelects();
       if (this.el.midiPitchSelect) this.el.midiPitchSelect.value = prevPitch;
       if (this.el.midiSoloInstSelect) this.el.midiSoloInstSelect.value = prevSolo;
+      if (this.state.summary) this.renderTrackList();
+      if (this.state.lastResult?.report) this.renderAuditReport(this.state.lastResult.report);
     });
   }
 
@@ -102,6 +105,7 @@ export class MidiStudioModal {
       maxPolyphony: this.state.maxPolyphony,
       maxLayers: this.state.maxLayers,
       softForteSplit: this.state.softForteSplit,
+      normalizeModulation: this.state.normalizeModulation,
       usePedal: this.state.usePedal,
       autoBalanceVolume: this.state.autoBalanceVolume
     };
@@ -174,20 +178,40 @@ export class MidiStudioModal {
     this.el.midiDropCard?.classList.toggle('dragover', Boolean(active));
   }
 
-  populateSelects() {
-    if (this.el.midiPitchSelect) {
-      this.el.midiPitchSelect.innerHTML = '';
-      const autoOpt = document.createElement('option');
-      autoOpt.value = 'AUTO';
+  refreshPitchSelectLabels() {
+    const sel = this.el.midiPitchSelect;
+    if (!sel) return;
+    const prevVal = this.state.rootPitch || sel.value || 'AUTO';
+    const fitMap = this.state.lastResult?.report?.pitchFitMap || this.state.summary?.pitchFitMap || null;
+    const autoPitch = this.state.lastResult?.report?.autoRootPitch || this.state.summary?.autoRootPitch || null;
+
+    sel.innerHTML = '';
+    const autoOpt = document.createElement('option');
+    autoOpt.value = 'AUTO';
+    if (fitMap && autoPitch && Number.isFinite(fitMap[autoPitch])) {
+      autoOpt.textContent = t('midi.autoPitchFit', { pitch: autoPitch, pct: Math.round(fitMap[autoPitch]) });
+    } else {
       autoOpt.textContent = t('midi.autoPitch');
-      this.el.midiPitchSelect.appendChild(autoOpt);
-      for (const p of MIDI_NOTE_NAMES) {
-        const opt = document.createElement('option');
-        opt.value = p;
-        opt.textContent = t('midi.majorKey', { pitch: p });
-        this.el.midiPitchSelect.appendChild(opt);
-      }
     }
+    sel.appendChild(autoOpt);
+
+    const pitches = fitMap
+      ? [...MIDI_NOTE_NAMES].sort((a, b) => ((fitMap[b] ?? 0) - (fitMap[a] ?? 0)) || (MIDI_NOTE_NAMES.indexOf(a) - MIDI_NOTE_NAMES.indexOf(b)))
+      : MIDI_NOTE_NAMES;
+
+    for (const p of pitches) {
+      const opt = document.createElement('option');
+      opt.value = p;
+      opt.textContent = (fitMap && Number.isFinite(fitMap[p]))
+        ? t('midi.majorKeyFit', { pitch: p, pct: Math.round(fitMap[p]) })
+        : t('midi.majorKey', { pitch: p });
+      sel.appendChild(opt);
+    }
+    sel.value = prevVal;
+  }
+
+  populateSelects() {
+    this.refreshPitchSelectLabels();
     if (this.el.midiPolyphonySelect) {
       const curPoly = this.el.midiPolyphonySelect.value || '3';
       this.el.midiPolyphonySelect.querySelectorAll('option').forEach((opt) => {
@@ -332,6 +356,11 @@ export class MidiStudioModal {
       this.state.maxLayers = raw === '0' || parsed === 0
         ? 0
         : (Number.isFinite(parsed) && parsed > 0 ? parsed : 12);
+      this.recomputePreview();
+    });
+
+    this.el.midiModulationChk?.addEventListener('change', (e) => {
+      this.state.normalizeModulation = e.target.checked;
       this.recomputePreview();
     });
 
@@ -535,6 +564,10 @@ export class MidiStudioModal {
     });
 
     this.el.midiPitchField?.classList.toggle('hidden', mode === 'free');
+    this.el.midiModulationWrap?.classList.toggle('hidden', mode === 'free');
+    if (this.el.midiModulationChk) {
+      this.el.midiModulationChk.checked = this.state.normalizeModulation !== false;
+    }
     this.el.midiSoloInstField?.classList.toggle('hidden', mode !== 'solo');
     this.el.midiPolyphonyField?.classList.toggle('hidden', mode !== 'solo');
     this.el.midiMaxLayersField?.classList.toggle('hidden', mode === 'solo');
@@ -597,6 +630,7 @@ export class MidiStudioModal {
       this.state.busy = false;
 
       this.syncSourceCard();
+      this.refreshPitchSelectLabels();
       this.renderTrackList();
       this.syncAudioCard();
       this.renderAuditReport(curVariant.report);
@@ -661,6 +695,7 @@ export class MidiStudioModal {
       const curWavVariant = data.variants?.[this.state.style] || (data.skysheetJson && data.report ? { skysheetJson: data.skysheetJson, report: data.report } : null);
       if (curWavVariant) {
         this.state.lastResult = curWavVariant;
+        this.refreshPitchSelectLabels();
         this.renderAuditReport(curWavVariant.report);
         this.setActionButtonsEnabled(true);
       }
@@ -964,6 +999,7 @@ export class MidiStudioModal {
       const curVariant = data.variants?.[this.state.style] || { skysheetJson: data.skysheetJson, report: data.report };
       this.state.lastResult = curVariant;
       this.state.busy = false;
+      this.refreshPitchSelectLabels();
       this.renderAuditReport(curVariant.report);
       this.setActionButtonsEnabled(true);
       this.finishInlineProgress('Hoàn tất');
@@ -993,22 +1029,27 @@ export class MidiStudioModal {
     };
 
     const nodes = [];
-    const styleShort = MIDI_CONVERSION_STYLES[r.style]?.shortLabel || 'Tách bè';
-    nodes.push(makePill(`Phối: ${styleShort}`, 'ok'));
+    nodes.push(makePill(r.style === 'classic' ? t('header.styleClassic') : t('header.styleEnhanced'), 'ok'));
+    const notesStr = r.noteCount.toLocaleString();
     nodes.push(
       makePill(
-        `${r.layerCount} nhạc cụ · ${r.noteCount.toLocaleString()} nốt${r.heldNoteCount > 0 ? ` (${r.heldNoteCount} ngân)` : ''}`,
+        r.heldNoteCount > 0
+          ? t('midi.pillLayerNotesHeld', { layers: r.layerCount, notes: notesStr, held: r.heldNoteCount })
+          : t('midi.pillLayerNotes', { layers: r.layerCount, notes: notesStr }),
         'ok'
       )
     );
     if (r.mode === 'free') {
-      nodes.push(makePill('Giữ đủ nốt bản gốc', 'ok'));
+      nodes.push(makePill(t('midi.pillFreeExact'), 'ok'));
     } else {
-      nodes.push(makePill(`Tông ${r.rootPitch} (${r.inScalePct}% khớp)`));
+      nodes.push(makePill(t('midi.pillPitchFit', { pitch: r.rootPitch, pct: r.inScalePct })));
+    }
+    if (r.modulatedSections > 0) {
+      nodes.push(makePill(t('midi.pillModNormalized', { count: r.modulatedSections }), 'ok'));
     }
     nodes.push(makePill(`${r.bpm} BPM`));
     if (r.ghostNotesRemoved > 0 || r.pedalTailsTrimmed > 0) {
-      nodes.push(makePill(`Đã lọc −${r.ghostNotesRemoved} nốt thừa`, 'ok'));
+      nodes.push(makePill(t('midi.pillGhostFiltered', { count: r.ghostNotesRemoved }), 'ok'));
     }
     bar.replaceChildren(...nodes);
   }

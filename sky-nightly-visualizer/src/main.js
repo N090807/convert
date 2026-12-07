@@ -183,6 +183,8 @@ function gatherElements() {
     midiPolyphonySelect: byId('midiPolyphonySelect'),
     midiMaxLayersField: byId('midiMaxLayersField'),
     midiMaxLayersSelect: byId('midiMaxLayersSelect'),
+    midiModulationWrap: byId('midiModulationWrap'),
+    midiModulationChk: byId('midiModulationChk'),
     midiSoftForteWrap: byId('midiSoftForteWrap'),
     midiSoftForteChk: byId('midiSoftForteChk'),
     midiUsePedalChk: byId('midiUsePedalChk'),

@@ -14,7 +14,7 @@ import {
   StageNoteStripController,
   resolveStageStripLayerIndex
 } from '../src/ui/stageNoteStripController.js';
-import { convertMidiDualStyles } from '../src/parser/midiParser.js';
+import { convertMidiBufferWithReport, convertMidiDualStyles } from '../src/parser/midiParser.js';
 import { parseSkysheet } from '../src/parser/skysheetParser.js';
 import {
   ComposerHistory,
@@ -465,4 +465,206 @@ test('renderSkyBoardToContext avoids per-frame gradients, clip(), and lighter co
   assert.equal(counts.linear, 0, 'must not call createLinearGradient per frame');
   assert.equal(counts.clip, 0, 'must not call clip() per frame');
   assert.equal(counts.lighter, 0, 'must not use lighter globalCompositeOperation');
+});
+
+function makeMultiTrackSmf(trackSpecs, tpq = 480) {
+  const bytes = [];
+  const pushStr = (s) => {
+    for (let i = 0; i < s.length; i++) bytes.push(s.charCodeAt(i) & 0x7f);
+  };
+  const pushU16 = (v) => bytes.push((v >> 8) & 0xff, v & 0xff);
+  const pushU32 = (v) => bytes.push((v >>> 24) & 0xff, (v >>> 16) & 0xff, (v >>> 8) & 0xff, v & 0xff);
+  const pushVar = (v) => {
+    let buffer = v & 0x7f;
+    while ((v >>= 7)) {
+      buffer <<= 8;
+      buffer |= (v & 0x7f) | 0x80;
+    }
+    while (true) {
+      bytes.push(buffer & 0xff);
+      if (buffer & 0x80) buffer >>>= 8;
+      else break;
+    }
+  };
+
+  pushStr('MThd');
+  pushU32(6);
+  pushU16(1);
+  pushU16(1 + trackSpecs.length);
+  pushU16(tpq);
+
+  // Track 0: tempo 120 BPM
+  const t0 = [0x00, 0xff, 0x51, 0x03, 0x07, 0xa1, 0x20, 0x00, 0xff, 0x2f, 0x00];
+  pushStr('MTrk');
+  pushU32(t0.length);
+  bytes.push(...t0);
+
+  for (const spec of trackSpecs) {
+    const startTrack = bytes.length;
+    pushStr('MTrk');
+    pushU32(0);
+    const bodyStart = bytes.length;
+    const ch = spec.ch ?? 0;
+
+    if (spec.name) {
+      pushVar(0);
+      bytes.push(0xff, 0x03);
+      pushVar(spec.name.length);
+      pushStr(spec.name);
+    }
+    if (Number.isInteger(spec.program) && ch !== 9) {
+      pushVar(0);
+      bytes.push(0xc0 | ch, spec.program & 0x7f);
+    }
+
+    const evs = [];
+    for (const n of spec.notes) {
+      evs.push({ tick: n.start, data: [0x90 | ch, n.midi, n.vel ?? 92] });
+      evs.push({ tick: n.end, data: [0x80 | ch, n.midi, 0] });
+    }
+    evs.sort((a, b) => a.tick - b.tick);
+    let lastTick = 0;
+    for (const ev of evs) {
+      pushVar(ev.tick - lastTick);
+      lastTick = ev.tick;
+      bytes.push(...ev.data);
+    }
+    pushVar(0);
+    bytes.push(0xff, 0x2f, 0x00);
+    const trackLen = bytes.length - bodyStart;
+    bytes[startTrack + 4] = (trackLen >>> 24) & 0xff;
+    bytes[startTrack + 5] = (trackLen >>> 16) & 0xff;
+    bytes[startTrack + 6] = (trackLen >>> 8) & 0xff;
+    bytes[startTrack + 7] = trackLen & 0xff;
+  }
+
+  return new Uint8Array(bytes).buffer;
+}
+
+test('Solo 15-key preserves sustained-melody ascending climax contour and enforces maxPolyphony: 1', () => {
+  // Held RH melody climbing G5(79) -> A5(81) -> B5(83) -> D6(86) (above GrandPiano C6=84)
+  // over continuous LH 8th-note broken chords (C3, G3, C4)
+  const rhNotes = [
+    { start: 0, end: 480, midi: 79, vel: 105 },
+    { start: 480, end: 960, midi: 81, vel: 106 },
+    { start: 960, end: 1440, midi: 83, vel: 108 },
+    { start: 1440, end: 1920, midi: 86, vel: 112 }
+  ];
+  const lhNotes = [
+    { start: 0, end: 220, midi: 48, vel: 72 },
+    { start: 240, end: 460, midi: 55, vel: 68 },
+    { start: 480, end: 700, midi: 60, vel: 72 },
+    { start: 720, end: 940, midi: 55, vel: 68 },
+    { start: 960, end: 1180, midi: 48, vel: 72 },
+    { start: 1200, end: 1420, midi: 55, vel: 68 },
+    { start: 1440, end: 1660, midi: 60, vel: 72 },
+    { start: 1680, end: 1900, midi: 55, vel: 68 }
+  ];
+  const smf = makeMultiTrackSmf([
+    { name: 'Right Hand', ch: 0, program: 0, notes: rhNotes },
+    { name: 'Left Hand', ch: 1, program: 0, notes: lhNotes }
+  ]);
+
+  const monoRes = convertMidiBufferWithReport(smf, 'ClimaxTest.mid', {
+    mode: 'solo',
+    rootPitch: 'C',
+    soloInstrument: 'GrandPiano',
+    maxPolyphony: 1,
+    usePedal: false
+  });
+  assert.equal(monoRes.report.invariantOk, true);
+  assert.equal(monoRes.report.layerCount, 1);
+
+  const trackNotes = monoRes.skysheetJson[0].tracks[0].notes;
+  const byCol = new Map();
+  for (const entry of trackNotes) {
+    const col = entry[0];
+    if (!byCol.has(col)) byCol.set(col, []);
+    byCol.get(col).push(entry[1]);
+  }
+  for (const [col, midis] of byCol.entries()) {
+    assert.ok(midis.length <= 1, `maxPolyphony: 1 violated at col ${col} (${midis.length} notes)`);
+  }
+
+  // Beat columns (0, 2, 4, 6 on 8th-note grid) should hold the intact ascending climax G4->A4->B4->D5
+  const beatCols = [0, 2, 4, 6].map((c) => byCol.get(c)?.[0]).filter((m) => Number.isFinite(m));
+  assert.equal(beatCols.length, 4, `expected 4 melody beat notes, got ${JSON.stringify(beatCols)}`);
+  assert.ok(
+    beatCols[0] < beatCols[1] && beatCols[1] < beatCols[2] && beatCols[2] < beatCols[3],
+    `climax contour must stay strictly ascending instead of wrapping D6 down: ${JSON.stringify(beatCols)}`
+  );
+});
+
+test('Sectional key modulation normalization maps +1 semitone chorus back to rootPitch when enabled', () => {
+  const cMajPattern = [60, 64, 67, 69, 65, 67, 71, 72];
+  const notes = [];
+  // 20 beats (5 bars) in C major
+  for (let b = 0; b < 20; b++) {
+    notes.push({ start: b * 480, end: b * 480 + 420, midi: cMajPattern[b % cMajPattern.length], vel: 95 });
+  }
+  // 16 beats (4 bars) modulated +1 semitone to Db major
+  for (let b = 20; b < 36; b++) {
+    notes.push({ start: b * 480, end: b * 480 + 420, midi: cMajPattern[b % cMajPattern.length] + 1, vel: 100 });
+  }
+  const smf = makeSmf({ notes, pedal: false });
+
+  const normalized = convertMidiBufferWithReport(smf, 'ModulationTest.mid', {
+    mode: '1pitch',
+    rootPitch: 'C',
+    normalizeModulation: true,
+    usePedal: false
+  });
+  const raw = convertMidiBufferWithReport(smf, 'ModulationTest.mid', {
+    mode: '1pitch',
+    rootPitch: 'C',
+    normalizeModulation: false,
+    usePedal: false
+  });
+
+  assert.equal(normalized.report.invariantOk, true);
+  assert.ok(normalized.report.modulatedSections >= 1, 'should detect and normalize the Db major modulation');
+  assert.equal(normalized.report.accidentalsResolved, 0, 'normalized chorus should sit cleanly in C major');
+  assert.equal(normalized.report.inScalePct, 100);
+
+  assert.equal(raw.report.modulatedSections, 0, 'disabled normalizeModulation must leave section untouched');
+  assert.ok(raw.report.accidentalsResolved >= 8, 'un-normalized Db section should trigger accidentals in C major');
+});
+
+test('1-Pitch ranks tracks by musical salience (preserving sparse Vocal Lead under maxLayers: 2) and exposes 12-key pitchFitMap', () => {
+  const accompNotes = [];
+  const drumNotes = [];
+  for (let i = 0; i < 64; i++) {
+    accompNotes.push({ start: i * 120, end: i * 120 + 100, midi: [48, 52, 55, 60][i % 4], vel: 72 });
+    drumNotes.push({ start: i * 120, end: i * 120 + 80, midi: i % 4 === 0 ? 36 : 42, vel: 85 });
+  }
+  const leadNotes = [];
+  const melodySeq = [64, 67, 69, 72, 71, 69, 67, 64, 65, 69, 72, 74, 72, 71, 67, 72];
+  for (let i = 0; i < melodySeq.length; i++) {
+    leadNotes.push({ start: i * 480, end: i * 480 + 440, midi: melodySeq[i], vel: 108 });
+  }
+
+  const smf = makeMultiTrackSmf([
+    { name: 'Accomp Arp', ch: 1, program: 0, notes: accompNotes },
+    { name: 'Drums', ch: 9, notes: drumNotes },
+    { name: 'Vocal Lead', ch: 0, program: 40, notes: leadNotes }
+  ]);
+
+  const res = convertMidiBufferWithReport(smf, 'SalienceTest.mid', {
+    mode: '1pitch',
+    maxLayers: 2,
+    usePedal: false
+  });
+  assert.equal(res.report.invariantOk, true);
+  assert.equal(res.report.layerCount, 2);
+
+  const trackNames = res.skysheetJson[0].instruments.map((inst) => inst.midiSource?.trackName || '');
+  assert.ok(
+    trackNames.includes('Vocal Lead'),
+    `expected sparse Vocal Lead track to be preserved under maxLayers=2, got: ${JSON.stringify(trackNames)}`
+  );
+
+  const fitMap = res.report.pitchFitMap;
+  assert.ok(fitMap && typeof fitMap === 'object', 'report.pitchFitMap should be present');
+  assert.equal(Object.keys(fitMap).length, 12, 'pitchFitMap must cover all 12 pitch classes');
+  assert.equal(fitMap.C, 100);
 });

@@ -1613,6 +1613,7 @@
               <div class="midi-field hidden" id="midiPolyphonyField">
                 <label class="midi-field-label" for="midiPolyphonySelect" data-i18n="midi.maxPoly">Số phím tối đa cùng lúc</label>
                 <select id="midiPolyphonySelect" class="midi-select">
+                  <option value="1">1</option>
                   <option value="2">2</option>
                   <option value="3" selected>3</option>
                   <option value="4">4</option>
@@ -1623,7 +1624,9 @@
                 <label class="midi-field-label" for="midiMaxLayersSelect" data-i18n="midi.maxLayers">Số đàn tối đa</label>
                 <select id="midiMaxLayersSelect" class="midi-select">
                   <option value="0" data-i18n="common.unlimited">Không giới hạn</option>
+                  <option value="4">4</option>
                   <option value="6">6</option>
+                  <option value="8">8</option>
                   <option value="12" selected>12</option>
                   <option value="16">16</option>
                   <option value="24">24</option>
@@ -1631,6 +1634,10 @@
               </div>
 
               <div class="midi-toggles-bar">
+                <label class="midi-chk-item" id="midiModulationWrap">
+                  <input type="checkbox" id="midiModulationChk" checked />
+                  <span data-i18n="midi.normalizeMod">Gộp đoạn lên tông về cùng 1 giọng</span>
+                </label>
                 <label class="midi-chk-item" id="midiSoftForteWrap">
                   <input type="checkbox" id="midiSoftForteChk" />
                   <span data-i18n="midi.softForte">Tách nhẹ / mạnh theo lực đánh</span>
