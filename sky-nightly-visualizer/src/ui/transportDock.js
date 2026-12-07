@@ -172,8 +172,19 @@ export class TransportDock {
   }
 
   bindTimeline() {
+    let touchPending = null;
+
     this.el.timelineWrap.addEventListener('pointerdown', (e) => {
       if (!store.getState().song) return;
+      if (e.pointerType === 'touch') {
+        // Yield to vertical touch scrolling if user swipes up/down over the timeline bar
+        touchPending = {
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY
+        };
+        return;
+      }
       this.scrubbing = true;
       this.el.timelineWrap.setPointerCapture(e.pointerId);
       this.engine.seek(this.timelineClientXToMs(e.clientX));
@@ -182,6 +193,19 @@ export class TransportDock {
     this.el.timelineWrap.addEventListener('pointermove', (e) => {
       const song = store.getState().song;
       if (!song) return;
+      if (touchPending && e.pointerId === touchPending.pointerId && !this.scrubbing) {
+        const dx = e.clientX - touchPending.startX;
+        const dy = e.clientY - touchPending.startY;
+        if (Math.abs(dy) > 6 && Math.abs(dy) >= Math.abs(dx)) {
+          touchPending = null;
+          return;
+        }
+        if (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) {
+          this.scrubbing = true;
+          touchPending = null;
+          try { this.el.timelineWrap.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+      }
       const rect = this.el.timelineWrap.getBoundingClientRect();
       const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
       const ms = (x / rect.width) * song.durationMs;
@@ -190,12 +214,21 @@ export class TransportDock {
       if (this.scrubbing) this.engine.seek(ms);
     });
 
-    this.el.timelineWrap.addEventListener('pointerup', (e) => {
+    const endScrub = (e) => {
+      if (touchPending && e.pointerId === touchPending.pointerId) {
+        const isCleanTap = e.type === 'pointerup';
+        touchPending = null;
+        if (isCleanTap && store.getState().song) {
+          this.engine.seek(this.timelineClientXToMs(e.clientX));
+        }
+      }
       if (this.scrubbing) {
         this.scrubbing = false;
         try { this.el.timelineWrap.releasePointerCapture(e.pointerId); } catch (_) {}
       }
-    });
+    };
+    this.el.timelineWrap.addEventListener('pointerup', endScrub);
+    this.el.timelineWrap.addEventListener('pointercancel', endScrub);
   }
 
   bindTransport() {

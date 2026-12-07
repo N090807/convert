@@ -117,7 +117,23 @@ export class HeaderController {
   openHelpModal() {
     if (!this.el.helpModal) return;
     this.closeAllMenus();
+    const isMobile = typeof document !== 'undefined' && document.body.classList.contains('is-mobile-ui');
+    this.switchHelpEdition(isMobile ? 'mobile' : 'desktop');
     openAnimated(this.el.helpModal);
+  }
+
+  switchHelpEdition(edition = 'desktop') {
+    const isMobile = edition === 'mobile';
+    const tabIdx = isMobile ? 1 : 0;
+    if (this.el.helpEditionTabs) {
+      this.el.helpEditionTabs.style.setProperty('--tab-idx', String(tabIdx));
+    }
+    this.el.helpTabDesktopBtn?.classList.toggle('active', !isMobile);
+    this.el.helpTabDesktopBtn?.setAttribute('aria-selected', !isMobile ? 'true' : 'false');
+    this.el.helpTabMobileBtn?.classList.toggle('active', isMobile);
+    this.el.helpTabMobileBtn?.setAttribute('aria-selected', isMobile ? 'true' : 'false');
+    this.el.helpPaneDesktop?.classList.toggle('hidden', isMobile);
+    this.el.helpPaneMobile?.classList.toggle('hidden', !isMobile);
   }
 
   closeHelpModal() {
@@ -211,6 +227,14 @@ export class HeaderController {
         if (!btn) return;
         this.switchSettingsTab(btn.dataset.settingsTab);
         positionSidebarFlyout(this.el.settingsMenuBtn, this.el.settingsPopover);
+      });
+    }
+
+    if (this.el.helpEditionTabs) {
+      this.el.helpEditionTabs.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-help-edition]');
+        if (!btn) return;
+        this.switchHelpEdition(btn.dataset.helpEdition);
       });
     }
 

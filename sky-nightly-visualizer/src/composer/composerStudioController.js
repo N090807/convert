@@ -814,19 +814,25 @@ export class ComposerStudioController {
       if (!this.active) return;
       const numCols = this.history.doc.columnTempos.length;
       const hit = hitTestComposerSkyStrip(canvas, this.skyScrollX, this.playheadAnchorRatio, e.clientX, e.clientY, numCols);
-      canvas.setPointerCapture?.(e.pointerId);
 
       if (hit.zone === 'playheadHandle') {
+        canvas.setPointerCapture?.(e.pointerId);
         this.skyDrag = { mode: 'anchor', pointerId: e.pointerId };
         canvas.style.cursor = 'ew-resize';
         return;
+      }
+
+      if (e.pointerType !== 'touch') {
+        canvas.setPointerCapture?.(e.pointerId);
       }
 
       this.skyDrag = {
         mode: 'panOrClick',
         pointerId: e.pointerId,
         startX: e.clientX,
+        startY: e.clientY,
         startScrollX: this.skyScrollX,
+        axisLocked: null,
         moved: false,
         hit
       };
@@ -855,10 +861,20 @@ export class ComposerStudioController {
       }
 
       const dx = e.clientX - this.skyDrag.startX;
-      if (!this.skyDrag.moved && Math.abs(dx) > 5) {
-        this.skyDrag.moved = true;
-        if (this.isPreviewPlaying) this.stopPreview();
-        wrap?.classList.add('panning');
+      const dy = e.clientY - this.skyDrag.startY;
+      if (!this.skyDrag.axisLocked) {
+        if (Math.abs(dy) > 6 && Math.abs(dy) >= Math.abs(dx)) {
+          this.skyDrag = null;
+          wrap?.classList.remove('panning');
+          return;
+        }
+        if (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) {
+          this.skyDrag.axisLocked = 'x';
+          this.skyDrag.moved = true;
+          if (this.isPreviewPlaying) this.stopPreview();
+          wrap?.classList.add('panning');
+          try { canvas.setPointerCapture?.(e.pointerId); } catch (_) {}
+        }
       }
       if (!this.skyDrag.moved) return;
 

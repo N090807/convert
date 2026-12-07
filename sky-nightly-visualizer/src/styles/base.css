@@ -19,23 +19,58 @@ html, body {
   position: fixed;
   inset: 0;
   z-index: var(--z-bg);
-  background-size: cover;
-  background-position: var(--wallpaper-pos, 50% 50%);
-  background-repeat: no-repeat;
   pointer-events: none;
+  overflow: hidden;
   opacity: 0;
-  transition: opacity 0.36s ease, background-position 0.3s ease;
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1);
 }
 #sky-wallpaper.has-wallpaper {
   opacity: 1;
+}
+#sky-wallpaper .sky-wp-layer {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: var(--wallpaper-pos, 50% 50%);
+  background-repeat: no-repeat;
   filter: blur(var(--wallpaper-blur, 0px));
+  transform: scale(var(--wallpaper-scale, 1));
+  opacity: 0;
+  z-index: 1;
+  will-change: opacity, transform;
+  transition: opacity 1.5s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 1.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#sky-wallpaper .sky-wp-layer.is-under {
+  z-index: 1;
+  opacity: 1;
+  transform: scale(var(--wallpaper-scale, 1));
+  transition: none;
+}
+#sky-wallpaper .sky-wp-layer.is-entering {
+  z-index: 2;
+  opacity: 0;
+  transform: scale(calc(var(--wallpaper-scale, 1) + 0.032));
+  transition: none;
+}
+#sky-wallpaper .sky-wp-layer.is-active {
+  z-index: 2;
+  opacity: 1;
   transform: scale(var(--wallpaper-scale, 1));
 }
 #sky-wallpaper.has-wallpaper::after {
   content: '';
   position: absolute;
   inset: 0;
+  z-index: 3;
   background: rgba(4, 8, 20, var(--wallpaper-dim, 0));
+  transition: background-color 0.25s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  #sky-wallpaper .sky-wp-layer {
+    transition: opacity 0.2s ease !important;
+    transform: scale(var(--wallpaper-scale, 1)) !important;
+  }
 }
 
 #sky-bg {

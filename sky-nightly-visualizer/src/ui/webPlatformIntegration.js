@@ -9,7 +9,7 @@
 import { SKY_THEMES } from '../config/skyConstants.js';
 import { store } from '../state/store.js';
 
-const APP_BASE_TITLE = 'Sky Nightly Visualizer';
+const APP_BASE_TITLE = 'Sky Composer';
 
 export function initWebPlatformIntegration({ engine, playlist, actions }) {
   if (typeof document === 'undefined') return;

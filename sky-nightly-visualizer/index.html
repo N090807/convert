@@ -4,14 +4,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Sky Nightly Visualizer</title>
-  <meta name="description" content="Trực quan hóa Skysheet đa tầng, chuyển đổi MIDI sang Sky, luyện tập đàn, ghi sheet đánh tự do và chỉnh sửa bản nhạc với 44 nhạc cụ Sky: Children of the Light." />
+  <title>Sky Composer</title>
+  <meta name="description" content="Sky Composer — phát Skysheet đa tầng, chuyển đổi MIDI sang Sky, luyện tập đàn, ghi sheet đánh tự do và sáng tác bản nhạc với 44 nhạc cụ Sky: Children of the Light." />
   <meta name="theme-color" id="metaThemeColor" content="#0c1429" />
   <meta name="color-scheme" content="dark" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Sky Visualizer" />
+  <meta name="apple-mobile-web-app-title" content="Sky Composer" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; media-src 'self' data: blob: mediastream:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' data: blob: ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -23,18 +23,18 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <link rel="manifest" href="./site.webmanifest" />
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Sky Nightly Visualizer" />
+  <meta property="og:site_name" content="Sky Composer" />
   <meta property="og:locale" content="vi_VN" />
   <meta property="og:url" content="https://n090807.github.io/convert/" />
-  <meta property="og:title" content="Sky Nightly Visualizer — 44 Nhạc cụ, Chuyển MIDI, Luyện tập &amp; Chỉnh sửa" />
-  <meta property="og:description" content="Phát Skysheet đa tầng, chuyển đổi MIDI sang Sky chuẩn nhạc lý, luyện tập trực tiếp, ghi bản thu thành sheet và chỉnh sửa bản nhạc Sky trực quan." />
+  <meta property="og:title" content="Sky Composer — 44 Nhạc cụ, Chuyển MIDI, Luyện tập &amp; Sáng tác" />
+  <meta property="og:description" content="Phát Skysheet đa tầng, chuyển đổi MIDI sang Sky chuẩn nhạc lý, luyện tập trực tiếp, ghi bản thu thành sheet và sáng tác bản nhạc Sky trực quan." />
   <meta property="og:image" content="https://n090807.github.io/convert/og-preview.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="Sky Nightly Visualizer 3x5 Sky Keyboard Preview" />
+  <meta property="og:image:alt" content="Sky Composer 3x5 Sky Keyboard Preview" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Sky Nightly Visualizer" />
-  <meta name="twitter:description" content="Trực quan hóa Skysheet đa tầng, chuyển đổi MIDI, luyện tập và chỉnh sửa bản nhạc với 44 nhạc cụ Sky." />
+  <meta name="twitter:title" content="Sky Composer" />
+  <meta name="twitter:description" content="Phát Skysheet đa tầng, chuyển đổi MIDI, luyện tập và sáng tác bản nhạc với 44 nhạc cụ Sky." />
   <meta name="twitter:image" content="https://n090807.github.io/convert/og-preview.png" />
 </head>
 
@@ -83,7 +83,7 @@
     <div class="countdown-ring">
       <div class="countdown-number" id="countdownNumber">3</div>
       <div class="countdown-caption" id="countdownCaption">Chuẩn bị phát...</div>
-      <button type="button" class="countdown-cancel-btn" id="countdownCancelBtn">Hủy (Esc)</button>
+      <button type="button" class="countdown-cancel-btn" id="countdownCancelBtn">Hủy<span class="pc-kbd-hint"> (Esc)</span></button>
     </div>
   </div>
 
@@ -98,7 +98,7 @@
 
   <button type="button" class="clean-exit-btn" id="exitCleanBtn" title="Thoát chế độ sạch (C hoặc Esc)">
     <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
-    <span>Thoát chế độ sạch (C)</span>
+    <span>Thoát chế độ sạch<span class="pc-kbd-hint"> (C)</span></span>
   </button>
 
   <div class="rotate-prompt-overlay hidden" id="rotatePromptOverlay" role="dialog" aria-modal="true" aria-labelledby="rotatePromptTitle">
@@ -115,12 +115,12 @@
           <span class="rotate-phone-bar"></span>
         </div>
       </div>
-      <h3 class="rotate-prompt-title" id="rotatePromptTitle">Xoay ngang để chỉnh sửa thoải mái hơn</h3>
-      <p class="rotate-prompt-desc">Chế độ Chỉnh sửa có dải ô nhịp và 15 phím rộng. Xoay ngang máy (kèm ẩn thanh địa chỉ) sẽ dễ thao tác hơn nhiều.</p>
+      <h3 class="rotate-prompt-title" id="rotatePromptTitle">Xoay ngang để chỉnh sửa rộng rãi hơn</h3>
+      <p class="rotate-prompt-desc">Chế độ Chỉnh sửa có dải ô nhịp và 15 phím rộng. Hãy xoay ngang điện thoại và vuốt nhẹ lên để trình duyệt tự thu gọn thanh địa chỉ (không cần vào full màn hình).</p>
       <div class="rotate-prompt-actions">
         <button type="button" class="primary" id="rotateNowBtn">
           <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.25" y="6.25" width="7" height="11" rx="1.6"/><path d="M7.25 15h1"/><path d="M13 4a4.75 4.75 0 0 1 4.25 4.75"/><path d="M15.25 7.25L17.25 9l1.5-2"/></svg>
-          <span>Xoay ngang &amp; Ẩn thanh bar</span>
+          <span>Bật thu gọn thanh bar</span>
         </button>
         <button type="button" class="rotate-keep-btn" id="rotateKeepPortraitBtn">Vẫn dùng màn dọc</button>
       </div>
@@ -134,7 +134,7 @@
           <span class="sidebar-brand-mark" aria-hidden="true">
             <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><polygon points="10,2.5 17.5,10 10,17.5 2.5,10"/><circle cx="10" cy="10" r="5.3"/></svg>
           </span>
-          <span class="sidebar-brand-name">Sky Studio</span>
+          <span class="sidebar-brand-name">Sky Composer</span>
         </button>
         <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" title="Thu gọn thanh bên (Ctrl+B)" aria-label="Thu gọn thanh bên" aria-expanded="true">
           <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="2"/><path d="M7.75 3.5v13M13 8l-2 2 2 2"/></svg>
@@ -248,7 +248,7 @@
           </button>
           <div class="song-meta">
             <div class="song-title-group" id="songTitleGroup">
-              <div class="song-title" id="songTitle">Sky Visualizer</div>
+              <div class="song-title" id="songTitle">Sky Composer</div>
               <button type="button" class="song-title-edit-btn hidden" id="editSongTitleBtn"
                 title="Đổi tên bài hát" aria-label="Đổi tên bài hát">
                 <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.5l3 3L7 16H4v-3z"/><path d="M11.5 5.5l3 3"/></svg>
@@ -272,8 +272,8 @@
         </div>
 
         <div class="header-actions">
-          <button type="button" id="mobileExpandBarBtn" class="mobile-expand-btn" title="Ẩn thanh trình duyệt &amp; xoay ngang" aria-label="Ẩn thanh trình duyệt và xoay ngang" aria-pressed="false">
-            <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5v-4h4M16.5 7.5v-4h-4M3.5 12.5v4h4M16.5 12.5v4h-4"/></svg>
+          <button type="button" id="mobileExpandBarBtn" class="mobile-expand-btn" title="Xoay ngang &amp; thu gọn thanh trình duyệt" aria-label="Xoay ngang và thu gọn thanh trình duyệt" aria-pressed="false">
+            <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.25" y="6.25" width="7" height="11" rx="1.6"/><path d="M7.25 15h1"/><path d="M13 4a4.75 4.75 0 0 1 4.25 4.75"/><path d="M15.25 7.25L17.25 9l1.5-2"/></svg>
           </button>
           <button type="button" id="viewToggleBtn" class="active hidden" title="Nhiều đàn / Gộp 1 đàn (V)">
             <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="5.75" height="5.75" rx="1.25"/><rect x="11.25" y="3" width="5.75" height="5.75" rx="1.25"/><rect x="3" y="11.25" width="5.75" height="5.75" rx="1.25"/><rect x="11.25" y="11.25" width="5.75" height="5.75" rx="1.25"/></svg>
@@ -291,10 +291,10 @@
           <span class="landscape-suggest-icon" aria-hidden="true">
             <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="4.25" y="6.25" width="7" height="11" rx="1.6"/><path d="M7.25 15h1"/><path d="M13 4a4.75 4.75 0 0 1 4.25 4.75"/><path d="M15.25 7.25L17.25 9l1.5-2"/></svg>
           </span>
-          <span class="landscape-suggest-text">Xoay ngang &amp; ẩn thanh bar để mặt đàn rộng hơn</span>
+          <span class="landscape-suggest-text">Xoay ngang để mặt đàn rộng hơn &amp; thu gọn thanh bar</span>
         </div>
         <div class="landscape-suggest-actions">
-          <button type="button" class="primary landscape-lock-btn" id="landscapeLockBtn">Xoay ngang</button>
+          <button type="button" class="primary landscape-lock-btn" id="landscapeLockBtn">Thu gọn bar</button>
           <button type="button" class="landscape-dismiss-btn" id="landscapeDismissBtn" title="Đóng gợi ý" aria-label="Đóng gợi ý xoay ngang">
             <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
           </button>
@@ -302,7 +302,7 @@
       </div>
 
     <div class="phone-top-banner" id="phoneTopBanner">
-      <div class="phone-song-title" id="phoneSongTitle">Sky Visualizer</div>
+      <div class="phone-song-title" id="phoneSongTitle">Sky Composer</div>
       <div class="phone-song-sub" id="phoneSongSub">BPM: -- · Pitch: C</div>
       <canvas class="phone-spectrum-canvas" id="phoneSpectrumCanvas"></canvas>
     </div>
@@ -315,7 +315,7 @@
             <circle cx="10" cy="10" r="5.65" />
           </svg>
         </div>
-        <h2>Sky Visualizer</h2>
+        <h2>Sky Composer</h2>
         <p>Phát Skysheet, chuyển MIDI và tập đàn với 44 nhạc cụ Sky.</p>
 
         <button type="button" class="welcome-resume-btn hidden" id="emptyResumeBtn">
@@ -362,7 +362,7 @@
           <span class="welcome-dot">·</span>
           <button type="button" class="text-link-btn" id="emptyHelpBtn">
             <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.25"/><path d="M8.1 7.9a2.1 2.1 0 0 1 3.9 1c0 1.4-2 1.65-2 2.85"/><circle cx="10" cy="14.2" r="0.85" fill="currentColor" stroke="none"/></svg>
-            <span>Hướng dẫn &amp; Phím tắt</span>
+            <span>Hướng dẫn<span class="pc-kbd-hint"> &amp; Phím tắt</span></span>
           </button>
         </div>
       </div>
@@ -959,6 +959,29 @@
         </div>
       </div>
     </section>
+
+    <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Điều hướng nhanh trên điện thoại">
+      <button type="button" class="mobile-nav-tab active" id="mobileNavHomeBtn">
+        <svg class="ui-icon" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9.25L10 3.75l6.5 5.5"/><path d="M5.5 8.5v7.25a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V8.5"/></svg>
+        <span>Trang chủ</span>
+      </button>
+      <button type="button" class="mobile-nav-tab" id="mobileNavPlayerBtn">
+        <svg class="ui-icon" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5V5.2l7-1.45v9.25"/><circle cx="6.5" cy="14.75" r="2"/><circle cx="13.5" cy="13.25" r="2"/></svg>
+        <span>Trình phát</span>
+      </button>
+      <button type="button" class="mobile-nav-tab" id="mobileNavFreePlayBtn">
+        <svg class="ui-icon" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M6.25 4.5v6.5M10 4.5v6.5M13.75 4.5v6.5"/><path d="M6.25 11v4.5M10 11v4.5M13.75 11v4.5" opacity="0.45"/></svg>
+        <span>Tự đánh</span>
+      </button>
+      <button type="button" class="mobile-nav-tab" id="mobileNavPracticeBtn">
+        <svg class="ui-icon" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="3.5"/><circle cx="10" cy="10" r="1" fill="currentColor" stroke="none"/></svg>
+        <span>Luyện tập</span>
+      </button>
+      <button type="button" class="mobile-nav-tab" id="mobileNavComposerBtn">
+        <svg class="ui-icon" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.75l2.75 2.75-8.9 8.9-3.6.85.85-3.6z"/><path d="M11.6 5.65l2.75 2.75"/></svg>
+        <span>Sáng tác</span>
+      </button>
+    </nav>
     </div>
   </div>
 
@@ -1054,7 +1077,7 @@
         <label class="popover-toggle">
           <span class="row-label-with-icon">
             <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 10c2-4.5 4.25-4.5 6.25 0s4.25 4.5 6.25 0c.75-1.65 1.5-2.5 2.5-2.5"/></svg>
-            <span>Ngân dài nốt nhạc (H)</span>
+            <span>Ngân dài nốt nhạc<span class="pc-kbd-hint"> (H)</span></span>
           </span>
           <input type="checkbox" id="sustainToggleChk" checked />
         </label>
@@ -1068,7 +1091,7 @@
         <label class="popover-toggle">
           <span class="row-label-with-icon">
             <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="3.5"/></svg>
-            <span>Vòng báo nốt sắp tới (A)</span>
+            <span>Vòng báo nốt sắp tới<span class="pc-kbd-hint"> (A)</span></span>
           </span>
           <input type="checkbox" id="approachToggleChk" checked />
         </label>
@@ -1110,23 +1133,23 @@
       <div class="popover-section">
         <div class="popover-title title-with-icon">
           <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="15" height="10" rx="1.75"/><path d="M5.5 8.25h1M8.5 8.25h1M11.5 8.25h1M14 8.25h.75M6.5 11.75h7"/></svg>
-          <span>Bàn phím &amp; Tập đàn</span>
+          <span>Tập đàn<span class="pc-kbd-hint"> &amp; Bàn phím</span></span>
         </div>
-        <label class="popover-toggle">
+        <label class="popover-toggle pc-only-setting">
           <span class="row-label-with-icon">
             <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="15" height="10" rx="1.75"/><path d="M6.5 11.75h7"/></svg>
-            <span>Gõ bằng phím máy tính (F2)</span>
+            <span>Gõ bằng phím máy tính<span class="pc-kbd-hint"> (F2)</span></span>
           </span>
           <input type="checkbox" id="qwertyToggleChk" />
         </label>
-        <div class="popover-row">
+        <div class="popover-row pc-only-setting">
           <span class="popover-sub-label row-label-with-icon">
             <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="5.75" height="5.75" rx="1.25"/><rect x="11.25" y="3" width="5.75" height="5.75" rx="1.25"/><rect x="3" y="11.25" width="5.75" height="5.75" rx="1.25"/><rect x="11.25" y="11.25" width="5.75" height="5.75" rx="1.25"/></svg>
             <span>Bố cục phím gõ</span>
           </span>
           <select id="keyboardLayoutSelect" class="popover-select"></select>
         </div>
-        <label class="popover-toggle">
+        <label class="popover-toggle pc-only-setting">
           <span class="row-label-with-icon">
             <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z"/><circle cx="10" cy="10" r="2.2"/></svg>
             <span>Hiện ký tự trên phím đàn</span>
@@ -1462,7 +1485,7 @@
         <span class="yt-time-text" id="ytTimeText">0:00 / 0:00</span>
       </div>
       <div class="yt-group">
-        <span class="yt-title-chip" id="ytTitleChip">Sky Visualizer</span>
+        <span class="yt-title-chip" id="ytTitleChip">Sky Composer</span>
         <button type="button" class="yt-icon-btn" id="ytViewBtn" title="Đổi góc nhìn (V)">
           <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="5.75" height="5.75" rx="1.25"/><rect x="11.25" y="3" width="5.75" height="5.75" rx="1.25"/><rect x="3" y="11.25" width="5.75" height="5.75" rx="1.25"/><rect x="11.25" y="11.25" width="5.75" height="5.75" rx="1.25"/></svg>
           <span>Lưới / Gộp</span>
@@ -1749,7 +1772,7 @@
     </div>
   </div>
 
-  <!-- Quick Help Modal (?) -->
+  <!-- Quick Help Modal (Edition-Aware: Desktop & Mobile + Detailed Section 4) -->
   <div class="help-modal-backdrop hidden" id="helpModal" role="dialog" aria-modal="true"
     aria-labelledby="helpModalHeading">
     <div class="help-modal-dialog">
@@ -1757,9 +1780,9 @@
         <div class="midi-modal-title-wrap">
           <div class="midi-modal-title" id="helpModalHeading">
             <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.25"/><path d="M8.1 7.9a2.1 2.1 0 0 1 3.9 1c0 1.4-2 1.65-2 2.85"/><circle cx="10" cy="14.2" r="0.85" fill="currentColor" stroke="none"/></svg>
-            <span>Hướng dẫn &amp; Phím tắt</span>
+            <span>Hướng dẫn Sky Composer</span>
           </div>
-          <div class="midi-modal-sub">Cách đọc mặt đàn Sky, tự đánh và các phím tắt chính</div>
+          <div class="midi-modal-sub">Tài liệu chi tiết riêng cho bản Máy tính &amp; bản Điện thoại</div>
         </div>
         <button type="button" id="helpModalCloseBtn" class="mini-btn" style="width:auto;padding:0 8px;" aria-label="Đóng hộp thoại hướng dẫn"
           title="Đóng (Esc)">
@@ -1768,69 +1791,138 @@
       </div>
 
       <div class="help-modal-body">
-        <div class="help-cards-grid">
-          <div class="help-card">
-            <div class="help-card-head">1. Ký hiệu mặt đàn Sky</div>
-            <ul class="help-list">
-              <li>
-                <span class="help-symbol-inline">
-                  <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><polygon points="10,2.5 17.5,10 10,17.5 2.5,10"/><circle cx="10" cy="10" r="5.3"/></svg>
-                  <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><polygon points="10,2.75 17.25,10 10,17.25 2.75,10"/></svg>
-                  <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><circle cx="10" cy="10" r="6.75"/></svg>
-                </span>
-                3 ô chéo (Y, K, /) là chủ âm Đô; các cột còn lại xen kẽ tròn và thoi theo chuẩn Sky.
-              </li>
-              <li><strong>Vòng tròn thu nhỏ:</strong> báo nốt sắp tới — khi chạm ô là đúng thời điểm bấm.</li>
-              <li><strong>Vòng cung chạy quanh ô:</strong> nốt ngân dài — giữ phím theo tiến độ vòng.</li>
-              <li><strong>Xem riêng:</strong> bấm trực tiếp vào thẻ đàn (hoặc phím <strong>1–9</strong>) để phóng to riêng 1 đàn.</li>
-            </ul>
-          </div>
+        <div class="help-edition-tabs" id="helpEditionTabs" role="tablist" aria-label="Chọn phiên bản hướng dẫn" style="--tab-idx:0;">
+          <button type="button" class="help-edition-tab active" id="helpTabDesktopBtn" data-help-edition="desktop" role="tab" aria-selected="true">Bản Máy tính</button>
+          <button type="button" class="help-edition-tab" id="helpTabMobileBtn" data-help-edition="mobile" role="tab" aria-selected="false">Bản Điện thoại</button>
+        </div>
 
-          <div class="help-card">
-            <div class="help-card-head">2. Tự đánh &amp; Luyện tập</div>
-            <p class="help-desc">
-              Chạm mặt đàn hoặc nhấn <strong>F2</strong> / <strong>`</strong> để đánh bằng bàn phím máy tính:
-            </p>
-            <div class="qwerty-mini-grid" aria-label="Bản đồ phím máy tính 3x5">
-              <span>Y</span><span>U</span><span>I</span><span>O</span><span>P</span>
-              <span>H</span><span>J</span><span>K</span><span>L</span><span>;</span>
-              <span>N</span><span>M</span><span>,</span><span>.</span><span>/</span>
+        <!-- DESKTOP EDITION GUIDE -->
+        <div class="help-edition-pane" id="helpPaneDesktop">
+          <div class="help-cards-grid">
+            <div class="help-card">
+              <div class="help-card-head">1. Mặt đàn Sky &amp; Khuôn nốt chảy</div>
+              <ul class="help-list">
+                <li>
+                  <span class="help-symbol-inline">
+                    <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><polygon points="10,2.5 17.5,10 10,17.5 2.5,10"/><circle cx="10" cy="10" r="5.3"/></svg>
+                    <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><polygon points="10,2.75 17.25,10 10,17.25 2.75,10"/></svg>
+                    <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><circle cx="10" cy="10" r="6.75"/></svg>
+                  </span>
+                  3 ô đường chéo (góc trên-trái, tâm giữa, góc dưới-phải) là chủ âm Đô; các phím còn lại xen kẽ tròn và thoi theo chuẩn Sky.
+                </li>
+                <li><strong>Vòng tròn thu nhỏ:</strong> báo trước thời điểm chạm phím; khi vòng chạm sát viền ô là đúng nhịp bấm.</li>
+                <li><strong>Vòng cung giữ ngân (Sustain):</strong> xuất hiện quanh phím với các nhạc cụ kéo hơi/dây; giữ phím tới hết vòng cung.</li>
+                <li><strong>Dải khuôn nốt chạy phải sang trái:</strong> tự bật khi xem bài 1 đàn, chế độ Xem riêng hoặc Audio Solo — hỗ trợ lăn chuột, kéo ngang xem trước và bấm vào ô để tua nhanh tới hợp âm.</li>
+              </ul>
             </div>
-            <p class="help-tip">
-              Trong <strong>Luyện tập</strong>, bấm trực tiếp các phím viền vàng để bắt đầu ngay; các hợp âm đệm sẽ vang đồng bộ cùng lúc bạn đánh.
-            </p>
-          </div>
 
-          <div class="help-card">
-            <div class="help-card-head">3. Phím tắt</div>
-            <div class="shortcut-grid">
-              <div class="shortcut-row"><kbd>Space</kbd><span>Phát / Tạm dừng</span></div>
-              <div class="shortcut-row"><kbd>←</kbd> <kbd>→</kbd><span>Lùi / Tới 5 giây</span></div>
-              <div class="shortcut-row"><kbd>1</kbd>–<kbd>9</kbd> / <kbd>0</kbd><span>Xem riêng đàn / Xem tất cả</span></div>
-              <div class="shortcut-row"><kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd><span>Hợp âm trước / sau (Luyện tập)</span></div>
-              <div class="shortcut-row"><kbd>F2</kbd> / <kbd>`</kbd><span>Bật / tắt gõ phím máy tính</span></div>
-              <div class="shortcut-row"><kbd>V</kbd><span>Nhiều đàn / Gộp 1 đàn</span></div>
-              <div class="shortcut-row"><kbd>[</kbd> <kbd>]</kbd> <kbd>L</kbd><span>Đặt &amp; lặp đoạn A-B</span></div>
-              <div class="shortcut-row"><kbd>R</kbd><span>Phát lại từ đầu</span></div>
-              <div class="shortcut-row"><kbd>P</kbd><span>Khung quay điện thoại</span></div>
-              <div class="shortcut-row"><kbd>Ctrl</kbd>+<kbd>B</kbd><span>Thu gọn thanh bên</span></div>
-              <div class="shortcut-row"><kbd>F</kbd> / <kbd>C</kbd><span>Toàn màn hình / Chế độ sạch</span></div>
-              <div class="shortcut-row"><kbd>?</kbd> / <kbd>F1</kbd><span>Mở / Đóng hướng dẫn</span></div>
+            <div class="help-card">
+              <div class="help-card-head">2. Chuyển MIDI, Luyện tập &amp; Sáng tác</div>
+              <ul class="help-list">
+                <li><strong>2 kiểu phối MIDI:</strong> <em>Phối tách bè</em> (tách tay trái/phải, lọc nốt chói, nghe thoáng rõ giai điệu) và <em>Giữ nguyên bè</em> (bám sát mật độ track MIDI gốc). Chuyển nhanh ngay trên thanh tiêu đề hoặc chọn khi xuất/chỉnh sửa.</li>
+                <li><strong>Đề xuất nhạc cụ &amp; tông:</strong> Bấm biểu tượng <code>i</code> hoặc mở danh sách nhạc cụ trên từng tầng để xem các nhạc cụ thay thế phù hợp âm vực (kèm tông gợi ý với bài đa pitch).</li>
+                <li><strong>Luyện tập:</strong> Hỗ trợ <em>Chờ bấm</em> (giữ hợp âm đệm đồng bộ tới khi bạn đánh đúng) và <em>Theo nhịp</em>, lặp đoạn khó A–B và tốc độ tùy chỉnh <code>0.25x–2.5x</code>.</li>
+                <li><strong>Đánh tự do &amp; Chỉnh sửa:</strong> Ghi phần tự đánh thành Skysheet <code>.json</code> có Metronome, hoặc biên soạn trực tiếp bằng chế độ <em>Đàn Sky</em> / <em>Lưới thác</em> (<code>Shift+Click</code> đổi độ ngân, Undo/Redo 60 bước).</li>
+              </ul>
+            </div>
+
+            <div class="help-card" style="grid-column: 1 / -1;">
+              <div class="help-card-head">3. Gõ bàn phím 3×5, MIDI USB &amp; Phím tắt Máy tính</div>
+              <p class="help-desc">
+                Nhấn <strong>F2</strong> hoặc <strong>`</strong> để đánh bằng bàn phím vật lý (hoặc kết nối đàn MIDI USB trong <em>Cài đặt → Nâng cao</em>):
+              </p>
+              <div class="qwerty-mini-grid" aria-label="Bản đồ phím máy tính 3x5">
+                <span>Y</span><span>U</span><span>I</span><span>O</span><span>P</span>
+                <span>H</span><span>J</span><span>K</span><span>L</span><span>;</span>
+                <span>N</span><span>M</span><span>,</span><span>.</span><span>/</span>
+              </div>
+              <div class="shortcut-grid" style="margin-top: 8px;">
+                <div class="shortcut-row"><kbd>Space</kbd><span>Phát / Tạm dừng</span></div>
+                <div class="shortcut-row"><kbd>←</kbd> <kbd>→</kbd><span>Lùi / Tới 5 giây</span></div>
+                <div class="shortcut-row"><kbd>1</kbd>–<kbd>9</kbd> / <kbd>0</kbd><span>Xem riêng đàn / Xem tất cả</span></div>
+                <div class="shortcut-row"><kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd><span>Hợp âm trước / sau (Luyện tập)</span></div>
+                <div class="shortcut-row"><kbd>Alt</kbd>+<kbd>←</kbd><kbd>→</kbd><span>Chuyển tầng đàn (Luyện tập)</span></div>
+                <div class="shortcut-row"><kbd>F2</kbd> / <kbd>`</kbd><span>Bật / tắt gõ phím máy tính</span></div>
+                <div class="shortcut-row"><kbd>V</kbd><span>Nhiều đàn / Gộp 1 đàn</span></div>
+                <div class="shortcut-row"><kbd>[</kbd> <kbd>]</kbd> <kbd>L</kbd><span>Đặt &amp; lặp đoạn A-B</span></div>
+                <div class="shortcut-row"><kbd>R</kbd> / <kbd>H</kbd> / <kbd>A</kbd><span>Đầu bài / Ngân dài / Vòng báo</span></div>
+                <div class="shortcut-row"><kbd>P</kbd> / <kbd>F</kbd> / <kbd>C</kbd><span>Khung quay / Toàn màn hình / Chế độ sạch</span></div>
+                <div class="shortcut-row"><kbd>Ctrl</kbd>+<kbd>B</kbd><span>Thu gọn thanh bên</span></div>
+                <div class="shortcut-row"><kbd>?</kbd> / <kbd>F1</kbd><span>Mở / Đóng hướng dẫn</span></div>
+              </div>
             </div>
           </div>
-          <div class="help-card">
-            <div class="help-card-head">4. Mã nguồn &amp; Quyền riêng tư</div>
-            <ul class="help-list">
-              <li>
-                Mã nguồn mở kế thừa nhạc lý &amp; bộ mẫu âm từ <em>Sky Music Nightly</em> (<a class="help-ext-link" href="https://github.com/N090807/convert" target="_blank" rel="noopener noreferrer">GitHub N090807/convert</a>).
-              </li>
-              <li>
-                <strong>Xử lý 100% cục bộ:</strong> Tệp nhạc, ảnh nền và bản quay lưu ngay trên trình duyệt (<code>localStorage</code> / <code>IndexedDB</code>), không tải lên máy chủ.
-              </li>
-              <li>
-                Công cụ miễn phí cho cộng đồng; tài sản trò chơi thuộc về <em>thatgamecompany</em>.
-              </li>
-            </ul>
+        </div>
+
+        <!-- MOBILE EDITION GUIDE (ZERO PC SHORTCUTS) -->
+        <div class="help-edition-pane hidden" id="helpPaneMobile">
+          <div class="help-cards-grid">
+            <div class="help-card">
+              <div class="help-card-head">1. Mặt đàn Sky &amp; Thao tác Cảm ứng</div>
+              <ul class="help-list">
+                <li>
+                  <span class="help-symbol-inline">
+                    <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><polygon points="10,2.5 17.5,10 10,17.5 2.5,10"/><circle cx="10" cy="10" r="5.3"/></svg>
+                    <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><polygon points="10,2.75 17.25,10 10,17.25 2.75,10"/></svg>
+                    <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><circle cx="10" cy="10" r="6.75"/></svg>
+                  </span>
+                  3 ô đường chéo là chủ âm Đô; các phím còn lại xen kẽ tròn và thoi. Vòng tròn thu nhỏ báo nốt sắp tới; vòng cung quanh ô báo thời gian giữ nốt ngân.
+                </li>
+                <li><strong>Chạm đa điểm &amp; Miết phím (Glissando):</strong> Chơi nhiều nốt cùng lúc hoặc lướt ngón tay mượt qua các phím trong chế độ <em>Đánh tự do</em>, <em>Luyện tập</em> và <em>Xem riêng</em>.</li>
+                <li><strong>Ưu tiên kéo trượt lên xuống:</strong> Khi vuốt dọc ở danh sách nhiều đàn, bảng cài đặt, giao diện hay qua thanh trượt, thao tác cuộn trang luôn được ưu tiên tuyệt đối để không bị vướng hoặc kẹt tay.</li>
+                <li><strong>Xoay ngang &amp; Thu gọn thanh trình duyệt:</strong> Nên xoay ngang máy để mặt đàn 3×5 rộng hơn, sau đó vuốt nhẹ lên (hoặc chọn <em>AA → Ẩn thanh công cụ</em> trên Safari) để ẩn thanh địa chỉ mà không cần vào full màn hình.</li>
+              </ul>
+            </div>
+
+            <div class="help-card">
+              <div class="help-card-head">2. Điều hướng Đáy, Xem riêng &amp; Luyện tập</div>
+              <ul class="help-list">
+                <li><strong>Thanh 5 tab dưới đáy:</strong> Chuyển nhanh bằng một tay giữa <em>Trang chủ</em>, <em>Trình phát</em>, <em>Tự đánh</em>, <em>Luyện tập</em> và <em>Sáng tác</em> ở màn hình dọc; tự ẩn khi xoay ngang để mở rộng tối đa mặt đàn.</li>
+                <li><strong>Chạm thẻ đàn để Xem riêng:</strong> Phóng to 1 nhạc cụ kèm dải khuôn nốt chảy phải sang trái — kéo ngang dải nốt để xem trước câu nhạc hoặc chạm trực tiếp vào ô để tua nhanh.</li>
+                <li><strong>Luyện tập trực quan:</strong> Chạm ngay các phím viền vàng để bắt đầu (nhạc đệm tự giữ đồng bộ chờ bạn); vuốt trái/phải trên vùng trống để đổi nhanh bè nhạc cụ và dùng nút <em>A [ / ] B</em> để lặp riêng câu khó.</li>
+                <li><strong>Bảng chọn dạng Bottom Sheet:</strong> Các mục <em>Cài đặt</em>, <em>Giao diện</em>, <em>Danh sách</em> và <em>Lưu &amp; Xuất</em> mở từ cạnh dưới giúp dễ chạm từng thanh trượt và công tắc.</li>
+              </ul>
+            </div>
+
+            <div class="help-card" style="grid-column: 1 / -1;">
+              <div class="help-card-head">3. Chuyển MIDI, Đề xuất Nhạc cụ &amp; Lưu Tệp</div>
+              <ul class="help-list">
+                <li><strong>Mở tệp &amp; Chuyển MIDI trực tiếp:</strong> Chọn tệp <code>.mid</code>, <code>.json</code>, <code>.skysheet</code> hoặc lời <code>.lrc</code> ngay từ bộ nhớ điện thoại; chọn linh hoạt 2 kiểu phối (<em>Phối tách bè</em> nghe thoáng hoặc <em>Giữ nguyên bè</em> sát mật độ gốc).</li>
+                <li><strong>Đề xuất đổi nhạc cụ thông minh:</strong> Chạm biểu tượng <code>i</code> hoặc menu chọn đàn trên mỗi thẻ để thay nhạc cụ gợi ý phù hợp nhất với dải nốt (tự tính kèm tông khi bài có nhiều pitch).</li>
+                <li><strong>Ghi tự do, Sáng tác &amp; Xuất tệp:</strong> Thu phần đánh tự do thành bản nhạc <code>.json</code>, bật <em>Slideshow</em> ảnh nền chuyển cảnh mượt tùy chỉnh giây, và xuất <code>.json</code>, <code>.skysheet</code>, <code>.zip</code> tách từng đàn, <code>.mid</code>, <code>.mp3</code>, <code>.wav</code> hoặc <code>.flac</code>.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- DETAILED SECTION 4 (SHARED ACROSS DESKTOP & MOBILE EDITIONS) -->
+        <div class="help-card help-section-4-card">
+          <div class="help-card-head">4. Kiến trúc Âm thanh, Quyền riêng tư Cục bộ, Chuẩn Định dạng &amp; Bản quyền</div>
+          <div class="help-detail-grid">
+            <div class="help-detail-item">
+              <div class="help-detail-label">Hệ thống 44 Nhạc cụ Sky &amp; Bảo vệ Loa</div>
+              <div class="help-detail-text">
+                Đóng gói đầy đủ 44 bộ mẫu âm gốc (570 tệp âm thanh) với thang âm chuẩn cho đàn 15 phím, 8 phím (<em>Bells, HandPan, KrillHorn</em>), 6 phím (<em>SFX_Dance</em>), 4 phím bộ gõ và luân phiên nguyên âm <em>Aurora</em>. Hỗ trợ vòng lặp Equal-Power Crossfade cho nhạc cụ kéo nốt, Reverb 5 không gian Sky và chế độ bảo vệ loa chống rè, giảm tải CPU cho điện thoại.
+              </div>
+            </div>
+            <div class="help-detail-item">
+              <div class="help-detail-label">Xử lý 100% Cục bộ &amp; Quyền riêng tư</div>
+              <div class="help-detail-text">
+                Toàn bộ giải mã MIDI, tổng hợp WAV đối chiếu DSP, nén <code>MP3 192kbps</code> / <code>FLAC Lossless</code> / <code>WAV 16-bit</code>, tách bè <code>.zip</code>, quay video <code>.webm</code> và lưu thư viện (tối đa 25 bài) cùng ảnh nền đều chạy trực tiếp trên trình duyệt qua Web Audio API, Web Worker, <code>localStorage</code> và <code>IndexedDB</code> — tuyệt đối không tải dữ liệu người dùng lên máy chủ.
+              </div>
+            </div>
+            <div class="help-detail-item">
+              <div class="help-detail-label">Chuẩn Skysheet Tương thích Hai chiều</div>
+              <div class="help-detail-text">
+                Hỗ trợ đọc và xuất Hybrid Skysheet (<code>v3</code> bitmask + <code>v5</code> tracks bảo toàn độ ngân nốt), tương thích trao đổi trực tiếp với <em>Sky Music Nightly</em>. Hỗ trợ xuất MIDI đa track chuẩn GM và tách gói <code>.zip</code> từng nhạc cụ khớp mốc <code>0 ms</code> để nhiều người cùng hòa tấu.
+              </div>
+            </div>
+            <div class="help-detail-item">
+              <div class="help-detail-label">Mã nguồn Mở &amp; Ghi nhận Bản quyền</div>
+              <div class="help-detail-text">
+                <strong>Sky Composer</strong> là dự án mã nguồn mở miễn phí tại <a class="help-ext-link" href="https://github.com/N090807/convert" target="_blank" rel="noopener noreferrer">GitHub N090807/convert</a>, kế thừa nhạc lý và kho mẫu âm mã nguồn mở từ <em>Sky Music Nightly</em> (<code>Specy/genshin-music</code>). Trò chơi <em>Sky: Children of the Light</em> cùng tên gọi và tài sản âm nhạc gốc thuộc bản quyền của <strong>thatgamecompany</strong>; công cụ hoạt động độc lập, phi thương mại.
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -1894,11 +1986,18 @@
 
         <div class="popover-row hidden" id="bgSlideshowRow">
           <span class="popover-sub-label">Chu kỳ chuyển</span>
-          <div class="bg-slideshow-group" id="bgSlideshowGroup">
-            <button type="button" data-sec="15">15s</button>
-            <button type="button" data-sec="30" class="active">30s</button>
-            <button type="button" data-sec="60">1p</button>
-            <button type="button" data-sec="120">2p</button>
+          <div class="bg-slideshow-controls">
+            <div class="bg-slideshow-group" id="bgSlideshowGroup">
+              <button type="button" data-sec="10">10s</button>
+              <button type="button" data-sec="30" class="active">30s</button>
+              <button type="button" data-sec="60">1p</button>
+              <button type="button" data-sec="300">5p</button>
+            </div>
+            <div class="speed-num-wrap bg-slideshow-num-wrap" title="Nhập chu kỳ chuyển ảnh tùy chỉnh (5–3600 giây)">
+              <input type="number" id="bgSlideshowInput" class="speed-num-input" min="5" max="3600" step="5"
+                value="30" inputmode="numeric" aria-label="Thời gian chuyển ảnh slideshow theo giây" />
+              <span class="speed-unit">s</span>
+            </div>
           </div>
         </div>
 

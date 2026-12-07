@@ -296,11 +296,22 @@ body.recording-active .landscape-suggest-bar {
   }
 }
 
-/* iOS Compact Bar fallback spacing */
-body.ios-compact-bar .app {
-  padding-top: max(4px, env(safe-area-inset-top));
-  padding-bottom: max(4px, env(safe-area-inset-bottom));
-  gap: 5px;
+/* Natural Mobile Browser Address-Bar Collapse (WITHOUT entering OS Fullscreen) */
+html.mobile-bar-collapse,
+body.mobile-bar-collapse {
+  height: auto !important;
+  min-height: calc(100vh + 2px);
+  min-height: calc(100lvh + 2px);
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior-y: none;
+}
+
+body.mobile-bar-collapse .workspace-shell {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
 }
 
 /* =========================================================================

@@ -26,7 +26,7 @@ input[type="range"] {
   cursor: pointer;
   outline: none;
   vertical-align: middle;
-  touch-action: none;
+  touch-action: pan-y;
 }
 
 input[type="range"]::-webkit-slider-runnable-track {

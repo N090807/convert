@@ -21,7 +21,7 @@ export class YoutubeHudController {
 
     store.on('song:loaded', (song) => {
       if (this.el.ytTitleChip) {
-        this.el.ytTitleChip.textContent = song ? song.name : 'Sky Nightly Visualizer';
+        this.el.ytTitleChip.textContent = song ? song.name : 'Sky Composer';
       }
       this.updateProgress(0);
     });
@@ -96,26 +96,13 @@ export class YoutubeHudController {
   }
 
   syncFullscreenUI(isFs) {
-    const appMode = Boolean(isFs && store.getState().mobileAppFullscreen);
-    if (!isFs) {
-      store.setState({ mobileAppFullscreen: false }, null);
-      document.body.classList.remove('app-immersive-fs');
-    }
-    if (appMode) {
-      store.setState({ isFullscreen: false }, null);
-      document.body.classList.remove('yt-fullscreen');
-      document.body.classList.add('app-immersive-fs');
-      if (!this.isImmersiveMode()) this.clearIdleState();
-      store.emit('fullscreen:changed', { isFullscreen: true, appMode: true });
-      return;
-    }
-
     store.setState({ isFullscreen: isFs }, null);
     document.body.classList.toggle('yt-fullscreen', isFs);
     if (this.el.fullscreenBtn) {
       this.el.fullscreenBtn.classList.toggle('active', isFs);
       const navLabel = isFs ? 'Thoát toàn màn hình' : 'Toàn màn hình';
-      const tipText = `${navLabel} (F)`;
+      const isMobile = typeof document !== 'undefined' && document.body.classList.contains('is-mobile-ui');
+      const tipText = isMobile ? navLabel : `${navLabel} (F)`;
       this.el.fullscreenBtn.dataset.tip = tipText;
       this.el.fullscreenBtn.setAttribute('aria-label', tipText);
       this.el.fullscreenBtn.innerHTML =
@@ -128,12 +115,13 @@ export class YoutubeHudController {
     }
     if (this.el.phoneFsBtn) {
       const phoneLabel = isFs ? 'Thoát toàn màn hình' : 'Toàn màn hình';
+      const isMobile = typeof document !== 'undefined' && document.body.classList.contains('is-mobile-ui');
       setButtonIconText(
         this.el.phoneFsBtn,
         isFs ? 'exitFullscreen' : 'fullscreen',
         phoneLabel
       );
-      this.el.phoneFsBtn.title = `${phoneLabel} (F)`;
+      this.el.phoneFsBtn.title = isMobile ? phoneLabel : `${phoneLabel} (F)`;
       this.el.phoneFsBtn.classList.toggle('active', isFs);
       if (typeof document !== 'undefined' && document.activeElement === this.el.phoneFsBtn) {
         this.el.phoneFsBtn.blur();
@@ -143,31 +131,21 @@ export class YoutubeHudController {
       setButtonIconText(
         this.el.ytExitFsBtn,
         isFs ? 'exitFullscreen' : 'close',
-        isFs ? 'Thoát FS' : 'Thoát Clean',
+        isFs ? 'Thoát FS' : 'Thoát chế độ sạch',
         null,
         14
       );
     }
     if (isFs) this.revealHud(!this.engine.isPlaying);
     else if (!this.isImmersiveMode()) this.clearIdleState();
-    store.emit('fullscreen:changed', { isFullscreen: isFs, appMode: false });
+    store.emit('fullscreen:changed', { isFullscreen: isFs });
   }
 
   async toggleFullscreen() {
     const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-    const state = store.getState();
-    const isFs = state.isFullscreen;
+    const isFs = store.getState().isFullscreen;
     try {
-      // Promote app-immersive fullscreen (browser bar hidden) directly to cinema YouTube fullscreen
-      if (fsEl && state.mobileAppFullscreen) {
-        store.setState({ mobileAppFullscreen: false }, null);
-        document.body.classList.remove('app-immersive-fs');
-        this.syncFullscreenUI(true);
-        return;
-      }
       if (!fsEl && !isFs) {
-        store.setState({ mobileAppFullscreen: false }, null);
-        document.body.classList.remove('app-immersive-fs');
         const root = document.documentElement;
         if (root.requestFullscreen) await root.requestFullscreen();
         else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();

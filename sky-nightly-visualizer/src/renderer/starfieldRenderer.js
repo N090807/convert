@@ -21,6 +21,10 @@ export class StarfieldRenderer {
     this.accentRgb = '125, 211, 252';
 
     this.wallpaperImg = null;
+    this.prevWallpaperImg = null;
+    this.prevWallpaperPosX = 50;
+    this.prevWallpaperPosY = 50;
+    this.wallpaperFadeStartPerf = 0;
     this.wallpaperDim = 0;
     this.wallpaperBlur = 0;
     this.wallpaperPosX = 50;
@@ -110,7 +114,17 @@ export class StarfieldRenderer {
   }
 
   setWallpaperImage(imgEl, dimPct = 0, blurPx = 0, posX = 50, posY = 50) {
-    this.wallpaperImg = imgEl || null;
+    const nextImg = imgEl || null;
+    if (nextImg && this.wallpaperImg && nextImg !== this.wallpaperImg) {
+      this.prevWallpaperImg = this.wallpaperImg;
+      this.prevWallpaperPosX = this.wallpaperPosX;
+      this.prevWallpaperPosY = this.wallpaperPosY;
+      this.wallpaperFadeStartPerf = typeof performance !== 'undefined' ? performance.now() : 0;
+    } else if (!nextImg) {
+      this.prevWallpaperImg = null;
+      this.wallpaperFadeStartPerf = 0;
+    }
+    this.wallpaperImg = nextImg;
     this.wallpaperDim = Math.max(0, Math.min(0.85, (Number(dimPct) || 0) / 100));
     this.wallpaperBlur = Math.max(0, Math.min(24, Number(blurPx) || 0));
     if (posX !== undefined && posX !== null) {
@@ -121,24 +135,44 @@ export class StarfieldRenderer {
     }
   }
 
-  drawWallpaperToContext(ctx, width, height) {
-    if (!this.wallpaperImg || !this.theme.showStars) return;
-    const iw = this.wallpaperImg.naturalWidth || this.wallpaperImg.width;
-    const ih = this.wallpaperImg.naturalHeight || this.wallpaperImg.height;
+  _drawSingleCoverImage(ctx, img, width, height, posX, posY, alpha = 1) {
+    if (!img || alpha <= 0) return;
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
     if (!iw || !ih) return;
-
     const scale = Math.max(width / iw, height / ih);
     const dw = iw * scale;
     const dh = ih * scale;
-    const dx = (width - dw) * (this.wallpaperPosX / 100);
-    const dy = (height - dh) * (this.wallpaperPosY / 100);
-
+    const dx = (width - dw) * (posX / 100);
+    const dy = (height - dh) * (posY / 100);
     ctx.save();
-    if (this.wallpaperBlur > 0) {
-      ctx.filter = `blur(${this.wallpaperBlur}px)`;
-    }
-    ctx.drawImage(this.wallpaperImg, dx, dy, dw, dh);
+    if (alpha < 1) ctx.globalAlpha = alpha;
+    if (this.wallpaperBlur > 0) ctx.filter = `blur(${this.wallpaperBlur}px)`;
+    ctx.drawImage(img, dx, dy, dw, dh);
     ctx.restore();
+  }
+
+  drawWallpaperToContext(ctx, width, height) {
+    if (!this.wallpaperImg || !this.theme.showStars) return;
+    let fadeT = 1;
+    if (this.prevWallpaperImg && this.wallpaperFadeStartPerf > 0 && typeof performance !== 'undefined') {
+      const raw = (performance.now() - this.wallpaperFadeStartPerf) / 1500;
+      if (raw >= 1) {
+        this.prevWallpaperImg = null;
+        this.wallpaperFadeStartPerf = 0;
+        fadeT = 1;
+      } else {
+        const clamped = Math.max(0, raw);
+        fadeT = clamped * clamped * (3 - 2 * clamped);
+      }
+    }
+
+    if (this.prevWallpaperImg && fadeT < 1) {
+      this._drawSingleCoverImage(ctx, this.prevWallpaperImg, width, height, this.prevWallpaperPosX, this.prevWallpaperPosY, 1);
+      this._drawSingleCoverImage(ctx, this.wallpaperImg, width, height, this.wallpaperPosX, this.wallpaperPosY, fadeT);
+    } else {
+      this._drawSingleCoverImage(ctx, this.wallpaperImg, width, height, this.wallpaperPosX, this.wallpaperPosY, 1);
+    }
 
     if (this.wallpaperDim > 0) {
       ctx.save();

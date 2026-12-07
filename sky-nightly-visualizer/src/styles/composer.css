@@ -159,7 +159,7 @@ body.composer-active .controls-dock {
   display: block;
   width: 100%;
   height: 100%;
-  touch-action: none;
+  touch-action: pan-y;
 }
 
 .composer-body {
@@ -624,6 +624,9 @@ body.composer-active .controls-dock {
 @media (max-width: 740px) {
   .composer-studio {
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
   }
   .composer-topbar {
     padding: 6px 8px;

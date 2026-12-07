@@ -114,7 +114,7 @@ export class PhoneStudioController {
     if (!this.el.phoneSongTitle || !this.el.phoneSongSub) return;
     const customSub = (store.getState().phoneCustomSubtitle || '').trim();
     if (!song) {
-      this.el.phoneSongTitle.textContent = 'Sky Nightly Visualizer';
+      this.el.phoneSongTitle.textContent = 'Sky Composer';
       this.el.phoneSongSub.textContent = customSub || 'BPM: -- · Pitch: C';
       return;
     }

@@ -1,17 +1,20 @@
 /**
- * Mobile Orientation & Browser-Bar Immersive Controller:
- * - Recommends landscape orientation on portrait phones with 1-tap browser-bar hide + orientation lock
- * - Keeps all Sky Studio controls visible when entering app-immersive fullscreen (distinct from YouTube cinema mode)
- * - Displays an optional animated rotate-to-landscape overlay when entering horizontal-heavy views (Composer) on narrow portrait phones
- * - Gracefully handles iOS iPhone Safari where DOM Fullscreen API is unavailable
+ * Mobile Edition, Orientation & Natural Browser-Bar Collapse Controller:
+ * - Detects Mobile vs Desktop edition (`body.is-mobile-ui`) and removes PC keyboard shortcut hints on phones
+ * - Recommends landscape orientation on portrait phones WITHOUT entering Fullscreen
+ * - Enables natural browser address-bar collapsing (`100lvh` scrollable document + sticky `100dvh` shell + scroll nudge)
+ *   so Chrome/Edge/Samsung/Firefox/Safari can retract their URL bar while keeping normal window & status bar
+ * - Displays an optional animated rotate-to-landscape prompt when opening horizontal-heavy views (Composer) on narrow portrait phones
  */
 
 import { store } from '../state/store.js';
 import { svgIcon } from './icons.js';
 import { showToast } from './toast.js';
 
-const SUGGEST_DISMISS_KEY = 'sky_mobile_landscape_suggest_dismissed';
-const ROTATE_SKIP_KEY = 'sky_mobile_rotate_prompt_skipped';
+const SUGGEST_DISMISS_KEY = 'sky_composer_landscape_suggest_dismissed';
+const ROTATE_SKIP_KEY = 'sky_composer_rotate_prompt_skipped';
+
+const PC_SHORTCUT_TITLE_RE = /\s*\((?:Space|Esc(?:\s*\/\s*0)?|Ctrl\+[A-Za-z]|Shift\+[^)]+|Alt\+[^)]+|Del|F1|F2|[FCVPRLHA←→[\]0-9–-]+)\)/g;
 
 function safeSessionGet(key) {
   try {
@@ -39,26 +42,32 @@ export function isCoarseTouchDevice() {
   return Boolean(coarse || touchPoints > 0);
 }
 
+export function isMobileUiViewport() {
+  if (typeof window === 'undefined') return false;
+  const w = window.innerWidth || 0;
+  const h = window.innerHeight || 0;
+  if (w <= 0 || h <= 0) return false;
+  if (w <= 820) return true;
+  if (isCoarseTouchDevice() && (w <= 1024 || h <= 520)) return true;
+  return false;
+}
+
+export function isIosBrowser() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /iPhone|iPod|iPad/i.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+}
+
 export function isStandalonePwa() {
   if (typeof window === 'undefined') return false;
   const mqStandalone = typeof window.matchMedia === 'function'
-    ? window.matchMedia('(display-mode: standalone)').matches
+    ? window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: minimal-ui)').matches
     : false;
   const iosStandalone = typeof navigator !== 'undefined' && navigator.standalone === true;
   return Boolean(mqStandalone || iosStandalone);
 }
 
-export function canRequestBrowserFullscreen() {
-  if (typeof document === 'undefined') return false;
-  const root = document.documentElement;
-  if (!root) return false;
-  const hasMethod = typeof root.requestFullscreen === 'function' || typeof root.webkitRequestFullscreen === 'function';
-  if (!hasMethod) return false;
-  if (document.fullscreenEnabled === false && document.webkitFullscreenEnabled === false) return false;
-  return true;
-}
-
-export function isMobilePortraitViewport(maxWidth = 860, minAspect = 1.08) {
+export function isMobilePortraitViewport(maxWidth = 860, minAspect = 1.06) {
   if (typeof window === 'undefined') return false;
   const w = window.innerWidth || 0;
   const h = window.innerHeight || 0;
@@ -66,13 +75,22 @@ export function isMobilePortraitViewport(maxWidth = 860, minAspect = 1.08) {
   return w <= maxWidth && h > w * minAspect;
 }
 
+export function stripPcShortcutFromTitle(rawTitle) {
+  if (!rawTitle) return '';
+  return String(rawTitle)
+    .replace(PC_SHORTCUT_TITLE_RE, '')
+    .replace(/\s*·\s*\[\s*đặt[^)]*/i, '')
+    .trim();
+}
+
 export class MobileOrientationController {
-  constructor(el, youtubeHud = null) {
+  constructor(el) {
     this.el = el || {};
-    this.youtubeHud = youtubeHud;
     this.suggestDismissed = safeSessionGet(SUGGEST_DISMISS_KEY);
     this.rotateSkipped = safeSessionGet(ROTATE_SKIP_KEY);
-    this.iosCompactActive = false;
+    this.barCollapseActive = false;
+    this._lastMobileMode = null;
+    this._nudgeTimer = 0;
 
     this.onResize = this.syncAll.bind(this);
     this.bindEvents();
@@ -95,119 +113,113 @@ export class MobileOrientationController {
     this.el.landscapeSuggestBar?.classList.add('hidden');
   }
 
-  isBrowserBarHidden() {
-    if (typeof document === 'undefined') return false;
-    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-    return Boolean((fsEl && store.getState().mobileAppFullscreen) || this.iosCompactActive);
+  /**
+   * Nudge root document scroll by a couple pixels so mobile browsers (Chrome/Samsung/Firefox/Safari)
+   * can naturally retract their URL/address bar WITHOUT entering Fullscreen mode.
+   */
+  nudgeBrowserBarCollapse() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    if (isStandalonePwa()) return;
+    const doScroll = () => {
+      try {
+        if (window.scrollY < 2) {
+          window.scrollTo(0, 2);
+        }
+      } catch (_) {}
+    };
+    doScroll();
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(doScroll);
+    }
+    if (this._nudgeTimer) clearTimeout(this._nudgeTimer);
+    this._nudgeTimer = setTimeout(doScroll, 140);
   }
 
-  async enterBrowserBarHiddenAndLandscape() {
-    if (typeof document === 'undefined' || typeof window === 'undefined') return false;
-    const root = document.documentElement;
+  setBrowserBarCollapseMode(enabled, { showGuideToast = false } = {}) {
+    if (typeof document === 'undefined') return;
+    this.barCollapseActive = Boolean(enabled);
+    document.documentElement?.classList?.toggle('mobile-bar-collapse', this.barCollapseActive);
+    document.body?.classList?.toggle('mobile-bar-collapse', this.barCollapseActive);
 
-    if (canRequestBrowserFullscreen()) {
-      store.setState({ mobileAppFullscreen: true }, null);
-      document.body.classList.add('app-immersive-fs');
-      try {
-        if (typeof root.requestFullscreen === 'function') {
-          try {
-            await root.requestFullscreen({ navigationUI: 'hide' });
-          } catch (_) {
-            await root.requestFullscreen();
-          }
-        } else if (typeof root.webkitRequestFullscreen === 'function') {
-          root.webkitRequestFullscreen();
-        }
-      } catch (_) {
-        store.setState({ mobileAppFullscreen: false }, null);
-        document.body.classList.remove('app-immersive-fs');
-        this.showManualHintToast();
-        this.syncAll();
-        return false;
-      }
-
-      // Best-effort landscape orientation lock (works on Android Chrome/Edge/Samsung/Firefox)
+    if (this.barCollapseActive) {
+      // Best-effort silent orientation hint if browser allows it without fullscreen; never calls requestFullscreen()
       try {
         if (typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.lock === 'function') {
-          await screen.orientation.lock('landscape');
+          screen.orientation.lock('landscape').catch(() => {});
         }
-      } catch (_) {
-        // Orientation lock unsupported or blocked by OS rotation lock — fullscreen bar hiding still succeeded
+      } catch (_) {}
+
+      this.nudgeBrowserBarCollapse();
+
+      if (showGuideToast && !isStandalonePwa()) {
+        const portrait = isMobilePortraitViewport(860, 1.02);
+        if (isIosBrowser()) {
+          showToast(
+            portrait
+              ? 'Xoay ngang điện thoại — vuốt nhẹ lên hoặc bấm AA → Ẩn thanh công cụ để thu gọn thanh trình duyệt'
+              : 'Vuốt nhẹ lên hoặc bấm AA → Ẩn thanh công cụ trên Safari để thu gọn thanh địa chỉ',
+            { duration: 4200 }
+          );
+        } else {
+          showToast(
+            portrait
+              ? 'Xoay ngang điện thoại & vuốt nhẹ lên để trình duyệt tự thu gọn thanh địa chỉ'
+              : 'Đã bật thu gọn thanh địa chỉ — vuốt nhẹ lên nếu thanh trình duyệt còn hiển thị',
+            { duration: 3600 }
+          );
+        }
       }
-
-      try { window.scrollTo(0, 1); } catch (_) {}
-      this.syncAll();
-      return true;
-    }
-
-    // Fallback (iOS iPhone Safari where DOM Fullscreen API is unavailable)
-    this.iosCompactActive = !this.iosCompactActive;
-    document.body.classList.toggle('ios-compact-bar', this.iosCompactActive);
-    try { window.scrollTo(0, 1); } catch (_) {}
-    if (this.iosCompactActive) {
-      this.showManualHintToast();
-    }
-    this.syncAll();
-    return this.iosCompactActive;
-  }
-
-  async exitBrowserBarHidden() {
-    if (typeof document === 'undefined') return;
-    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-    store.setState({ mobileAppFullscreen: false }, null);
-    document.body.classList.remove('app-immersive-fs');
-
-    if (this.iosCompactActive) {
-      this.iosCompactActive = false;
-      document.body.classList.remove('ios-compact-bar');
-    }
-
-    try {
-      if (typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.unlock === 'function') {
-        screen.orientation.unlock();
-      }
-    } catch (_) {}
-
-    if (fsEl) {
+    } else {
       try {
-        if (typeof document.exitFullscreen === 'function') await document.exitFullscreen();
-        else if (typeof document.webkitExitFullscreen === 'function') document.webkitExitFullscreen();
+        if (typeof window !== 'undefined') window.scrollTo(0, 0);
       } catch (_) {}
     }
-    this.syncAll();
+
+    this.syncHeaderButton();
+    this.syncSuggestBar();
   }
 
-  async toggleBrowserBarHidden() {
-    if (this.isBrowserBarHidden()) {
-      await this.exitBrowserBarHidden();
-    } else {
-      await this.enterBrowserBarHiddenAndLandscape();
-    }
+  toggleBrowserBarCollapse() {
+    this.setBrowserBarCollapseMode(!this.barCollapseActive, { showGuideToast: true });
   }
 
-  showManualHintToast() {
-    if (isStandalonePwa()) {
-      showToast('Hãy xoay ngang điện thoại để mở rộng không gian bàn đàn', { duration: 3600 });
-      return;
+  syncMobileTooltips(isMobile) {
+    if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+    if (this._lastMobileMode === isMobile) return;
+    this._lastMobileMode = isMobile;
+
+    const nodes = document.querySelectorAll('[title], [data-tip]');
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i];
+      if (node.hasAttribute('title')) {
+        if (node.dataset.desktopTitle === undefined) {
+          node.dataset.desktopTitle = node.getAttribute('title') || '';
+        }
+        const orig = node.dataset.desktopTitle;
+        node.setAttribute('title', isMobile ? stripPcShortcutFromTitle(orig) : orig);
+      }
+      if (node.hasAttribute('data-tip')) {
+        if (node.dataset.desktopTip === undefined) {
+          node.dataset.desktopTip = node.getAttribute('data-tip') || '';
+        }
+        const origTip = node.dataset.desktopTip;
+        node.setAttribute('data-tip', isMobile ? stripPcShortcutFromTitle(origTip) : origTip);
+      }
     }
-    showToast(
-      'Safari iPhone: bấm AA → Ẩn thanh công cụ, hoặc Chia sẻ → Thêm vào MH chính để tắt thanh trình duyệt',
-      { duration: 5200 }
-    );
   }
 
   syncHeaderButton() {
     const btn = this.el.mobileExpandBarBtn;
     if (!btn) return;
-    const active = this.isBrowserBarHidden();
+    const active = Boolean(this.barCollapseActive);
     btn.classList.toggle('active', active);
     const label = active
-      ? 'Hiện lại thanh trình duyệt'
-      : 'Ẩn thanh trình duyệt & xoay ngang';
+      ? 'Đang bật thu gọn thanh trình duyệt (bấm để tắt)'
+      : 'Xoay ngang & thu gọn thanh trình duyệt';
     btn.title = label;
     btn.setAttribute('aria-label', label);
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    btn.innerHTML = svgIcon(active ? 'exitFullscreen' : 'fullscreen', 15);
+    btn.innerHTML = svgIcon('rotatePhone', 15);
   }
 
   syncSuggestBar() {
@@ -216,12 +228,11 @@ export class MobileOrientationController {
     const s = store.getState();
     const shouldShow =
       !this.suggestDismissed &&
-      isMobilePortraitViewport(860, 1.08) &&
+      isMobilePortraitViewport(860, 1.06) &&
       !s.phoneStudio &&
       !s.isRecording &&
       !s.cleanMode &&
       !s.isFullscreen &&
-      !this.isBrowserBarHidden() &&
       !this.isRotatePromptOpen();
     bar.classList.toggle('hidden', !shouldShow);
   }
@@ -233,7 +244,6 @@ export class MobileOrientationController {
     const needsLandscape = Boolean(s.composerActive);
     const narrowPortrait = isMobilePortraitViewport(560, 1.12);
 
-    // Auto-clear overlay immediately when user rotates to landscape or leaves Composer
     const shouldShow =
       needsLandscape &&
       narrowPortrait &&
@@ -246,10 +256,22 @@ export class MobileOrientationController {
 
   syncAll() {
     if (typeof document === 'undefined') return;
-    if (!document.fullscreenElement && !document.webkitFullscreenElement && store.getState().mobileAppFullscreen) {
-      store.setState({ mobileAppFullscreen: false }, null);
-      document.body.classList.remove('app-immersive-fs');
+    const isMobile = isMobileUiViewport();
+    document.body?.classList?.toggle('is-mobile-ui', isMobile);
+    document.documentElement?.classList?.toggle('is-mobile-ui', isMobile);
+    this.syncMobileTooltips(isMobile);
+
+    // Automatically enable natural URL-bar collapse space when phone is rotated to landscape
+    if (typeof window !== 'undefined' && isMobile && !isStandalonePwa()) {
+      const isLandscapePhone = (window.innerWidth || 0) > (window.innerHeight || 0) && (window.innerHeight || 0) <= 520;
+      if (isLandscapePhone && !this.barCollapseActive) {
+        this.barCollapseActive = true;
+        document.documentElement?.classList?.add('mobile-bar-collapse');
+        document.body?.classList?.add('mobile-bar-collapse');
+        this.nudgeBrowserBarCollapse();
+      }
     }
+
     this.syncHeaderButton();
     this.syncRotatePrompt();
     this.syncSuggestBar();
@@ -259,23 +281,21 @@ export class MobileOrientationController {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
     this.el.mobileExpandBarBtn?.addEventListener('click', () => {
-      this.toggleBrowserBarHidden();
+      this.toggleBrowserBarCollapse();
     });
 
-    this.el.landscapeLockBtn?.addEventListener('click', async () => {
-      await this.enterBrowserBarHiddenAndLandscape();
+    this.el.landscapeLockBtn?.addEventListener('click', () => {
+      this.setBrowserBarCollapseMode(true, { showGuideToast: true });
+      this.dismissSuggestBar();
     });
 
     this.el.landscapeDismissBtn?.addEventListener('click', () => {
       this.dismissSuggestBar();
     });
 
-    this.el.rotateNowBtn?.addEventListener('click', async () => {
-      const ok = await this.enterBrowserBarHiddenAndLandscape();
-      // If browser couldn't force-lock landscape (e.g. OS auto-rotate off or iOS Safari), keep or let user dismiss cleanly
-      if (ok && !isMobilePortraitViewport(560, 1.12)) {
-        this.el.rotatePromptOverlay?.classList.add('hidden');
-      }
+    this.el.rotateNowBtn?.addEventListener('click', () => {
+      this.setBrowserBarCollapseMode(true, { showGuideToast: true });
+      this.dismissRotatePrompt();
     });
 
     this.el.rotateKeepPortraitBtn?.addEventListener('click', () => {
@@ -290,8 +310,25 @@ export class MobileOrientationController {
       }
     });
 
+    // Reveal physical-keyboard settings if a hardware keyboard is used on a tablet/phone
+    const onHardwareKey = (e) => {
+      if (e.key && e.key.length === 1 && !e.metaKey && !e.ctrlKey) {
+        const tag = e.target?.tagName;
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+          document.body?.classList?.add('has-hardware-kbd');
+          window.removeEventListener('keydown', onHardwareKey);
+        }
+      }
+    };
+    window.addEventListener('keydown', onHardwareKey, { passive: true });
+
     window.addEventListener('resize', this.onResize, { passive: true });
-    window.addEventListener('orientationchange', this.onResize, { passive: true });
+    window.addEventListener('orientationchange', () => {
+      this.syncAll();
+      if (this.barCollapseActive) {
+        this.nudgeBrowserBarCollapse();
+      }
+    }, { passive: true });
     if (typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.addEventListener === 'function') {
       screen.orientation.addEventListener('change', this.onResize);
     }

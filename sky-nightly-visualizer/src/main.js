@@ -17,6 +17,7 @@ import './styles/composer.css';
 import './styles/controls.css';
 import './styles/transitions.css';
 import './styles/mobile-orientation.css';
+import './styles/mobile-ui.css';
 
 import {
   APPROACH_MS,
@@ -124,6 +125,12 @@ function gatherElements() {
     navHomeBtn: byId('navHomeBtn'),
     navVisualizerBtn: byId('navVisualizerBtn'),
     sidebarPlaylistCount: byId('sidebarPlaylistCount'),
+    mobileBottomNav: byId('mobileBottomNav'),
+    mobileNavHomeBtn: byId('mobileNavHomeBtn'),
+    mobileNavPlayerBtn: byId('mobileNavPlayerBtn'),
+    mobileNavFreePlayBtn: byId('mobileNavFreePlayBtn'),
+    mobileNavPracticeBtn: byId('mobileNavPracticeBtn'),
+    mobileNavComposerBtn: byId('mobileNavComposerBtn'),
 
     songTitleGroup: byId('songTitleGroup'),
     songTitle: byId('songTitle'),
@@ -243,6 +250,7 @@ function gatherElements() {
     bgThumbGrid: byId('bgThumbGrid'),
     bgSlideshowRow: byId('bgSlideshowRow'),
     bgSlideshowGroup: byId('bgSlideshowGroup'),
+    bgSlideshowInput: byId('bgSlideshowInput'),
     bgWallpaperInput: byId('bgWallpaperInput'),
     bgWallpaperClearBtn: byId('bgWallpaperClearBtn'),
     bgDimSlider: byId('bgDimSlider'),
@@ -266,6 +274,11 @@ function gatherElements() {
     uiResetAppearanceBtn: byId('uiResetAppearanceBtn'),
     helpModalBtn: byId('helpModalBtn'),
     helpModal: byId('helpModal'),
+    helpEditionTabs: byId('helpEditionTabs'),
+    helpTabDesktopBtn: byId('helpTabDesktopBtn'),
+    helpTabMobileBtn: byId('helpTabMobileBtn'),
+    helpPaneDesktop: byId('helpPaneDesktop'),
+    helpPaneMobile: byId('helpPaneMobile'),
     helpModalCloseBtn: byId('helpModalCloseBtn'),
     helpModalOkBtn: byId('helpModalOkBtn'),
     sustainToggleChk: byId('sustainToggleChk'),
@@ -759,7 +772,7 @@ function bootstrap() {
       el.songBadges?.classList.add('hidden');
       el.viewToggleBtn?.classList.add('hidden');
       if (el.songTitle) {
-        el.songTitle.textContent = 'Sky Visualizer';
+        el.songTitle.textContent = 'Sky Composer';
         el.songTitle.title = '';
       }
     },

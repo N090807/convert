@@ -113,7 +113,6 @@ export const store = createStore({
   adaptBoardShape: true,
   cleanMode: false,
   isFullscreen: false,
-  mobileAppFullscreen: false,
 
   // Physical QWERTY 3x5 & Practice / Web MIDI
   keyboardLayout: 'yuiop',

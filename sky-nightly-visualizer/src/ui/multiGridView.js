@@ -384,8 +384,17 @@ export class MultiGridView {
       });
       focusBtn.addEventListener('click', () => this.actions.setFocusLayer?.(idx));
       practiceBtn.addEventListener('click', () => this.actions.openPractice?.(idx));
+      let cardPointerDownPos = null;
+      card.addEventListener('pointerdown', (e) => {
+        cardPointerDownPos = { x: e.clientX, y: e.clientY };
+      }, { passive: true });
       card.addEventListener('click', (e) => {
         if (e.target.closest('button, select, input, label')) return;
+        if (cardPointerDownPos) {
+          const moved = Math.hypot(e.clientX - cardPointerDownPos.x, e.clientY - cardPointerDownPos.y);
+          cardPointerDownPos = null;
+          if (moved > 10) return; // Ignore click fired after a vertical touch scroll
+        }
         const s = store.getState();
         if (song.layers.length > 1 && s.focusLayer < 0 && !s.phoneStudio && !s.isRecording) {
           this.actions.setFocusLayer?.(idx);

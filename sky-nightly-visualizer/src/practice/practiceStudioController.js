@@ -271,22 +271,37 @@ export class PracticeStudioController {
       this.stripVelocityPx = 0;
       this.stripDrag = {
         pointerId: e.pointerId,
+        pointerType: e.pointerType || 'mouse',
         startX: e.clientX,
+        startY: e.clientY,
         lastX: e.clientX,
         lastT: performance.now(),
         startScrollPx: curScroll,
         maxScrollPx: bounds.maxScrollPx,
+        axisLocked: null,
         moved: false
       };
-      canvas.setPointerCapture?.(e.pointerId);
+      if (e.pointerType !== 'touch') {
+        canvas.setPointerCapture?.(e.pointerId);
+      }
     });
 
     canvas.addEventListener('pointermove', (e) => {
       if (!this.stripDrag || e.pointerId !== this.stripDrag.pointerId) return;
       const dx = e.clientX - this.stripDrag.startX;
-      if (!this.stripDrag.moved && Math.abs(dx) > 5) {
-        this.stripDrag.moved = true;
-        wrap?.classList.add('panning');
+      const dy = e.clientY - this.stripDrag.startY;
+      if (!this.stripDrag.axisLocked) {
+        if (Math.abs(dy) > 6 && Math.abs(dy) >= Math.abs(dx)) {
+          this.stripDrag = null;
+          wrap?.classList.remove('panning');
+          return;
+        }
+        if (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) {
+          this.stripDrag.axisLocked = 'x';
+          this.stripDrag.moved = true;
+          wrap?.classList.add('panning');
+          try { canvas.setPointerCapture?.(e.pointerId); } catch (_) {}
+        }
       }
       if (!this.stripDrag.moved) return;
 

@@ -92,7 +92,12 @@ export class AppearanceController {
     this.wallpaperPosX = 50;
     this.wallpaperPosY = 50;
     this._wpLoadSeq = 0;
+    this._wpLayers = null;
+    this._activeWpIdx = -1;
+    this._wpFadeTimer = 0;
     this.slideshowTimer = null;
+    this._prefetchTimer = null;
+    this._prefetchedUrl = '';
     this._thumbsBuilt = false;
     this._applyRaf = 0;
     this._saveTimer = 0;
@@ -201,21 +206,46 @@ export class AppearanceController {
 
   stopSlideshowTimer() {
     if (this.slideshowTimer) {
-      clearInterval(this.slideshowTimer);
+      clearTimeout(this.slideshowTimer);
       this.slideshowTimer = null;
     }
+    if (this._prefetchTimer) {
+      clearTimeout(this._prefetchTimer);
+      this._prefetchTimer = null;
+    }
+  }
+
+  prefetchNextSlideshowImage() {
+    if (typeof Image === 'undefined') return;
+    const cur = store.getState();
+    if (cur.bgSourceMode !== 'slideshow') return;
+    const nextBg = getNextBuiltinBackground(cur.bgBuiltinId);
+    const url = getBuiltinBackgroundUrl(nextBg);
+    if (!url || url === this._prefetchedUrl) return;
+    this._prefetchedUrl = url;
+    const pre = new Image();
+    pre.decoding = 'async';
+    pre.src = url;
   }
 
   startSlideshowTimer() {
     this.stopSlideshowTimer();
     const s = store.getState();
     if (s.bgSourceMode !== 'slideshow') return;
-    const sec = Math.max(10, Math.min(300, Number(s.bgSlideshowSec) || 30));
-    this.slideshowTimer = setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) return;
+    const sec = Math.max(5, Math.min(3600, Math.round(Number(s.bgSlideshowSec) || 30)));
+    const delayMs = sec * 1000;
+    const prefetchLeadMs = Math.max(400, delayMs - 2500);
+    this._prefetchTimer = setTimeout(() => {
+      this._prefetchTimer = null;
+      this.prefetchNextSlideshowImage();
+    }, prefetchLeadMs);
+
+    this.slideshowTimer = setTimeout(() => {
+      this.slideshowTimer = null;
       const cur = store.getState();
-      if (cur.bgSourceMode !== 'slideshow') {
-        this.stopSlideshowTimer();
+      if (cur.bgSourceMode !== 'slideshow') return;
+      if (typeof document !== 'undefined' && document.hidden) {
+        this.startSlideshowTimer();
         return;
       }
       const nextBg = getNextBuiltinBackground(cur.bgBuiltinId);
@@ -225,7 +255,18 @@ export class AppearanceController {
         applyMatchedEffect: true,
         persistEffect: true
       });
-    }, sec * 1000);
+      this.startSlideshowTimer();
+    }, delayMs);
+  }
+
+  applySlideshowInterval(rawSec) {
+    const parsed = parseInt(rawSec, 10);
+    if (!Number.isFinite(parsed)) return;
+    const bgSlideshowSec = Math.max(5, Math.min(3600, parsed));
+    this.updatePatch({ bgSlideshowSec, bgUserCustomized: true });
+    if (store.getState().bgSourceMode === 'slideshow') {
+      this.startSlideshowTimer();
+    }
   }
 
   /**
@@ -502,16 +543,25 @@ export class AppearanceController {
       if (keepSlideshow) this.startSlideshowTimer();
     });
 
-    // Slideshow interval selector (15s / 30s / 1p / 2p)
+    // Slideshow interval presets (10s / 30s / 1p / 5p) + custom numeric seconds (5–3600s)
     this.el.bgSlideshowGroup?.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-sec]');
       if (!btn) return;
-      const bgSlideshowSec = Math.max(10, Math.min(300, parseInt(btn.dataset.sec, 10) || 30));
-      this.updatePatch({ bgSlideshowSec, bgUserCustomized: true });
-      if (store.getState().bgSourceMode === 'slideshow') {
-        this.startSlideshowTimer();
-      }
+      this.applySlideshowInterval(btn.dataset.sec);
     });
+    if (this.el.bgSlideshowInput) {
+      this.el.bgSlideshowInput.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this.applySlideshowInterval(this.el.bgSlideshowInput.value);
+          this.el.bgSlideshowInput.blur();
+        }
+      });
+      this.el.bgSlideshowInput.addEventListener('change', () => {
+        this.applySlideshowInterval(this.el.bgSlideshowInput.value);
+      });
+    }
 
     this.el.bgWallpaperInput?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
@@ -636,17 +686,43 @@ export class AppearanceController {
     }
   }
 
+  ensureWallpaperLayers() {
+    const container = this.el.skyWallpaper;
+    if (!container || typeof document === 'undefined') return null;
+    if (this._wpLayers && this._wpLayers[0]?.parentNode === container) {
+      return this._wpLayers;
+    }
+    const layerA = document.createElement('div');
+    layerA.className = 'sky-wp-layer';
+    const layerB = document.createElement('div');
+    layerB.className = 'sky-wp-layer';
+    container.replaceChildren(layerA, layerB);
+    this._wpLayers = [layerA, layerB];
+    return this._wpLayers;
+  }
+
   applyWallpaperUrl(url, posX = 50, posY = 50) {
     const seq = ++this._wpLoadSeq;
+    const prevUrl = this.wallpaperUrl;
     this.wallpaperUrl = url || null;
     this.wallpaperPosX = posX;
     this.wallpaperPosY = posY;
     const el = this.el.skyWallpaper;
 
     if (!url) {
+      if (this._wpFadeTimer) {
+        clearTimeout(this._wpFadeTimer);
+        this._wpFadeTimer = 0;
+      }
       if (el) {
-        el.style.backgroundImage = '';
         el.classList.remove('has-wallpaper');
+        if (this._wpLayers) {
+          for (const l of this._wpLayers) {
+            l.classList.remove('is-active', 'is-under', 'is-entering');
+            l.style.backgroundImage = '';
+          }
+        }
+        this._activeWpIdx = -1;
       }
       this.starfield.setWallpaperImage(null, 0, 0, 50, 50);
       return;
@@ -658,11 +734,69 @@ export class AppearanceController {
     const commitWallpaper = (readyImg) => {
       if (seq !== this._wpLoadSeq) return;
       rootStyle.setProperty('--wallpaper-pos', `${posX}% ${posY}%`);
+
       if (el) {
-        el.style.backgroundImage = `url("${url}")`;
+        const layers = this.ensureWallpaperLayers();
         const curTheme = SKY_THEMES[store.getState().themeId] || SKY_THEMES.night;
-        el.classList.toggle('has-wallpaper', Boolean(curTheme.showStars));
+        const shouldShow = Boolean(curTheme.showStars);
+        el.classList.toggle('has-wallpaper', shouldShow);
+
+        if (layers) {
+          const hasPrevActive = this._activeWpIdx >= 0 && Boolean(prevUrl);
+          if (!hasPrevActive || prevUrl === url) {
+            const idx = this._activeWpIdx >= 0 ? this._activeWpIdx : 0;
+            const otherIdx = 1 - idx;
+            const target = layers[idx];
+            const other = layers[otherIdx];
+            target.style.backgroundImage = `url("${url}")`;
+            target.style.backgroundPosition = `${posX}% ${posY}%`;
+            target.classList.remove('is-under', 'is-entering');
+            target.classList.add('is-active');
+            other.classList.remove('is-active', 'is-under', 'is-entering');
+            this._activeWpIdx = idx;
+          } else {
+            // Seamless zero-dip GPU dissolve: keep outgoing layer at opacity 1 underneath while fading incoming layer 0 -> 1 on top
+            const outIdx = this._activeWpIdx;
+            const inIdx = 1 - outIdx;
+            const outLayer = layers[outIdx];
+            const inLayer = layers[inIdx];
+
+            if (this._wpFadeTimer) {
+              clearTimeout(this._wpFadeTimer);
+              this._wpFadeTimer = 0;
+            }
+
+            outLayer.classList.remove('is-active', 'is-entering');
+            outLayer.classList.add('is-under');
+
+            inLayer.classList.remove('is-active', 'is-under');
+            inLayer.classList.add('is-entering');
+            inLayer.style.backgroundImage = `url("${url}")`;
+            inLayer.style.backgroundPosition = `${posX}% ${posY}%`;
+            this._activeWpIdx = inIdx;
+
+            const startFade = () => {
+              if (seq !== this._wpLoadSeq) return;
+              // Force style flush so initial opacity:0 + scale(1.032) commits before crossfade
+              void inLayer.offsetWidth;
+              inLayer.classList.remove('is-entering');
+              inLayer.classList.add('is-active');
+              this._wpFadeTimer = setTimeout(() => {
+                this._wpFadeTimer = 0;
+                if (this._activeWpIdx === inIdx) {
+                  outLayer.classList.remove('is-under', 'is-active', 'is-entering');
+                }
+              }, 1600);
+            };
+            if (typeof requestAnimationFrame === 'function') {
+              requestAnimationFrame(() => requestAnimationFrame(startFade));
+            } else {
+              startFade();
+            }
+          }
+        }
       }
+
       if (readyImg) {
         const s = store.getState();
         this.starfield.setWallpaperImage(readyImg, s.bgDim ?? 0, s.bgBlur ?? 0, posX, posY);
@@ -780,11 +914,14 @@ export class AppearanceController {
     if (this.el.bgSlideshowRow) {
       this.el.bgSlideshowRow.classList.toggle('hidden', mode !== 'slideshow');
     }
+    const curSec = Math.max(5, Math.min(3600, Math.round(Number(s.bgSlideshowSec) || 30)));
     if (this.el.bgSlideshowGroup) {
-      const curSec = Number(s.bgSlideshowSec) || 30;
       this.el.bgSlideshowGroup.querySelectorAll('button[data-sec]').forEach((btn) => {
         btn.classList.toggle('active', parseInt(btn.dataset.sec, 10) === curSec);
       });
+    }
+    if (this.el.bgSlideshowInput && document.activeElement !== this.el.bgSlideshowInput) {
+      this.el.bgSlideshowInput.value = String(curSec);
     }
 
     if (this.el.bgWallpaperClearBtn) {

@@ -151,22 +151,38 @@ export class StageNoteStripController {
       this.velocityPx = 0;
       this.drag = {
         pointerId: e.pointerId,
+        pointerType: e.pointerType || 'mouse',
         startX: e.clientX,
+        startY: e.clientY,
         lastX: e.clientX,
         lastT: performance.now(),
         startScrollPx: curScroll,
         maxScrollPx: bounds.maxScrollPx,
+        axisLocked: null,
         moved: false
       };
-      canvas.setPointerCapture?.(e.pointerId);
+      if (e.pointerType !== 'touch') {
+        canvas.setPointerCapture?.(e.pointerId);
+      }
     });
 
     canvas.addEventListener('pointermove', (e) => {
       if (!this.drag || e.pointerId !== this.drag.pointerId) return;
       const dx = e.clientX - this.drag.startX;
-      if (!this.drag.moved && Math.abs(dx) > 5) {
-        this.drag.moved = true;
-        this.wrapEl?.classList.add('panning');
+      const dy = e.clientY - this.drag.startY;
+      if (!this.drag.axisLocked) {
+        if (Math.abs(dy) > 6 && Math.abs(dy) >= Math.abs(dx)) {
+          // Vertical scroll gesture confirmed: yield immediately to native vertical scroll
+          this.drag = null;
+          this.wrapEl?.classList.remove('panning');
+          return;
+        }
+        if (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) {
+          this.drag.axisLocked = 'x';
+          this.drag.moved = true;
+          this.wrapEl?.classList.add('panning');
+          try { canvas.setPointerCapture?.(e.pointerId); } catch (_) {}
+        }
       }
       if (!this.drag.moved) return;
 
