@@ -402,3 +402,95 @@ body.practice-active .controls-dock {
     font-size: 10.5px;
   }
 }
+
+@media (max-width: 680px) {
+  .practice-layer-pills,
+  #practiceLayerName,
+  #practiceExitBtn > span {
+    display: none !important;
+  }
+  .practice-strip-wrap {
+    height: 68px;
+    padding: 3px 6px;
+  }
+  .practice-hud-bar {
+    padding: 5px 8px;
+    gap: 4px;
+  }
+  .practice-hud-top {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .practice-stats-inline {
+    flex-wrap: nowrap;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .practice-stats-inline::-webkit-scrollbar {
+    display: none;
+  }
+  .practice-stat-chip {
+    padding: 1px 6px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+  .practice-timeline-row {
+    gap: 5px;
+  }
+  .practice-scrubber-wrap {
+    flex: 1 1 140px;
+    min-width: 110px;
+    gap: 5px;
+  }
+  .practice-scrubber-wrap .time-label {
+    min-width: 28px;
+    font-size: 10px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .practice-studio {
+    gap: 4px;
+  }
+  .practice-topbar {
+    padding: 3px 8px;
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+  .practice-layer-pills,
+  .practice-song,
+  #practiceLayerName,
+  #practiceInstName,
+  #practiceExitBtn > span,
+  .practice-transport-btns button span {
+    display: none !important;
+  }
+  .practice-strip-wrap {
+    height: 52px !important;
+    padding: 2px 6px !important;
+  }
+  .practice-hud-bar {
+    padding: 4px 8px !important;
+    gap: 3px !important;
+  }
+  .practice-hud-top {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .practice-feedback {
+    order: 0;
+    flex: 1 1 120px;
+    padding: 2px 8px;
+    font-size: 10.5px;
+  }
+  .practice-timeline-row {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .practice-transport-btns button,
+  .practice-loop-group .ab-btn {
+    min-height: 28px;
+    padding: 3px 7px;
+  }
+}

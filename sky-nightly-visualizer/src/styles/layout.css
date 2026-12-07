@@ -644,3 +644,326 @@ main {
     max-width: calc(100vw - 16px);
   }
 }
+
+/* Compact Mobile Transport Dock (collapsed 1-row + inline expandable secondary controls) */
+.dock-more-btn {
+  display: none;
+}
+
+@media (max-width: 680px), (max-height: 500px) and (pointer: coarse) {
+  .controls-dock:not(.free-play-mode) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 6px;
+    row-gap: 8px;
+    padding: 6px 8px;
+  }
+  .controls-dock:not(.free-play-mode) .transport-row,
+  .controls-dock:not(.free-play-mode) .transport-group {
+    display: contents;
+  }
+  .controls-dock:not(.free-play-mode) #playPauseBtn {
+    order: 1;
+    width: 44px;
+    height: 44px;
+    min-width: 44px !important;
+    padding: 0;
+    border-radius: 50%;
+    justify-content: center;
+    flex: 0 0 auto;
+  }
+  .controls-dock:not(.free-play-mode) #playPauseBtn .btn-text,
+  .controls-dock:not(.free-play-mode) #playPauseBtn > span {
+    display: none;
+  }
+  .controls-dock:not(.free-play-mode) #back5Btn {
+    order: 2;
+  }
+  .controls-dock:not(.free-play-mode) .timeline-row {
+    order: 3;
+    flex: 1 1 0;
+    min-width: 0;
+    gap: 6px;
+  }
+  .controls-dock:not(.free-play-mode) #fwd5Btn {
+    order: 4;
+  }
+  .controls-dock:not(.free-play-mode) #back5Btn,
+  .controls-dock:not(.free-play-mode) #fwd5Btn {
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    padding: 0;
+    justify-content: center;
+    flex: 0 0 auto;
+  }
+  .controls-dock:not(.free-play-mode) #back5Btn > span,
+  .controls-dock:not(.free-play-mode) #fwd5Btn > span {
+    display: none;
+  }
+  .controls-dock:not(.free-play-mode) .time-label {
+    min-width: 30px;
+    font-size: 10.5px;
+  }
+  .controls-dock:not(.free-play-mode) .timeline-wrap {
+    height: 26px;
+  }
+  .controls-dock:not(.free-play-mode) .dock-more-btn {
+    order: 5;
+    display: inline-flex;
+    position: relative;
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    padding: 0;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+  }
+  .controls-dock:not(.free-play-mode) .dock-more-btn.has-state::after {
+    content: '';
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent, #7dd3fc);
+    box-shadow: 0 0 0 2px rgba(11, 18, 36, 0.9);
+  }
+  .controls-dock.dock-expanded:not(.free-play-mode) .dock-more-btn {
+    background: rgba(14, 116, 144, 0.42);
+    border-color: rgba(125, 211, 252, 0.72);
+    color: #e0f2fe;
+  }
+
+  /* Secondary controls: hidden until expanded */
+  .controls-dock:not(.free-play-mode) #restartBtn,
+  .controls-dock:not(.free-play-mode) #loopDrawerBtn,
+  .controls-dock:not(.free-play-mode) #compareWavBtn,
+  .controls-dock:not(.free-play-mode) #abLoopDrawer,
+  .controls-dock:not(.free-play-mode) #speedGroup,
+  .controls-dock:not(.free-play-mode) #resetMixBtn,
+  .controls-dock:not(.free-play-mode) .vol-control {
+    display: none;
+  }
+
+  .controls-dock.dock-expanded:not(.free-play-mode)::before {
+    content: '';
+    order: 20;
+    flex: 0 0 100%;
+    height: 0;
+  }
+  .controls-dock.dock-expanded:not(.free-play-mode) #restartBtn {
+    order: 21;
+    display: inline-flex;
+  }
+  .controls-dock.dock-expanded:not(.free-play-mode) #loopDrawerBtn {
+    order: 22;
+    display: inline-flex;
+  }
+  .controls-dock.dock-expanded:not(.free-play-mode) #compareWavBtn:not(.hidden) {
+    order: 23;
+    display: inline-flex;
+  }
+  .controls-dock.dock-expanded:not(.free-play-mode) #speedGroup {
+    order: 24;
+    display: inline-flex;
+  }
+  .controls-dock.dock-expanded:not(.free-play-mode) #resetMixBtn {
+    order: 25;
+    display: inline-flex;
+  }
+  .controls-dock.dock-expanded:not(.free-play-mode) .vol-control {
+    order: 26;
+    display: inline-flex;
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+  .controls-dock.dock-expanded:not(.free-play-mode) .vol-control input[type="range"] {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 60px;
+  }
+  .controls-dock.dock-expanded:not(.free-play-mode) #abLoopDrawer:not(.hidden) {
+    order: 27;
+    display: flex;
+    flex: 1 1 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .controls-dock.dock-expanded:not(.free-play-mode) .ab-btn {
+    min-height: 34px;
+    padding: 4px 10px;
+  }
+  .controls-dock.dock-expanded:not(.free-play-mode) #restartBtn,
+  .controls-dock.dock-expanded:not(.free-play-mode) #loopDrawerBtn,
+  .controls-dock.dock-expanded:not(.free-play-mode) #resetMixBtn,
+  .controls-dock.dock-expanded:not(.free-play-mode) .speed-trigger-btn {
+    min-height: 36px;
+  }
+
+  .controls-dock:not(.free-play-mode) .speed-popover {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: auto;
+    bottom: calc(var(--dock-h, 60px) + max(14px, env(safe-area-inset-bottom) + 10px));
+    width: auto;
+    max-width: 340px;
+    margin: 0 auto;
+    transform-origin: bottom center;
+  }
+
+  /* Compact Free Play Mobile Dock (1-row collapsed + expandable via #dockMoreBtn) */
+  .controls-dock.free-play-mode {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    column-gap: 6px;
+    row-gap: 8px;
+    padding: 6px 8px;
+  }
+  .controls-dock.free-play-mode .free-play-bar,
+  .controls-dock.free-play-mode .free-play-controls,
+  .controls-dock.free-play-mode .transport-row,
+  .controls-dock.free-play-mode .transport-right-group {
+    display: contents;
+  }
+  .controls-dock.free-play-mode .free-play-hint,
+  .controls-dock.free-play-mode .free-play-pitch > span:first-child {
+    display: none;
+  }
+  .controls-dock.free-play-mode .free-play-pitch {
+    order: 1;
+    gap: 4px;
+  }
+  .controls-dock.free-play-mode .free-play-metro-wrap {
+    order: 2;
+  }
+  .controls-dock.free-play-mode #freePlaySheetRecBtn {
+    order: 3;
+    min-height: 34px;
+    padding: 5px 8px;
+  }
+  .controls-dock.free-play-mode #freePlayRecBtn {
+    order: 4;
+    min-height: 34px;
+    padding: 5px 8px;
+  }
+  .controls-dock.free-play-mode .dock-more-btn {
+    order: 5;
+    display: inline-flex;
+    position: relative;
+    margin-left: auto;
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    padding: 0;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+  }
+  .controls-dock.free-play-mode.dock-expanded .dock-more-btn {
+    background: rgba(14, 116, 144, 0.42);
+    border-color: rgba(125, 211, 252, 0.72);
+    color: #e0f2fe;
+  }
+  .controls-dock.free-play-mode #freePlayPitchDownBtn,
+  .controls-dock.free-play-mode #freePlayPitchUpBtn,
+  .controls-dock.free-play-mode #freePlayMetroBtn {
+    min-width: 32px;
+    min-height: 32px;
+  }
+  .controls-dock.free-play-mode #freePlayBpmInput {
+    width: 48px;
+    min-height: 32px;
+    padding: 3px 4px;
+  }
+  .controls-dock.free-play-mode:not(.dock-expanded) #freePlayStudioBtn,
+  .controls-dock.free-play-mode:not(.dock-expanded) #freePlayDemoBtn,
+  .controls-dock.free-play-mode:not(.dock-expanded) .vol-control {
+    display: none;
+  }
+  .controls-dock.free-play-mode.dock-expanded::before {
+    content: '';
+    order: 20;
+    flex: 0 0 100%;
+    height: 0;
+  }
+  .controls-dock.free-play-mode.dock-expanded #freePlayStudioBtn {
+    order: 21;
+    display: inline-flex;
+    min-height: 34px;
+  }
+  .controls-dock.free-play-mode.dock-expanded #freePlayDemoBtn {
+    order: 22;
+    display: inline-flex;
+    min-height: 34px;
+  }
+  .controls-dock.free-play-mode.dock-expanded .vol-control {
+    order: 23;
+    display: inline-flex;
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+  .controls-dock.free-play-mode.dock-expanded .vol-control input[type="range"] {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 60px;
+  }
+}
+
+@media (max-width: 560px) {
+  .controls-dock.free-play-mode #freePlaySheetRecBtn > span,
+  .controls-dock.free-play-mode #freePlayRecBtn > span {
+    display: none;
+  }
+  .controls-dock.free-play-mode #freePlaySheetRecBtn,
+  .controls-dock.free-play-mode #freePlayRecBtn {
+    min-width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .controls-dock:not(.free-play-mode),
+  .controls-dock.free-play-mode {
+    padding: 4px 8px;
+    row-gap: 6px;
+  }
+  .controls-dock:not(.free-play-mode) #playPauseBtn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px !important;
+  }
+  .controls-dock:not(.free-play-mode) #back5Btn,
+  .controls-dock:not(.free-play-mode) #fwd5Btn,
+  .controls-dock .dock-more-btn {
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+  }
+  .controls-dock:not(.free-play-mode) .timeline-wrap {
+    height: 22px;
+  }
+}
+
+@media (max-width: 360px) {
+  .controls-dock:not(.free-play-mode) #back5Btn,
+  .controls-dock:not(.free-play-mode) #fwd5Btn {
+    display: none;
+  }
+  .controls-dock.dock-expanded:not(.free-play-mode) #back5Btn {
+    order: 21;
+    display: inline-flex;
+  }
+  .controls-dock.dock-expanded:not(.free-play-mode) #fwd5Btn {
+    order: 21;
+    display: inline-flex;
+  }
+}

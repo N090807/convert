@@ -671,3 +671,69 @@ body.composer-active .controls-dock {
     display: none;
   }
 }
+
+@media (max-width: 680px) {
+  .composer-topbar {
+    gap: 5px;
+    padding: 5px 8px;
+  }
+  .composer-meta-group {
+    display: contents;
+  }
+  .composer-title-input {
+    flex: 1 1 110px;
+    width: auto;
+    min-width: 96px;
+    padding: 4px 7px;
+  }
+  #composerPlayBtn > span,
+  #composerApplyBtn > span,
+  #composerExportBtn > span,
+  #composerExitBtn > span {
+    display: none;
+  }
+  #composerPlayBtn,
+  #composerApplyBtn,
+  #composerExportBtn,
+  #composerExitBtn {
+    min-width: 34px;
+    min-height: 32px;
+    padding: 5px 8px;
+    justify-content: center;
+  }
+  .composer-sky-strip-wrap {
+    height: 92px;
+    padding: 4px 6px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .composer-studio {
+    gap: 4px;
+  }
+  .composer-topbar {
+    flex-wrap: nowrap;
+    padding: 3px 8px;
+    gap: 5px;
+  }
+  .composer-meta-group {
+    flex-wrap: nowrap;
+    flex: 1 1 auto;
+  }
+  .composer-title-input {
+    width: 128px;
+    flex: 0 1 128px;
+    padding: 3px 7px;
+    font-size: 12px;
+  }
+  #composerPlayBtn > span,
+  #composerApplyBtn > span,
+  #composerExportBtn > span,
+  #composerExitBtn > span {
+    display: none;
+  }
+  .composer-sky-strip-wrap {
+    height: 56px !important;
+    padding: 2px 6px !important;
+  }
+}

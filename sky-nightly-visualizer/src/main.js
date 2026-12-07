@@ -427,6 +427,7 @@ function gatherElements() {
     composerLiveRecChk: byId('composerLiveRecChk'),
 
     controlsDock: byId('controlsDock'),
+    dockMoreBtn: byId('dockMoreBtn'),
     freePlayBar: byId('freePlayBar'),
     freePlayPitchDownBtn: byId('freePlayPitchDownBtn'),
     freePlayPitchLabel: byId('freePlayPitchLabel'),

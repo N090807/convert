@@ -467,7 +467,7 @@
               <input type="checkbox" id="practiceSelfPlayChk" checked />
             </label>
 
-            <button type="button" id="practiceExitBtn" title="Thoát luyện tập (Esc)" data-i18n-title="practice.exitTitle">
+            <button type="button" id="practiceExitBtn" title="Thoát luyện tập (Esc)" data-i18n-title="practice.exitTitle" aria-label="Thoát luyện tập (Esc)" data-i18n-aria="practice.exitTitle">
               <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
               <span data-i18n="common.exit">Thoát</span>
             </button>
@@ -506,19 +506,19 @@
 
           <div class="practice-timeline-row">
             <div class="practice-transport-btns">
-              <button type="button" id="practicePlayPauseBtn" class="primary hidden" title="Phát / Tạm dừng (Space)" data-i18n-title="transport.playTitle">
+              <button type="button" id="practicePlayPauseBtn" class="primary hidden" title="Phát / Tạm dừng (Space)" data-i18n-title="transport.playTitle" aria-label="Phát / Tạm dừng (Space)" data-i18n-aria="transport.playTitle">
                 <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="5.5" y="4.5" width="3" height="11" rx="0.9" fill="currentColor"/><rect x="11.5" y="4.5" width="3" height="11" rx="0.9" fill="currentColor"/></svg>
                 <span data-i18n="common.pause">Tạm dừng</span>
               </button>
-              <button type="button" id="practiceRestartBtn" title="Phát lại từ đầu (R)" data-i18n-title="transport.restartTitle">
+              <button type="button" id="practiceRestartBtn" title="Phát lại từ đầu (R)" data-i18n-title="transport.restartTitle" aria-label="Phát lại từ đầu (R)" data-i18n-aria="transport.restartTitle">
                 <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.75 5.25v9.5"/><path d="M14.75 5.25L7.5 10l7.25 4.75z" fill="currentColor"/></svg>
                 <span data-i18n="common.restart">Đầu bài</span>
               </button>
-              <button type="button" id="practicePrevBtn" title="Hợp âm trước (Shift+←)" data-i18n-title="practice.prevChord">
+              <button type="button" id="practicePrevBtn" title="Hợp âm trước (Shift+←)" data-i18n-title="practice.prevChord" aria-label="Hợp âm trước (Shift+←)" data-i18n-aria="practice.prevChord">
                 <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
                 <span data-i18n="common.prev">Trước</span>
               </button>
-              <button type="button" id="practiceNextBtn" title="Hợp âm sau (Shift+→)" data-i18n-title="practice.nextChord">
+              <button type="button" id="practiceNextBtn" title="Hợp âm sau (Shift+→)" data-i18n-title="practice.nextChord" aria-label="Hợp âm sau (Shift+→)" data-i18n-aria="practice.nextChord">
                 <span data-i18n="common.next">Sau</span>
                 <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5l5 5-5 5"/></svg>
               </button>
@@ -572,16 +572,16 @@
             </div>
           </div>
           <div class="composer-action-group">
-            <button type="button" id="composerPlayBtn" title="Nghe thử từ cột hiện tại (Space)" data-i18n-title="composer.previewTitle">
+            <button type="button" id="composerPlayBtn" title="Nghe thử từ cột hiện tại (Space)" data-i18n-title="composer.previewTitle" aria-label="Nghe thử" data-i18n-aria="composer.preview">
               <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M6.5 4.75l9.5 5.25-9.5 5.25z" fill="currentColor"/></svg>
               <span data-i18n="composer.preview">Nghe thử</span>
             </button>
-            <button type="button" id="composerApplyBtn" class="primary" title="Áp dụng vào trình phát" data-i18n-title="composer.applyTitle">
+            <button type="button" id="composerApplyBtn" class="primary" title="Áp dụng vào trình phát" data-i18n-title="composer.applyTitle" aria-label="Áp dụng" data-i18n-aria="common.apply">
               <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 10.5l3.75 3.75L15.5 6.5"/></svg>
               <span data-i18n="common.apply">Áp dụng</span>
             </button>
             <div class="menu-anchor" id="composerExportMenuAnchor">
-              <button type="button" id="composerExportBtn" class="export-btn" aria-haspopup="true" aria-expanded="false" title="Xuất JSON, Skysheet, MIDI hoặc âm thanh" data-i18n-title="composer.exportTitle">
+              <button type="button" id="composerExportBtn" class="export-btn" aria-haspopup="true" aria-expanded="false" title="Xuất JSON, Skysheet, MIDI hoặc âm thanh" data-i18n-title="composer.exportTitle" aria-label="Xuất tệp" data-i18n-aria="composer.export">
                 <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5v9M6.5 9.25L10 12.75l3.5-3.5"/><path d="M4 15.5h12"/></svg>
                 <span data-i18n="composer.export">Xuất tệp</span>
                 <svg class="ui-icon ui-icon-trailing" width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 8l4.5 4.5L14.5 8"/></svg>
@@ -616,7 +616,7 @@
                 </button>
               </div>
             </div>
-            <button type="button" id="composerExitBtn" title="Đóng Chỉnh sửa (Esc)" data-i18n-title="composer.exitTitle">
+            <button type="button" id="composerExitBtn" title="Đóng Chỉnh sửa (Esc)" data-i18n-title="composer.exitTitle" aria-label="Đóng Chỉnh sửa (Esc)" data-i18n-aria="composer.exitTitle">
               <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
               <span data-i18n="common.exit">Thoát</span>
             </button>
@@ -827,9 +827,9 @@
         <div class="free-play-controls">
           <div class="free-play-pitch">
             <span data-i18n="freePlay.pitchColon">Tông:</span>
-            <button type="button" id="freePlayPitchDownBtn" class="mini-btn" title="Hạ nửa cung" data-i18n-title="freePlay.pitchDown">−</button>
+            <button type="button" id="freePlayPitchDownBtn" class="mini-btn" title="Hạ nửa cung" data-i18n-title="freePlay.pitchDown" aria-label="Hạ nửa cung" data-i18n-aria="freePlay.pitchDown">−</button>
             <span id="freePlayPitchLabel" class="transpose-val">0</span>
-            <button type="button" id="freePlayPitchUpBtn" class="mini-btn" title="Tăng nửa cung" data-i18n-title="freePlay.pitchUp">+</button>
+            <button type="button" id="freePlayPitchUpBtn" class="mini-btn" title="Tăng nửa cung" data-i18n-title="freePlay.pitchUp" aria-label="Tăng nửa cung" data-i18n-aria="freePlay.pitchUp">+</button>
           </div>
           <div class="free-play-metro-wrap">
             <button type="button" id="freePlayMetroBtn" class="mini-btn" aria-pressed="false" title="Bật / tắt máy đánh nhịp" data-i18n-title="freePlay.metroTitle" aria-label="Bật / tắt máy đánh nhịp" data-i18n-aria="freePlay.metroTitle">
@@ -838,11 +838,11 @@
             <input type="number" id="freePlayBpmInput" class="free-play-bpm-input" min="40" max="320" step="1"
               value="120" aria-label="BPM" />
           </div>
-          <button type="button" id="freePlaySheetRecBtn" title="Ghi phần đánh tự do thành Skysheet (.json)" data-i18n-title="freePlay.recordSheetTitle">
+          <button type="button" id="freePlaySheetRecBtn" title="Ghi phần đánh tự do thành Skysheet (.json)" data-i18n-title="freePlay.recordSheetTitle" aria-label="Ghi sheet" data-i18n-aria="freePlay.recordSheet">
             <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5V5.2l7-1.45v9.25"/><circle cx="6.5" cy="14.75" r="2"/><circle cx="13.5" cy="13.25" r="2"/></svg>
             <span data-i18n="freePlay.recordSheet">Ghi sheet</span>
           </button>
-          <button type="button" id="freePlayRecBtn" class="export-btn" title="Quay video (.webm)" data-i18n-title="freePlay.recordVideoTitle">
+          <button type="button" id="freePlayRecBtn" class="export-btn" title="Quay video (.webm)" data-i18n-title="freePlay.recordVideoTitle" aria-label="Quay video" data-i18n-aria="freePlay.recordVideo">
             <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.75"/><circle cx="10" cy="10" r="3.25" fill="currentColor" stroke="none"/></svg>
             <span data-i18n="freePlay.recordVideo">Quay video</span>
           </button>
@@ -873,15 +873,15 @@
             <svg class="ui-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M6.5 4.75l9.5 5.25-9.5 5.25z" fill="currentColor"/></svg>
             <span data-i18n="common.play">Phát</span>
           </button>
-          <button type="button" id="restartBtn" title="Phát lại từ đầu (R)" data-i18n-title="transport.restartTitle">
+          <button type="button" id="restartBtn" title="Phát lại từ đầu (R)" data-i18n-title="transport.restartTitle" aria-label="Phát lại từ đầu (R)" data-i18n-aria="transport.restartTitle">
             <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.75 5.25v9.5"/><path d="M14.75 5.25L7.5 10l7.25 4.75z" fill="currentColor"/></svg>
             <span data-i18n="common.restart">Đầu bài</span>
           </button>
-          <button type="button" id="back5Btn" title="Lùi 5 giây (←)" data-i18n-title="transport.back5Title">
+          <button type="button" id="back5Btn" title="Lùi 5 giây (←)" data-i18n-title="transport.back5Title" aria-label="Lùi 5 giây (←)" data-i18n-aria="transport.back5Title">
             <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 6l-5 4 5 4M15.5 6l-5 4 5 4"/></svg>
             <span>5s</span>
           </button>
-          <button type="button" id="fwd5Btn" title="Tới 5 giây (→)" data-i18n-title="transport.fwd5Title">
+          <button type="button" id="fwd5Btn" title="Tới 5 giây (→)" data-i18n-title="transport.fwd5Title" aria-label="Tới 5 giây (→)" data-i18n-aria="transport.fwd5Title">
             <span>5s</span>
             <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6l5 4-5 4M9 6l5 4-5 4"/></svg>
           </button>
@@ -957,6 +957,11 @@
             <span id="masterVolLabel" class="master-vol-label">100%</span>
           </div>
         </div>
+
+        <button type="button" id="dockMoreBtn" class="dock-more-btn" aria-expanded="false" aria-controls="controlsDock"
+          title="Thêm điều khiển" data-i18n-title="transport.moreTitle" aria-label="Thêm điều khiển" data-i18n-aria="transport.moreTitle">
+          <svg class="ui-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6h13M3.5 14h13"/><circle cx="7.5" cy="6" r="1.9" fill="currentColor"/><circle cx="12.5" cy="14" r="1.9" fill="currentColor"/></svg>
+        </button>
       </div>
     </section>
     </div>

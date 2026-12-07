@@ -262,6 +262,7 @@ const vi = {
   'transport.speedTitle': 'Tốc độ phát (0.25x–2.5x)',
   'transport.resetMixTitle': 'Đưa nhạc cụ, âm lượng và loa về mặc định',
   'transport.volTitle': 'Âm lượng tổng (0%–200%, nhấp đúp để đặt 100%)',
+  'transport.moreTitle': 'Thêm điều khiển',
 
   // Playlist & Export menus
   'playlist.title': 'Danh sách bài hát',
@@ -798,6 +799,7 @@ const en = {
   'transport.speedTitle': 'Playback speed (0.25x–2.5x)',
   'transport.resetMixTitle': 'Reset instruments, volume, and pan',
   'transport.volTitle': 'Master volume (0%–200%, double-click for 100%)',
+  'transport.moreTitle': 'More controls',
 
   // Playlist & Export menus
   'playlist.title': 'Playlist',
@@ -1325,6 +1327,7 @@ const ja = {
   'transport.speedTitle': '再生速度 (0.25x–2.5x)',
   'transport.resetMixTitle': '楽器・音量・パンを初期化',
   'transport.volTitle': 'マスター音量 (0%–200%、ダブルクリックで100%)',
+  'transport.moreTitle': 'その他の操作',
 
   'playlist.title': 'プレイリスト',
   'playlist.autoNext': '次の曲を自動再生',
@@ -1842,6 +1845,7 @@ const ko = {
   'transport.speedTitle': '재생 속도 (0.25x–2.5x)',
   'transport.resetMixTitle': '악기, 볼륨, 팬 초기화',
   'transport.volTitle': '마스터 볼륨 (0%–200%, 더블클릭 시 100%)',
+  'transport.moreTitle': '추가 컨트롤',
 
   'playlist.title': '재생목록',
   'playlist.autoNext': '다음 곡 자동 재생',
@@ -2359,6 +2363,7 @@ const zh = {
   'transport.speedTitle': '播放速度 (0.25x–2.5x)',
   'transport.resetMixTitle': '恢复默认乐器、音量与声像',
   'transport.volTitle': '主音量 (0%–200%，双击恢复 100%)',
+  'transport.moreTitle': '更多控制',
 
   'playlist.title': '播放列表',
   'playlist.autoNext': '自动播放下一首',

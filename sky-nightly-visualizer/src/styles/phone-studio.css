@@ -29,7 +29,9 @@ body.phone-studio .workspace-shell {
 /* Transparent frame lets #sky-bg starfield & #sky-wallpaper shine through identically to .webm */
 body.phone-studio .app {
   position: relative;
+  flex: 0 0 auto;
   height: calc(100dvh - 20px);
+  max-height: calc(100dvh - 12px);
   width: min(var(--phone-stage-avail-w), calc((100dvh - 20px) * 9 / 16));
   max-width: var(--phone-stage-avail-w);
   padding: calc(14px / var(--phone-board-scale, 1)) calc(12px / var(--phone-board-scale, 1)) calc(12px / var(--phone-board-scale, 1));
@@ -66,13 +68,20 @@ body.phone-studio[data-phone-ratio="fill"] .app {
   width: 100vw;
   height: 100dvh;
   max-width: 100vw;
+  max-height: 100dvh;
   border-radius: 0;
   box-shadow: none;
 }
 
 body.phone-studio.phone-no-border .app {
+  max-height: 100dvh;
   box-shadow: 0 0 0 200vmax rgba(2, 4, 10, 0.98);
   border-radius: 0;
+}
+
+body.phone-studio main {
+  min-height: 0;
+  overflow: hidden;
 }
 body.phone-studio.phone-no-border[data-phone-ratio="9-16"] .app {
   width: min(var(--phone-stage-avail-w), calc(100dvh * 9 / 16));
@@ -546,7 +555,9 @@ body.phone-studio .phone-lyric-line:not(.hidden) {
     right: 10px;
     bottom: max(10px, env(safe-area-inset-bottom));
     width: auto;
-    max-height: min(62dvh, 470px);
+    max-height: min(46dvh, 350px);
+    padding: 10px;
+    gap: 7px;
     backdrop-filter: none;
     background: rgba(9, 15, 32, 0.96);
   }

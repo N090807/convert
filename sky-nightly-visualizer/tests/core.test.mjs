@@ -14,6 +14,7 @@ import {
   StageNoteStripController,
   resolveStageStripLayerIndex
 } from '../src/ui/stageNoteStripController.js';
+import { TransportDock } from '../src/ui/transportDock.js';
 import { convertMidiBufferWithReport, convertMidiDualStyles } from '../src/parser/midiParser.js';
 import { parseSkysheet } from '../src/parser/skysheetParser.js';
 import {
@@ -667,4 +668,112 @@ test('1-Pitch ranks tracks by musical salience (preserving sparse Vocal Lead und
   assert.ok(fitMap && typeof fitMap === 'object', 'report.pitchFitMap should be present');
   assert.equal(Object.keys(fitMap).length, 12, 'pitchFitMap must cover all 12 pitch classes');
   assert.equal(fitMap.C, 100);
+});
+
+test('TransportDock setLoopA/setLoopB execute without i18n t() shadowing and sync mobile dockMoreBtn state', () => {
+  const mkEl = (cls = []) => {
+    const attrs = new Map();
+    return {
+      classList: createMockClassList(cls),
+      style: { setProperty: () => {} },
+      dataset: {},
+      textContent: '',
+      value: '100',
+      min: '0',
+      max: '200',
+      innerHTML: '',
+      addEventListener: () => {},
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 26 })
+    };
+  };
+
+  let curMs = 1500;
+  let loopCfg = null;
+  const mockEngine = {
+    isPlaying: false,
+    getCurrentTimeMs: () => curMs,
+    setLoopConfig: (cfg) => { loopCfg = { ...(loopCfg || {}), ...cfg }; },
+    setPlaybackRate: () => {},
+    setMasterVolume: () => {},
+    seek: (ms) => { curMs = ms; },
+    play: () => {}
+  };
+
+  const el = {
+    controlsDock: mkEl([]),
+    dockMoreBtn: mkEl([]),
+    freePlayBar: mkEl(['hidden']),
+    timelineCanvas: createMockCanvas(200, 26),
+    timelineWrap: mkEl([]),
+    timelineTooltip: mkEl([]),
+    currentTimeLabel: mkEl([]),
+    totalTimeLabel: mkEl([]),
+    playPauseBtn: mkEl([]),
+    restartBtn: mkEl([]),
+    back5Btn: mkEl([]),
+    fwd5Btn: mkEl([]),
+    resetMixBtn: mkEl([]),
+    masterVol: mkEl([]),
+    masterVolLabel: mkEl([]),
+    loopDrawerBtn: mkEl([]),
+    abLoopDrawer: mkEl(['hidden']),
+    loopABtn: mkEl([]),
+    loopBBtn: mkEl([]),
+    loopToggleBtn: mkEl([]),
+    loopClearBtn: mkEl(['hidden']),
+    loopRangeLabel: mkEl(['hidden'])
+  };
+
+  store.setState({
+    song: { name: 'Loop Test', durationMs: 12000, notes: [], layers: [] },
+    loopA: null,
+    loopB: null,
+    loopEnabled: false,
+    playbackRate: 1,
+    compareWavActive: false
+  }, null);
+
+  const dock = new TransportDock(el, mockEngine, {});
+
+  // Expand / collapse mobile dock
+  dock.setDockExpanded(true);
+  assert.equal(el.controlsDock.classList.contains('dock-expanded'), true);
+  assert.equal(el.dockMoreBtn.getAttribute('aria-expanded'), 'true');
+  dock.setDockExpanded(false);
+  assert.equal(el.controlsDock.classList.contains('dock-expanded'), false);
+  assert.equal(el.dockMoreBtn.getAttribute('aria-expanded'), 'false');
+
+  // Loop A / Loop B / invalid Loop B / Toggle / Clear must not throw TypeError: t is not a function
+  assert.doesNotThrow(() => dock.setLoopA());
+  assert.equal(store.getState().loopA, 1500);
+  assert.equal(el.dockMoreBtn.classList.contains('has-state'), true);
+
+  curMs = 1550; // Too close to A (<200ms) -> warning branch calling t('toast.loopBInvalid')
+  assert.doesNotThrow(() => dock.setLoopB());
+  assert.equal(store.getState().loopB, null);
+
+  curMs = 4500;
+  assert.doesNotThrow(() => dock.setLoopB());
+  assert.equal(store.getState().loopB, 4500);
+  assert.equal(store.getState().loopEnabled, true);
+  assert.equal(loopCfg.enabled, true);
+
+  assert.doesNotThrow(() => dock.toggleAbLoop());
+  assert.equal(store.getState().loopEnabled, false);
+
+  dock.clearAbLoop();
+  assert.equal(store.getState().loopA, null);
+  assert.equal(store.getState().loopB, null);
+  assert.equal(el.dockMoreBtn.classList.contains('has-state'), false);
+
+  // Speed != 1 or compareWavActive lights up has-state dot
+  store.setState({ playbackRate: 1.25 }, 'settings:changed');
+  assert.equal(el.dockMoreBtn.classList.contains('has-state'), true);
+  store.setState({ playbackRate: 1, compareWavActive: true }, 'compareWav:changed');
+  assert.equal(el.dockMoreBtn.classList.contains('has-state'), true);
+
+  // Cleanup shared store state
+  store.setState({ song: null, compareWavActive: false, playbackRate: 1 }, null);
 });

@@ -48,6 +48,39 @@ export class TransportDock {
     this.syncMasterAndSpeedUI();
     this.syncAbLoopUI();
     this.syncCompareWavUI();
+
+    if (typeof ResizeObserver !== 'undefined' && this.el.controlsDock) {
+      const updateDockHeightVar = () => {
+        const h = this.el.controlsDock?.getBoundingClientRect().height || 0;
+        if (h > 0 && typeof document !== 'undefined') {
+          document.documentElement.style.setProperty('--dock-h', `${Math.round(h)}px`);
+        }
+      };
+      this._dockResizeObserver = new ResizeObserver(updateDockHeightVar);
+      this._dockResizeObserver.observe(this.el.controlsDock);
+      updateDockHeightVar();
+    }
+  }
+
+  setDockExpanded(open) {
+    const next = Boolean(open);
+    this.el.controlsDock?.classList.toggle('dock-expanded', next);
+    this.el.dockMoreBtn?.setAttribute('aria-expanded', next ? 'true' : 'false');
+    if (!next) {
+      this.closeSpeedPopover();
+    }
+  }
+
+  syncMoreBadge() {
+    if (!this.el.dockMoreBtn) return;
+    const { loopA, loopB, loopEnabled, playbackRate, compareWavActive } = store.getState();
+    const hasState =
+      loopA !== null ||
+      loopB !== null ||
+      Boolean(loopEnabled) ||
+      Math.abs((Number(playbackRate) || 1) - 1) > 0.005 ||
+      Boolean(compareWavActive);
+    this.el.dockMoreBtn.classList.toggle('has-state', hasState);
   }
 
   onSongLoaded(song) {
@@ -56,6 +89,7 @@ export class TransportDock {
     this.el.controlsDock?.classList.toggle('hidden', !song);
     this.el.controlsDock?.classList.toggle('free-play-mode', isFreePlay);
     this.el.freePlayBar?.classList.toggle('hidden', !isFreePlay);
+    this.setDockExpanded(false);
 
     this.el.totalTimeLabel.textContent = formatTime(song ? song.durationMs : 0);
     this.el.currentTimeLabel.textContent = '0:00';
@@ -80,6 +114,7 @@ export class TransportDock {
       null,
       14
     );
+    this.syncMoreBadge();
   }
 
   rebuildBitmap() {
@@ -104,6 +139,7 @@ export class TransportDock {
     const icon = this.engine.isPlaying ? 'pause' : 'play';
     const label = this.engine.isPlaying ? t('common.pause') : t('common.play');
     setButtonIconText(this.el.playPauseBtn, icon, label, null, 15);
+    this.el.playPauseBtn?.setAttribute('aria-label', label);
     if (this.el.ytPlayPauseBtn) {
       setButtonIconText(this.el.ytPlayPauseBtn, icon, label, null, 14);
     }
@@ -166,6 +202,7 @@ export class TransportDock {
         ? `+${transposeSemitones}`
         : String(transposeSemitones);
     }
+    this.syncMoreBadge();
   }
 
   timelineClientXToMs(clientX) {
@@ -238,6 +275,11 @@ export class TransportDock {
 
   bindTransport() {
     this.el.playPauseBtn.addEventListener('click', () => this.actions.togglePlayPause());
+
+    this.el.dockMoreBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.setDockExpanded(!this.el.controlsDock?.classList.contains('dock-expanded'));
+    });
 
     this.el.restartBtn.addEventListener('click', () => {
       if (!store.getState().song) return;
@@ -348,32 +390,32 @@ export class TransportDock {
   setLoopA() {
     const song = store.getState().song;
     if (!song) return;
-    const t = Math.round(this.engine.getCurrentTimeMs());
+    const nowMs = Math.round(this.engine.getCurrentTimeMs());
     let { loopB, loopEnabled } = store.getState();
-    if (loopB !== null && t >= loopB - 200) {
+    if (loopB !== null && nowMs >= loopB - 200) {
       loopB = null;
       loopEnabled = false;
     }
-    this.engine.setLoopConfig({ loopA: t, loopB, enabled: loopEnabled });
-    store.setState({ loopA: t, loopB, loopEnabled }, 'loop:changed');
-    showToast(t('toast.loopA', { time: formatTime(t) }));
+    this.engine.setLoopConfig({ loopA: nowMs, loopB, enabled: loopEnabled });
+    store.setState({ loopA: nowMs, loopB, loopEnabled }, 'loop:changed');
+    showToast(t('toast.loopA', { time: formatTime(nowMs) }));
   }
 
   setLoopB() {
     const song = store.getState().song;
     if (!song) return;
-    const t = Math.round(this.engine.getCurrentTimeMs());
+    const nowMs = Math.round(this.engine.getCurrentTimeMs());
     let { loopA } = store.getState();
     if (loopA === null) {
       loopA = 0;
     }
-    if (t <= loopA + 200) {
+    if (nowMs <= loopA + 200) {
       showToast(t('toast.loopBInvalid'), { type: 'warn' });
       return;
     }
-    this.engine.setLoopConfig({ loopA, loopB: t, enabled: true });
-    store.setState({ loopA, loopB: t, loopEnabled: true }, 'loop:changed');
-    showToast(t('toast.loopAB', { a: formatTime(loopA), b: formatTime(t) }));
+    this.engine.setLoopConfig({ loopA, loopB: nowMs, enabled: true });
+    store.setState({ loopA, loopB: nowMs, loopEnabled: true }, 'loop:changed');
+    showToast(t('toast.loopAB', { a: formatTime(loopA), b: formatTime(nowMs) }));
   }
 
   toggleAbLoop() {
@@ -416,6 +458,7 @@ export class TransportDock {
       const drawerOpen = !this.el.abLoopDrawer.classList.contains('hidden');
       this.el.loopDrawerBtn.classList.toggle('active', drawerOpen);
     }
+    this.syncMoreBadge();
   }
 
   bindAbLoop() {
