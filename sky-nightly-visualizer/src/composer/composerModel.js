@@ -1,7 +1,7 @@
 /**
  * Pure Skysheet v5 Composer Model, History Stack (Undo/Redo), Adaptive 1/2/4/8 Live Quantizer,
  * and Strict Hybrid (v3 + v5) Compiler compliant with Sky Music Nightly v5 (Specy/genshin-music)
- * and all 8 engineering invariants (INV-1..INV-8 in transferMethod/SKILLS.md).
+ * and all 8 structural Skysheet invariants (INV-1..INV-8).
  *
  * 100% DOM-free and Node-testable.
  */
@@ -21,7 +21,7 @@ const LAYER_ICONS = ['border', 'line', 'circle'];
 const MAX_HISTORY = 60;
 
 /**
- * Exact port of transferMethod/struct/v3.py `encode_v3_layers`.
+ * Encode layer indices into Sky v3 hex bitmask (`encodeV3Layers`).
  * Little-endian hex nibble bitmask (4 layers per hex char).
  */
 export function encodeV3Layers(layerIndices) {
@@ -36,7 +36,7 @@ export function encodeV3Layers(layerIndices) {
 }
 
 /**
- * Exact port of transferMethod/struct/v3.py `decode_v3_mask`.
+ * Decode Sky v3 little-endian hex nibble bitmask into layer indices.
  */
 export function decodeV3Mask(maskHex) {
   if (typeof maskHex !== 'string' || !maskHex) return [];
@@ -523,7 +523,7 @@ function bisectLeft(arr, target, lo = 0, hi = arr.length) {
 }
 
 /**
- * Adaptive 1/2/4/8 column grid quantizer (port of transferMethod/sky_transfer/quantizer.py).
+ * Adaptive 1/2/4/8 column grid quantizer.
  * Converts live Free Play recorded note events into a strict Hybrid v3+v5 Skysheet.
  */
 export function quantizeLiveRecordingToHybrid({

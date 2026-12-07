@@ -6,6 +6,16 @@
    - Rotated Phone Landscape Compact Ergonomics (max-height: 500px)
    ========================================================================= */
 
+/* Remove PC keyboard shortcut hints on mobile/touch viewports */
+body.is-mobile-ui .pc-kbd-hint,
+body.is-mobile-ui .sidebar-nav-kbd {
+  display: none !important;
+}
+
+body.is-mobile-ui:not(.has-hardware-kbd) .pc-only-setting {
+  display: none !important;
+}
+
 /* Header Quick Mobile Immersive Button — visible on mobile / touch devices */
 .mobile-expand-btn {
   display: none;

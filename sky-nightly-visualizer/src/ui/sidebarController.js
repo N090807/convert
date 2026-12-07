@@ -146,28 +146,6 @@ export class SidebarController {
       this.closeMobile();
     });
 
-    // Dedicated Mobile Bottom Navigation Bar (5 thumb-reachable tabs)
-    this.el.mobileNavHomeBtn?.addEventListener('click', () => {
-      this.actions.goHome?.();
-      this.closeMobile();
-    });
-    this.el.mobileNavPlayerBtn?.addEventListener('click', () => {
-      this.actions.returnToVisualizer?.();
-      this.closeMobile();
-    });
-    this.el.mobileNavFreePlayBtn?.addEventListener('click', () => {
-      this.actions.startFreePlay?.();
-      this.closeMobile();
-    });
-    this.el.mobileNavPracticeBtn?.addEventListener('click', () => {
-      this.actions.togglePractice?.();
-      this.closeMobile();
-    });
-    this.el.mobileNavComposerBtn?.addEventListener('click', () => {
-      this.actions.openComposer?.();
-      this.closeMobile();
-    });
-
     // Auto-close mobile drawer when user selects any action button in the sidebar
     this.el.appSidebar?.addEventListener('click', (e) => {
       if (!this.mobileOpen) return;
@@ -209,17 +187,5 @@ export class SidebarController {
     this.el.openComposerBtn?.classList.toggle('active', isComposer);
     this.el.phoneStudioBtn?.classList.toggle('active', Boolean(s.phoneStudio));
     this.el.cleanModeBtn?.classList.toggle('active', Boolean(s.cleanMode));
-
-    const setMobileTab = (btn, active) => {
-      if (!btn) return;
-      btn.classList.toggle('active', active);
-      if (active) btn.setAttribute('aria-current', 'page');
-      else btn.removeAttribute('aria-current');
-    };
-    setMobileTab(this.el.mobileNavHomeBtn, isHome);
-    setMobileTab(this.el.mobileNavPlayerBtn, isVisualizer);
-    setMobileTab(this.el.mobileNavFreePlayBtn, isFreePlay);
-    setMobileTab(this.el.mobileNavPracticeBtn, isPractice);
-    setMobileTab(this.el.mobileNavComposerBtn, isComposer);
   }
 }

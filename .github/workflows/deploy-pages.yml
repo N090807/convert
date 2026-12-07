@@ -1,4 +1,4 @@
-name: Deploy Sky Visualizer to GitHub Pages
+name: Deploy Sky Composer to GitHub Pages
 
 on:
   push:
@@ -38,10 +38,6 @@ jobs:
       - name: Run frontend production checks
         working-directory: sky-nightly-visualizer
         run: npm run check
-
-      - name: Run Python MIDI engine unit tests
-        working-directory: transferMethod
-        run: python3 -m unittest discover -s tests -v
 
       - name: Build production site
         working-directory: sky-nightly-visualizer

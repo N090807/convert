@@ -17,7 +17,6 @@ import './styles/composer.css';
 import './styles/controls.css';
 import './styles/transitions.css';
 import './styles/mobile-orientation.css';
-import './styles/mobile-ui.css';
 
 import {
   APPROACH_MS,
@@ -125,12 +124,6 @@ function gatherElements() {
     navHomeBtn: byId('navHomeBtn'),
     navVisualizerBtn: byId('navVisualizerBtn'),
     sidebarPlaylistCount: byId('sidebarPlaylistCount'),
-    mobileBottomNav: byId('mobileBottomNav'),
-    mobileNavHomeBtn: byId('mobileNavHomeBtn'),
-    mobileNavPlayerBtn: byId('mobileNavPlayerBtn'),
-    mobileNavFreePlayBtn: byId('mobileNavFreePlayBtn'),
-    mobileNavPracticeBtn: byId('mobileNavPracticeBtn'),
-    mobileNavComposerBtn: byId('mobileNavComposerBtn'),
 
     songTitleGroup: byId('songTitleGroup'),
     songTitle: byId('songTitle'),

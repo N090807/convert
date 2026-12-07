@@ -2,7 +2,7 @@
  * Professional Standard MIDI File (.mid / .midi, Format 0 & 1) -> Hybrid v3+v5 Skysheet Engine
  * + Synchronized Lyrics (.lrc) Parser.
  *
- * Parity with `transferMethod/sky_transfer`:
+ * Core capabilities:
  * - Multi-point Tempo Map (0xFF 0x51), Time Signature (0xFF 0x58), Velocity, CC64 Sustain Pedal + re-strike cutoff
  * - Adaptive Multi-Divisor Column Grid (TEMPO_DIVISORS = [1, 2, 4, 8]) keeping median quantization error <= 10ms
  * - 3 Modes:
