@@ -275,6 +275,14 @@ export class MidiStudioModal {
       this.recomputePreview();
     });
 
+    const advDetails = this.el.midiAdvancedDetails || (typeof document !== 'undefined' ? document.getElementById('midiAdvancedDetails') : null);
+    advDetails?.addEventListener('toggle', () => {
+      if (!advDetails.open || typeof requestAnimationFrame !== 'function') return;
+      requestAnimationFrame(() => {
+        advDetails.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    });
+
     this.el.midiPitchSelect?.addEventListener('change', (e) => {
       this.state.rootPitch = e.target.value;
       this.recomputePreview();

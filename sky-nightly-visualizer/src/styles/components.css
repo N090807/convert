@@ -1,16 +1,16 @@
 /* Unified SVG Icons */
 .ui-icon {
-  display: inline-block;
+  display: block;
   flex-shrink: 0;
-  vertical-align: middle;
 }
 .ui-icon-trailing {
   opacity: 0.7;
   margin-left: -2px;
 }
 .btn-text {
-  display: inline-block;
-  line-height: 1.15;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.2;
 }
 .title-with-icon {
   display: inline-flex;
@@ -42,7 +42,9 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 7px;
+  height: 22px;
+  padding: 0 8px;
+  line-height: 1;
   border-radius: 999px;
   background: rgba(30, 41, 59, 0.62);
   border: 1px solid var(--border-subtle);
@@ -86,6 +88,7 @@ button, label.btn-label {
   color: var(--text-main);
   font-size: 12px;
   font-weight: 550;
+  line-height: 1.2;
   font-family: var(--font-sans);
   cursor: pointer;
   transition: background 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
@@ -170,6 +173,11 @@ button:disabled {
   overflow-x: hidden;
   padding: 12px;
   gap: 10px;
+}
+.popover-panel > *,
+.settings-tab-pane > *,
+.help-modal-body > * {
+  flex-shrink: 0;
 }
 
 .popover-slider {
@@ -524,16 +532,16 @@ body.free-play-active .multi-grid.cols-1 .layer-sub {
   }
 }
 @media (max-width: 640px) {
-  .multi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: minmax(148px, auto);
-    gap: 7px;
+  body:not(.phone-studio) .multi-grid {
+    grid-template-columns: 1fr;
+    grid-auto-rows: minmax(186px, auto);
+    gap: 8px;
   }
   .multi-grid.cols-1,
   .multi-grid.cols-2,
   .multi-grid.cols-3 {
     grid-template-columns: 1fr;
-    grid-auto-rows: minmax(185px, auto);
+    grid-auto-rows: minmax(186px, auto);
   }
 }
 @media (max-width: 359px) {
@@ -670,11 +678,15 @@ body.free-play-active .multi-grid.cols-1 .layer-sub {
 }
 
 .mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 23px;
   height: 22px;
   padding: 0;
   font-size: 10px;
   font-weight: 700;
+  line-height: 1;
   border-radius: 6px;
   font-family: var(--font-mono);
 }
@@ -935,6 +947,8 @@ body.free-play-active .multi-grid.cols-1 .layer-sub {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
+  min-width: 0;
   padding: 4px 8px;
   border-radius: 10px;
   background: var(--bg-card);
@@ -1573,6 +1587,9 @@ body.phone-studio .multi-grid .layer-card.focus-hidden {
   flex-direction: column;
   gap: 12px;
 }
+.appearance-drawer-body > * {
+  flex-shrink: 0;
+}
 .appearance-color-row {
   display: flex;
   align-items: center;
@@ -1834,12 +1851,14 @@ body.phone-studio .appearance-drawer {
   align-items: flex-start;
   gap: 2px;
   width: 100%;
+  min-width: 0;
   padding: 6px 9px;
   border-radius: 9px;
   border: 1px solid rgba(148, 163, 184, 0.22);
   background: rgba(15, 23, 44, 0.72);
   color: #f1f5f9;
   text-align: left;
+  white-space: normal;
   cursor: pointer;
   transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
     border-color 0.16s ease,
@@ -1861,9 +1880,12 @@ body.phone-studio .appearance-drawer {
   width: 100%;
 }
 .layer-rec-name {
+  min-width: 0;
   font-size: 12px;
   font-weight: 700;
+  line-height: 1.25;
   color: #f8fafc;
+  word-break: break-word;
 }
 .layer-rec-pitch {
   font-family: var(--font-mono);
@@ -1877,9 +1899,11 @@ body.phone-studio .appearance-drawer {
   flex-shrink: 0;
 }
 .layer-rec-reason {
+  min-width: 0;
   font-size: 10.5px;
   color: var(--text-muted);
-  line-height: 1.3;
+  line-height: 1.35;
+  word-break: break-word;
 }
 @media (max-width: 680px) {
   .layer-info-popover {
@@ -1959,6 +1983,52 @@ body.phone-studio .appearance-drawer {
   .focus-label {
     max-width: 170px;
     font-size: 11.5px;
+  }
+  .legend-chip {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px 7px;
+  }
+  .legend-chip .chip-name {
+    max-width: 115px;
+  }
+  .chip-inst-select {
+    max-width: 108px;
+  }
+}
+
+@media (max-width: 560px) {
+  #playPauseBtn {
+    min-width: 72px !important;
+  }
+  #loopDrawerBtn > span,
+  #compareWavBtn > span {
+    display: none;
+  }
+  .ab-loop-group {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .layer-vol-row {
+    flex-wrap: wrap;
+    min-width: 0;
+    gap: 5px;
+  }
+}
+
+@media (max-width: 460px) {
+  .layer-vol-icon {
+    display: none;
+  }
+  .layer-pan-slider {
+    width: 36px;
+  }
+  .popover-select {
+    max-width: 136px;
+    min-width: 0;
+  }
+  .popover-slider {
+    width: 106px;
   }
 }
 

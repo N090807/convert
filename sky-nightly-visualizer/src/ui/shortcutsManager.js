@@ -17,6 +17,7 @@ export class ShortcutsManager {
     this.interaction = deps.interaction;
     this.phoneStudio = deps.phoneStudio;
     this.youtubeHud = deps.youtubeHud;
+    this.mobileOrientation = deps.mobileOrientation || null;
     this.countdown = deps.countdown;
     this.midiStudio = deps.midiStudio || null;
     this.styleChoiceModal = deps.styleChoiceModal || null;
@@ -64,6 +65,11 @@ export class ShortcutsManager {
 
     // Global Escape priority: Layer Info -> Help -> MIDI Studio -> countdown -> Appearance -> Mobile Sidebar -> menus -> Composer -> Practice -> Focus -> Phone -> Clean
     if (e.key === 'Escape') {
+      if (this.mobileOrientation?.isRotatePromptOpen?.()) {
+        this.mobileOrientation.dismissRotatePrompt();
+        this.mobileOrientation.syncSuggestBar();
+        return;
+      }
       if (isLayerInfoOpen()) {
         closeLayerInfoPopover();
         return;

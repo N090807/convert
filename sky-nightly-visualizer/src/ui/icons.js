@@ -89,6 +89,7 @@ export const ICONS = {
   shiftUp: `<path d="M10 15.5V4.5M5.5 9L10 4.5 14.5 9"/>`,
   shiftDown: `<path d="M10 4.5v11M5.5 11L10 15.5 14.5 11"/>`,
   recordDot: `<circle cx="10" cy="10" r="5" fill="currentColor" stroke="none"/>`,
+  rotatePhone: `<rect x="4.25" y="6.25" width="7" height="11" rx="1.6"/><path d="M7.25 15h1"/><path d="M13 4a4.75 4.75 0 0 1 4.25 4.75"/><path d="M15.25 7.25L17.25 9l1.5-2"/>`,
 };
 
 /**

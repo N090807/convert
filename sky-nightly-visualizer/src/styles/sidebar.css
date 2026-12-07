@@ -263,7 +263,7 @@
 }
 
 /* Collapsed Desktop Icon Rail (56px) */
-@media (min-width: 861px) {
+@media (min-width: 861px) and (min-height: 501px), (min-width: 861px) and (pointer: fine) {
   body.sidebar-collapsed .app-sidebar {
     width: 58px;
     padding-left: 7px;
@@ -351,8 +351,8 @@
   display: none;
 }
 
-/* Mobile / Narrow Tablet Slide-Over Drawer (<= 860px) */
-@media (max-width: 860px) {
+/* Mobile / Narrow Tablet / Rotated Phone Slide-Over Drawer */
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
   .app-sidebar {
     position: fixed;
     top: 0;

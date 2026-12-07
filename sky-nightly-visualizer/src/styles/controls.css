@@ -426,6 +426,8 @@ input[type="range"]:disabled::-webkit-slider-thumb {
 .chip-pitch-select {
   -webkit-appearance: none;
   appearance: none;
+  min-width: 0;
+  line-height: 1.3;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 20 20' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 7.75L10 12.25L14.5 7.75'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 7px center;
@@ -784,6 +786,15 @@ body.phone-studio .chip-pitch-select {
 @keyframes progressSpin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+
+/* Prevent iOS Safari auto-zoom on coarse-pointer text inputs */
+@media (pointer: coarse) and (max-width: 860px) {
+  #songTitleInput,
+  #composerTitleInput,
+  .phone-text-input {
+    font-size: 16px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

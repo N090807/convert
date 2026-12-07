@@ -377,6 +377,9 @@ body.phone-studio.phone-panel-collapsed .phone-studio-panel {
   flex-direction: column;
   gap: 10px;
 }
+.phone-tab-pane > * {
+  flex-shrink: 0;
+}
 .phone-tab-pane.hidden {
   display: none;
 }

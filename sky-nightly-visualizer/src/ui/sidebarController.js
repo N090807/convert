@@ -10,13 +10,26 @@ import { saveSettings } from '../state/persistence.js';
 import { svgIcon } from './icons.js';
 
 /**
+ * Detect whether the current viewport should use the slide-over mobile drawer
+ * (narrow portrait/tablet <= 860px OR rotated phones <= 500px tall with coarse touch).
+ */
+export function isMobileDrawerViewport() {
+  if (typeof window === 'undefined') return false;
+  if (window.innerWidth <= 860) return true;
+  const isCoarse = typeof window.matchMedia === 'function'
+    ? window.matchMedia('(pointer: coarse)').matches
+    : false;
+  return Boolean(isCoarse && window.innerHeight <= 500);
+}
+
+/**
  * Position a root-body sidebar dropdown/popover using fixed viewport coordinates
  * on desktop (> 860px) so .sidebar-scroll overflow or .app-sidebar backdrop-filter
- * NEVER clips or covers flyout menus. On mobile (<= 860px), CSS centers it cleanly.
+ * NEVER clips or covers flyout menus. On mobile drawers, CSS centers it cleanly.
  */
 export function positionSidebarFlyout(triggerEl, panelEl) {
   if (!triggerEl || !panelEl || typeof window === 'undefined') return;
-  if (window.innerWidth <= 860) {
+  if (isMobileDrawerViewport()) {
     panelEl.style.left = '';
     panelEl.style.right = '';
     panelEl.style.top = '';
@@ -63,7 +76,7 @@ export class SidebarController {
   }
 
   isMobileViewport() {
-    return typeof window !== 'undefined' && window.innerWidth <= 860;
+    return isMobileDrawerViewport();
   }
 
   applyCollapsed(collapsed, persist = true) {

@@ -51,7 +51,7 @@ header {
   justify-content: center;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
   .mobile-sidebar-btn {
     display: inline-flex;
   }
@@ -462,6 +462,10 @@ main {
   }
   .free-play-controls {
     gap: 6px;
+  }
+  #freePlayStudioBtn > span,
+  #freePlayDemoBtn > span {
+    display: none;
   }
 }
 

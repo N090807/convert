@@ -16,6 +16,7 @@ import './styles/practice.css';
 import './styles/composer.css';
 import './styles/controls.css';
 import './styles/transitions.css';
+import './styles/mobile-orientation.css';
 
 import {
   APPROACH_MS,
@@ -75,6 +76,7 @@ import { StyleChoiceModal } from './ui/styleChoiceModal.js';
 import { StageNoteStripController } from './ui/stageNoteStripController.js';
 import { LayerFocusController } from './ui/layerFocusController.js';
 import { AppearanceController } from './ui/appearanceModal.js';
+import { MobileOrientationController } from './ui/mobileOrientationController.js';
 import { PracticeStudioController } from './practice/practiceStudioController.js';
 import { ComposerStudioController } from './composer/composerStudioController.js';
 
@@ -105,6 +107,13 @@ function gatherElements() {
     recBadgeText: byId('recBadgeText'),
     recStopBtn: byId('recStopBtn'),
     exitCleanBtn: byId('exitCleanBtn'),
+    mobileExpandBarBtn: byId('mobileExpandBarBtn'),
+    landscapeSuggestBar: byId('landscapeSuggestBar'),
+    landscapeLockBtn: byId('landscapeLockBtn'),
+    landscapeDismissBtn: byId('landscapeDismissBtn'),
+    rotatePromptOverlay: byId('rotatePromptOverlay'),
+    rotateNowBtn: byId('rotateNowBtn'),
+    rotateKeepPortraitBtn: byId('rotateKeepPortraitBtn'),
 
     workspaceShell: byId('workspaceShell'),
     appSidebar: byId('appSidebar'),
@@ -165,6 +174,7 @@ function gatherElements() {
     midiPreviewWavBtn: byId('midiPreviewWavBtn'),
     midiStyleTabs: byId('midiStyleTabs'),
     midiModeCards: byId('midiModeCards'),
+    midiAdvancedDetails: byId('midiAdvancedDetails'),
     midiPitchField: byId('midiPitchField'),
     midiPitchSelect: byId('midiPitchSelect'),
     midiSoloInstField: byId('midiSoloInstField'),
@@ -1785,6 +1795,7 @@ function bootstrap() {
   transport = new TransportDock(el, engine, actions);
   const countdown = new CountdownOverlay(el);
   const youtubeHud = new YoutubeHudController(el, engine, actions);
+  const mobileOrientation = new MobileOrientationController(el, youtubeHud);
   const phoneStudio = new PhoneStudioController(el, engine, youtubeHud, countdown, actions);
   const videoRecorder = new VideoRecorder(el, engine, starfield, phoneStudio, countdown, youtubeHud, actions);
   new ShortcutsManager({
@@ -1794,6 +1805,7 @@ function bootstrap() {
     interaction,
     phoneStudio,
     youtubeHud,
+    mobileOrientation,
     countdown,
     midiStudio,
     styleChoiceModal,

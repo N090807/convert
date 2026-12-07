@@ -374,3 +374,30 @@ body.practice-active .controls-dock {
     display: none;
   }
 }
+
+@media (max-width: 560px) {
+  .practice-topbar {
+    gap: 5px;
+    padding: 5px 7px;
+  }
+  .practice-layer-cluster {
+    flex: 1 1 100%;
+    gap: 4px;
+  }
+  .practice-layer-select {
+    flex: 1 1 0%;
+    max-width: none;
+  }
+  .practice-controls-cluster {
+    width: 100%;
+    justify-content: space-between;
+    gap: 5px;
+  }
+  .practice-stats-inline {
+    gap: 4px;
+  }
+  .practice-stat-chip {
+    padding: 2px 6px;
+    font-size: 10.5px;
+  }
+}

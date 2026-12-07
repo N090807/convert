@@ -96,6 +96,20 @@ export class YoutubeHudController {
   }
 
   syncFullscreenUI(isFs) {
+    const appMode = Boolean(isFs && store.getState().mobileAppFullscreen);
+    if (!isFs) {
+      store.setState({ mobileAppFullscreen: false }, null);
+      document.body.classList.remove('app-immersive-fs');
+    }
+    if (appMode) {
+      store.setState({ isFullscreen: false }, null);
+      document.body.classList.remove('yt-fullscreen');
+      document.body.classList.add('app-immersive-fs');
+      if (!this.isImmersiveMode()) this.clearIdleState();
+      store.emit('fullscreen:changed', { isFullscreen: true, appMode: true });
+      return;
+    }
+
     store.setState({ isFullscreen: isFs }, null);
     document.body.classList.toggle('yt-fullscreen', isFs);
     if (this.el.fullscreenBtn) {
@@ -136,13 +150,24 @@ export class YoutubeHudController {
     }
     if (isFs) this.revealHud(!this.engine.isPlaying);
     else if (!this.isImmersiveMode()) this.clearIdleState();
+    store.emit('fullscreen:changed', { isFullscreen: isFs, appMode: false });
   }
 
   async toggleFullscreen() {
     const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-    const isFs = store.getState().isFullscreen;
+    const state = store.getState();
+    const isFs = state.isFullscreen;
     try {
+      // Promote app-immersive fullscreen (browser bar hidden) directly to cinema YouTube fullscreen
+      if (fsEl && state.mobileAppFullscreen) {
+        store.setState({ mobileAppFullscreen: false }, null);
+        document.body.classList.remove('app-immersive-fs');
+        this.syncFullscreenUI(true);
+        return;
+      }
       if (!fsEl && !isFs) {
+        store.setState({ mobileAppFullscreen: false }, null);
+        document.body.classList.remove('app-immersive-fs');
         const root = document.documentElement;
         if (root.requestFullscreen) await root.requestFullscreen();
         else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
