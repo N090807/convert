@@ -71,6 +71,8 @@ const DEFAULT_SETTINGS = {
   phoneCustomSubtitle: '',
   videoResolution: '1080p',
   videoFps: 30,
+  fpsLimit: 60,
+  language: 'auto',
   countdownSec: 3
 };
 

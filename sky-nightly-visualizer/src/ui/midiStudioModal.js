@@ -22,13 +22,15 @@ import { reportRuntimeError } from '../utils/errorBoundary.js';
 import { showToast } from './toast.js';
 import { setButtonIconText } from './icons.js';
 import { openAnimated, closeAnimated, isElementOpen } from './motion.js';
+import { store } from '../state/store.js';
+import { t } from '../i18n/index.js';
 
 const MIDI_NOTE_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
-const ROLE_LABELS = {
-  melody: 'Giai điệu',
-  bass: 'Bass',
-  percussion: 'Bộ gõ',
-  inner: 'Hợp âm'
+const ROLE_LABEL_KEYS = {
+  melody: 'midi.roleMelody',
+  bass: 'midi.roleBass',
+  percussion: 'midi.rolePercussion',
+  inner: 'midi.roleInner'
 };
 
 function midiToNoteLabel(midi) {
@@ -77,6 +79,14 @@ export class MidiStudioModal {
     this.syncControlsVisibility();
     this.syncAudioCard();
     this.renderEmptyPreview();
+
+    store.on('lang:changed', () => {
+      const prevPitch = this.el.midiPitchSelect?.value || 'AUTO';
+      const prevSolo = this.el.midiSoloInstSelect?.value || this.state.soloInstrument;
+      this.populateSelects();
+      if (this.el.midiPitchSelect) this.el.midiPitchSelect.value = prevPitch;
+      if (this.el.midiSoloInstSelect) this.el.midiSoloInstSelect.value = prevSolo;
+    });
   }
 
   isOpen() {
@@ -166,13 +176,31 @@ export class MidiStudioModal {
 
   populateSelects() {
     if (this.el.midiPitchSelect) {
-      this.el.midiPitchSelect.innerHTML = '<option value="AUTO">Tự động tối ưu (Khuyên dùng)</option>';
+      this.el.midiPitchSelect.innerHTML = '';
+      const autoOpt = document.createElement('option');
+      autoOpt.value = 'AUTO';
+      autoOpt.textContent = t('midi.autoPitch');
+      this.el.midiPitchSelect.appendChild(autoOpt);
       for (const p of MIDI_NOTE_NAMES) {
         const opt = document.createElement('option');
         opt.value = p;
-        opt.textContent = `Giọng ${p} trưởng`;
+        opt.textContent = t('midi.majorKey', { pitch: p });
         this.el.midiPitchSelect.appendChild(opt);
       }
+    }
+    if (this.el.midiPolyphonySelect) {
+      const curPoly = this.el.midiPolyphonySelect.value || '3';
+      this.el.midiPolyphonySelect.querySelectorAll('option').forEach((opt) => {
+        opt.textContent = t('midi.polyOption', { n: opt.value });
+      });
+      this.el.midiPolyphonySelect.value = curPoly;
+    }
+    if (this.el.midiMaxLayersSelect) {
+      const curMax = this.el.midiMaxLayersSelect.value || '12';
+      this.el.midiMaxLayersSelect.querySelectorAll('option').forEach((opt) => {
+        opt.textContent = opt.value === '0' ? t('common.unlimited') : t('midi.layersOption', { n: opt.value });
+      });
+      this.el.midiMaxLayersSelect.value = curMax;
     }
 
     if (this.el.midiSoloInstSelect) {
@@ -828,11 +856,11 @@ export class MidiStudioModal {
 
       const roleEl = document.createElement('span');
       roleEl.className = `midi-role-chip ${tr.dominantRole}`;
-      roleEl.textContent = ROLE_LABELS[tr.dominantRole] || 'Hợp âm';
+      roleEl.textContent = t(ROLE_LABEL_KEYS[tr.dominantRole] || 'midi.roleInner');
 
       const statsEl = document.createElement('span');
       statsEl.className = 'midi-track-stats';
-      statsEl.textContent = `${tr.noteCount} nốt · ${midiToNoteLabel(tr.minMidi)}–${midiToNoteLabel(tr.maxMidi)}`;
+      statsEl.textContent = `${t('common.notesCount', { count: tr.noteCount })} · ${midiToNoteLabel(tr.minMidi)}–${midiToNoteLabel(tr.maxMidi)}`;
 
       const sel = document.createElement('select');
       sel.className = 'midi-select';

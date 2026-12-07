@@ -275,7 +275,7 @@ export class StageNoteStripController {
     if (this.lastTargetIdx >= 0 && targetIdx !== this.lastTargetIdx && !this.drag) {
       this.manualScrollPx = null;
       this.velocityPx = 0;
-      if (this.engine.isPlaying) {
+      if (this.engine.isPlaying && state.particlesEnabled !== false) {
         this.fxPool.spawnStrike(bounds.anchorX, bounds.height * 0.44, layer.rgb, 3, 16);
       }
     }

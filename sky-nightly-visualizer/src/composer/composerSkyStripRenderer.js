@@ -11,6 +11,7 @@ import { canvasManager } from '../renderer/canvasManager.js';
 import { resolveBoardGridLayout } from '../renderer/skyBoardRenderer.js';
 import { drawLivingStrikeBar } from '../renderer/waterfallFx.js';
 import { computeColumnTimesMs } from './composerModel.js';
+import { t } from '../i18n/index.js';
 
 export const SKY_CARD_W = 104;
 export const SKY_CARD_GAP = 10;
@@ -367,7 +368,7 @@ export function renderComposerSkyStrip(canvas, state) {
     ctx.font = '600 12px var(--font-sans), system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('+8 cột', addX + SKY_CARD_W * 0.39, cardY + cardH * 0.5);
+    ctx.fillText(t('composer.add8Cols'), addX + SKY_CARD_W * 0.39, cardY + cardH * 0.5);
     ctx.restore();
   }
 

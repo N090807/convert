@@ -6,9 +6,11 @@
  */
 
 import { KEYBOARD_LAYOUTS, REVERB_PRESETS, SKY_THEMES, getKeyboardLayout } from '../config/skyConstants.js';
-import { BUILTIN_FOLDER_COUNT, resolveBuiltinInstrument } from '../config/instruments.js';
+import { resolveBuiltinInstrument } from '../config/instruments.js';
 import { store } from '../state/store.js';
 import { getCachedSampleStats, saveSettings } from '../state/persistence.js';
+import { normalizeFpsLimit } from '../utils/framePacer.js';
+import { LOCALE_NATIVE_NAMES, SUPPORTED_LOCALES, resolveBrowserLanguage, t } from '../i18n/index.js';
 import { showToast } from './toast.js';
 import { setButtonIconText } from './icons.js';
 import { positionSidebarFlyout } from './sidebarController.js';
@@ -33,9 +35,19 @@ export class HeaderController {
       setButtonIconText(
         this.el.viewToggleBtn,
         viewMode === 'multi' ? 'grid' : 'merged',
-        viewMode === 'multi' ? 'Nhiều đàn' : 'Gộp 1 đàn'
+        viewMode === 'multi' ? t('header.viewMulti') : t('header.viewMerged')
       );
       this.el.viewToggleBtn.classList.add('active');
+    });
+    store.on('lang:changed', () => {
+      this.populateStaticSelects();
+      const curSong = store.getState().song;
+      if (curSong) this.syncSongMeta(curSong);
+      this.syncSettingsUI();
+      this.syncMidiStatus();
+      this.syncMidiStyleBadge();
+      this.updateAudioStatusBadge();
+      this.refreshCacheStats();
     });
     store.on('settings:changed', () => this.syncSettingsUI());
     store.on('midi:status', () => this.syncMidiStatus());
@@ -62,12 +74,30 @@ export class HeaderController {
   }
 
   populateStaticSelects() {
+    if (this.el.languageSelect) {
+      const detected = resolveBrowserLanguage(
+        typeof navigator !== 'undefined' ? navigator.languages : undefined,
+        typeof navigator !== 'undefined' ? navigator.language : undefined
+      );
+      this.el.languageSelect.innerHTML = '';
+      const autoOpt = document.createElement('option');
+      autoOpt.value = 'auto';
+      autoOpt.textContent = t('lang.auto', { name: LOCALE_NATIVE_NAMES[detected] || 'English' });
+      this.el.languageSelect.appendChild(autoOpt);
+      for (const code of SUPPORTED_LOCALES) {
+        const opt = document.createElement('option');
+        opt.value = code;
+        opt.textContent = LOCALE_NATIVE_NAMES[code];
+        this.el.languageSelect.appendChild(opt);
+      }
+      this.el.languageSelect.value = store.getState().language || 'auto';
+    }
     if (this.el.reverbPresetSelect) {
       this.el.reverbPresetSelect.innerHTML = '';
       for (const preset of Object.values(REVERB_PRESETS)) {
         const opt = document.createElement('option');
         opt.value = preset.id;
-        opt.textContent = preset.label;
+        opt.textContent = t(`reverb.${preset.id}`);
         this.el.reverbPresetSelect.appendChild(opt);
       }
     }
@@ -76,7 +106,7 @@ export class HeaderController {
       for (const theme of Object.values(SKY_THEMES)) {
         const opt = document.createElement('option');
         opt.value = theme.id;
-        opt.textContent = theme.label;
+        opt.textContent = t(`theme.${theme.id}`);
         this.el.themeSelect.appendChild(opt);
       }
     }
@@ -85,7 +115,7 @@ export class HeaderController {
       for (const layout of Object.values(KEYBOARD_LAYOUTS)) {
         const opt = document.createElement('option');
         opt.value = layout.id;
-        opt.textContent = layout.label;
+        opt.textContent = t(`kbd.${layout.id}`);
         this.el.keyboardLayoutSelect.appendChild(opt);
       }
     }
@@ -287,7 +317,7 @@ export class HeaderController {
     this.el.clearCacheMenuBtn.addEventListener('click', async () => {
       await this.engine.clearSampleCache();
       store.emit('samples:updated');
-      showToast('Đã xóa toàn bộ Audio Samples cache trong IndexedDB', { type: 'info' });
+      showToast(t('toast.cacheCleared'), { type: 'info' });
     });
 
     this.el.exportJsonBtn.addEventListener('click', () => this.actions.exportJson());
@@ -403,6 +433,21 @@ export class HeaderController {
       });
     }
 
+    if (this.el.languageSelect) {
+      this.el.languageSelect.addEventListener('change', (e) => {
+        this.actions.setLanguage?.(e.target.value);
+        e.target.blur();
+      });
+    }
+
+    if (this.el.fpsLimitGroup) {
+      this.el.fpsLimitGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-fps]');
+        if (!btn) return;
+        this.actions.setFpsLimit?.(parseInt(btn.dataset.fps, 10));
+      });
+    }
+
     if (this.el.themeSelect) {
       this.el.themeSelect.addEventListener('change', (e) => {
         this.actions.setTheme(e.target.value);
@@ -496,16 +541,16 @@ export class HeaderController {
     if (!this.el.cacheStatsLabel) return;
     const { instrumentCount, fileCount } = await getCachedSampleStats();
     this.el.cacheStatsLabel.textContent = instrumentCount > 0
-      ? `${instrumentCount} nhạc cụ · ${fileCount} tệp`
-      : 'Trống';
+      ? t('settings.cacheStats', { insts: instrumentCount, files: fileCount })
+      : t('common.empty');
   }
 
   syncMidiStatus() {
     if (!this.el.midiStatusLabel) return;
     const { midiConnected, midiDeviceName } = store.getState();
     this.el.midiStatusLabel.textContent = midiConnected
-      ? `Đàn MIDI: ${midiDeviceName}`
-      : 'Đàn MIDI USB: Chưa kết nối';
+      ? t('settings.midiConnected', { name: midiDeviceName })
+      : t('settings.midiDisconnected');
     if (this.el.connectMidiBtn) {
       this.el.connectMidiBtn.classList.toggle('active', midiConnected);
     }
@@ -527,30 +572,31 @@ export class HeaderController {
     this.cancelTitleEdit();
     const canRename = !isFree;
     this.el.songTitle.textContent = song.name;
-    this.el.songTitle.title = canRename ? `${song.name} — bấm để đổi tên` : song.name;
+    this.el.songTitle.title = canRename ? t('header.renameHint', { name: song.name }) : song.name;
     this.el.songTitle.classList.toggle('editable', canRename);
     this.el.editSongTitleBtn?.classList.toggle('hidden', !canRename);
     if (song.isFreePlay) {
       this.el.metaBpm.classList.add('hidden');
       this.el.metaNotes.classList.add('hidden');
-      this.el.metaPitch.textContent = `Tông ${song.pitch}`;
-      this.el.metaLayers.textContent = 'Đánh tự do · 15 phím';
+      this.el.metaPitch.textContent = t('common.pitchLabel', { pitch: song.pitch });
+      this.el.metaLayers.textContent = t('common.freePlayBadge');
     } else {
       this.el.metaBpm.classList.remove('hidden');
       this.el.metaNotes.classList.remove('hidden');
       this.el.metaBpm.textContent = `${song.bpm} BPM`;
-      this.el.metaPitch.textContent = `Tông ${song.pitch}`;
-      this.el.metaLayers.textContent = `${song.layers.length} nhạc cụ`;
+      this.el.metaPitch.textContent = t('common.pitchLabel', { pitch: song.pitch });
+      this.el.metaLayers.textContent = t('common.layersCount', { count: song.layers.length });
       this.el.metaNotes.textContent = song.heldNoteCount > 0
-        ? `${song.notes.length.toLocaleString()} nốt · ${song.heldNoteCount.toLocaleString()} ngân`
-        : `${song.notes.length.toLocaleString()} nốt`;
+        ? t('common.notesHeldCount', { count: song.notes.length.toLocaleString(), held: song.heldNoteCount.toLocaleString() })
+        : t('common.notesCount', { count: song.notes.length.toLocaleString() });
     }
 
     const sel = this.el.qwertyLayerSelect;
+    const prevTarget = String(store.getState().qwertyTargetLayer ?? -1);
     sel.innerHTML = '';
     const autoOpt = document.createElement('option');
     autoOpt.value = '-1';
-    autoOpt.textContent = 'Tự động (đàn đầu tiên)';
+    autoOpt.textContent = t('settings.autoFirstLayer');
     sel.appendChild(autoOpt);
 
     song.layers.forEach((layer, idx) => {
@@ -559,8 +605,9 @@ export class HeaderController {
       opt.textContent = `#${idx + 1} · ${layer.alias}`;
       sel.appendChild(opt);
     });
-    sel.value = '-1';
-    store.setState({ qwertyTargetLayer: -1 }, null);
+    const keepVal = [...sel.options].some((o) => o.value === prevTarget) ? prevTarget : '-1';
+    sel.value = keepVal;
+    store.setState({ qwertyTargetLayer: parseInt(keepVal, 10) }, null);
 
     this.syncSettingsUI();
     this.syncMidiStyleBadge();
@@ -617,8 +664,8 @@ export class HeaderController {
     this.el.songStyleSwitchBtn.classList.toggle('hidden', !hasDual);
     if (hasDual && this.el.songStyleSwitchLabel) {
       this.el.songStyleSwitchLabel.textContent = s.activeMidiStyle === 'classic'
-        ? 'Phối: Nguyên bè'
-        : 'Phối: Tách bè';
+        ? t('header.styleClassic')
+        : t('header.styleEnhanced');
     }
   }
 
@@ -638,7 +685,14 @@ export class HeaderController {
       this.el.reverbWetSlider.value = String(s.reverbWet);
       this.el.reverbWetSlider.disabled = !revActive;
     }
-    if (this.el.reverbWetVal) this.el.reverbWetVal.textContent = revActive ? `${s.reverbWet}%` : 'Tắt';
+    if (this.el.reverbWetVal) this.el.reverbWetVal.textContent = revActive ? `${s.reverbWet}%` : t('common.off');
+    if (this.el.languageSelect) this.el.languageSelect.value = s.language || 'auto';
+    if (this.el.fpsLimitGroup) {
+      const curFps = normalizeFpsLimit(s.fpsLimit);
+      this.el.fpsLimitGroup.querySelectorAll('button[data-fps]').forEach((btn) => {
+        btn.classList.toggle('active', parseInt(btn.dataset.fps, 10) === curFps);
+      });
+    }
     if (this.el.transposeLabel) {
       this.el.transposeLabel.textContent = s.transposeSemitones > 0
         ? `+${s.transposeSemitones}`
@@ -664,7 +718,7 @@ export class HeaderController {
     setButtonIconText(
       this.el.viewToggleBtn,
       s.viewMode === 'multi' ? 'grid' : 'merged',
-      s.viewMode === 'multi' ? 'Nhiều đàn' : 'Gộp 1 đàn'
+      s.viewMode === 'multi' ? t('header.viewMulti') : t('header.viewMerged')
     );
 
     if (this.el.loopStepGroup) {
@@ -691,7 +745,7 @@ export class HeaderController {
       if (enabled) {
         badge.setAttribute('role', 'button');
         badge.tabIndex = 0;
-        badge.title = titleText || 'Nhấn để thử tải lại mẫu âm thanh nhạc cụ';
+        badge.title = titleText || t('audio.missingTitle');
       } else {
         badge.removeAttribute('role');
         badge.removeAttribute('tabindex');
@@ -700,19 +754,8 @@ export class HeaderController {
     };
 
     if (!song) {
-      const n = this.engine.loadedInstruments.size;
-      if (!isFileProto) {
-        badge.textContent = n > 0
-          ? `${BUILTIN_FOLDER_COUNT} nhạc cụ (${n} đã nạp)`
-          : `${BUILTIN_FOLDER_COUNT} nhạc cụ sẵn sàng`;
-        badge.className = 'pill ok';
-      } else if (n > 0) {
-        badge.textContent = `${n} nhạc cụ đã nạp`;
-        badge.className = 'pill ok';
-      } else {
-        badge.textContent = 'Âm thanh tổng hợp';
-        badge.className = 'pill warn';
-      }
+      badge.textContent = '';
+      badge.className = 'pill hidden';
       setRetryable(false);
       return;
     }
@@ -725,25 +768,25 @@ export class HeaderController {
     const isFetching = this.engine.sampleLoader?.pendingFetches?.size > 0;
 
     if (ready === needed.length && needed.length > 0) {
-      badge.textContent = `Âm thanh chuẩn (${ready}/${needed.length})`;
-      badge.className = 'pill ok';
-      setRetryable(false, 'Toàn bộ mẫu nhạc cụ đã sẵn sàng');
+      badge.textContent = '';
+      badge.className = 'pill hidden';
+      setRetryable(false);
     } else if (pendingBuiltin > 0 && !isFileProto) {
       if (isFetching) {
-        badge.textContent = `Đang tải mẫu (${ready}/${needed.length})...`;
+        badge.textContent = t('audio.loadingSamples', { ready, total: needed.length });
         badge.className = 'pill warn';
-        setRetryable(false, 'Đang tải mẫu âm thanh nhạc cụ Sky');
+        setRetryable(false, t('audio.loadingTitle'));
       } else {
-        badge.textContent = `Thiếu mẫu (${ready}/${needed.length}) · Thử lại`;
+        badge.textContent = t('audio.missingRetry', { ready, total: needed.length });
         badge.className = 'pill warn retryable';
-        setRetryable(true, 'Một số mẫu chưa tải được do mạng — Nhấn để thử tải lại');
+        setRetryable(true, t('audio.missingTitle'));
       }
     } else if (ready > 0) {
-      badge.textContent = `Âm thanh: ${ready}/${needed.length}`;
+      badge.textContent = t('audio.partial', { ready, total: needed.length });
       badge.className = 'pill warn';
       setRetryable(false);
     } else {
-      badge.textContent = 'Âm thanh tổng hợp';
+      badge.textContent = t('audio.synthFallback');
       badge.className = 'pill warn';
       setRetryable(false);
     }

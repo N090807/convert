@@ -15,6 +15,7 @@ import { showToast } from './toast.js';
 import { setButtonIconText } from './icons.js';
 import { syncRangeSliderFill } from './formControls.js';
 import { openAnimated, closeAnimated, isElementOpen } from './motion.js';
+import { t } from '../i18n/index.js';
 
 function formatRateLabel(rate) {
   const clean = Math.round(Number(rate || 1) * 100) / 100;
@@ -39,6 +40,10 @@ export class TransportDock {
     store.on('loop:changed', () => this.syncAbLoopUI());
     store.on('settings:changed', () => this.syncMasterAndSpeedUI());
     store.on('compareWav:changed', () => this.syncCompareWavUI());
+    store.on('lang:changed', () => {
+      this.syncPlayButton();
+      this.syncCompareWavUI();
+    });
 
     this.syncMasterAndSpeedUI();
     this.syncAbLoopUI();
@@ -71,7 +76,7 @@ export class TransportDock {
     setButtonIconText(
       btn,
       'compare',
-      compareWavActive ? 'WAV gốc: Bật' : 'So sánh WAV',
+      compareWavActive ? t('transport.compareWavOn') : t('transport.compareWav'),
       null,
       14
     );
@@ -97,7 +102,7 @@ export class TransportDock {
 
   syncPlayButton() {
     const icon = this.engine.isPlaying ? 'pause' : 'play';
-    const label = this.engine.isPlaying ? 'Tạm dừng' : 'Phát';
+    const label = this.engine.isPlaying ? t('common.pause') : t('common.play');
     setButtonIconText(this.el.playPauseBtn, icon, label, null, 15);
     if (this.el.ytPlayPauseBtn) {
       setButtonIconText(this.el.ytPlayPauseBtn, icon, label, null, 14);
@@ -351,7 +356,7 @@ export class TransportDock {
     }
     this.engine.setLoopConfig({ loopA: t, loopB, enabled: loopEnabled });
     store.setState({ loopA: t, loopB, loopEnabled }, 'loop:changed');
-    showToast(`Đã đặt điểm Loop A: ${formatTime(t)}`);
+    showToast(t('toast.loopA', { time: formatTime(t) }));
   }
 
   setLoopB() {
@@ -363,25 +368,25 @@ export class TransportDock {
       loopA = 0;
     }
     if (t <= loopA + 200) {
-      showToast('Điểm B phải sau điểm A ít nhất 0.2s', { type: 'warn' });
+      showToast(t('toast.loopBInvalid'), { type: 'warn' });
       return;
     }
     this.engine.setLoopConfig({ loopA, loopB: t, enabled: true });
     store.setState({ loopA, loopB: t, loopEnabled: true }, 'loop:changed');
-    showToast(`Đang lặp đoạn A–B: ${formatTime(loopA)} → ${formatTime(t)}`);
+    showToast(t('toast.loopAB', { a: formatTime(loopA), b: formatTime(t) }));
   }
 
   toggleAbLoop() {
     const { song, loopA, loopB, loopEnabled } = store.getState();
     if (!song) return;
     if (loopA === null || loopB === null || loopB - loopA < 200) {
-      showToast('Hãy đặt điểm [A và B] trước khi bật lặp', { type: 'warn' });
+      showToast(t('toast.loopNeedBoth'), { type: 'warn' });
       return;
     }
     const next = !loopEnabled;
     this.engine.setLoopConfig({ enabled: next });
     store.setState({ loopEnabled: next }, 'loop:changed');
-    showToast(next ? `Bật A-B Loop (${formatTime(loopA)}–${formatTime(loopB)})` : 'Đã tắt A-B Loop');
+    showToast(next ? t('toast.loopEnabled', { a: formatTime(loopA), b: formatTime(loopB) }) : t('toast.loopDisabled'));
   }
 
   clearAbLoop() {
@@ -427,7 +432,7 @@ export class TransportDock {
       this.clearAbLoop();
       this.el.abLoopDrawer?.classList.add('hidden');
       this.el.loopDrawerBtn?.classList.remove('active');
-      showToast('Đã xóa đoạn lặp');
+      showToast(t('toast.loopCleared'));
     });
   }
 }

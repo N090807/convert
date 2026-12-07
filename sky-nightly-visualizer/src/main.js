@@ -1,7 +1,6 @@
 /**
- * Application Bootstrap v3.0:
- * Connects Store, Persistence, Audio Studio, MIDI/LRC Parsers, Web MIDI,
- * Renderers (Particles/Spectrum/Board Shapes), Playlist & Creator Studio Pro.
+ * Application bootstrap: wires state store, persistence, Web Audio engine,
+ * MIDI/LRC parsers, renderers, playlist, and editor/practice/recording controllers.
  */
 
 import './styles/tokens.css';
@@ -51,6 +50,8 @@ import { WebMidiInput } from './audio/webMidiInput.js';
 import { workerClient } from './workers/workerClient.js';
 import { waitNextPaint, yieldToMain } from './utils/asyncYield.js';
 import { initGlobalErrorBoundary, reportRuntimeError } from './utils/errorBoundary.js';
+import { normalizeFpsLimit, shouldRenderFrame } from './utils/framePacer.js';
+import { initI18n, normalizeLanguageSetting, setLanguage as applyI18nLanguage, t } from './i18n/index.js';
 import { canvasManager } from './renderer/canvasManager.js';
 import { StarfieldRenderer } from './renderer/starfieldRenderer.js';
 import { renderSkyBoard } from './renderer/skyBoardRenderer.js';
@@ -283,6 +284,8 @@ function gatherElements() {
     transposeDownBtn: byId('transposeDownBtn'),
     transposeLabel: byId('transposeLabel'),
     transposeUpBtn: byId('transposeUpBtn'),
+    languageSelect: byId('languageSelect'),
+    fpsLimitGroup: byId('fpsLimitGroup'),
     themeSelect: byId('themeSelect'),
     approachToggleChk: byId('approachToggleChk'),
     particlesChk: byId('particlesChk'),
@@ -534,6 +537,9 @@ function bootstrap() {
   initFormControls();
 
   const saved = loadSettings();
+  const initialLang = normalizeLanguageSetting(saved.language);
+  const initialFps = normalizeFpsLimit(saved.fpsLimit);
+  initI18n(initialLang);
   const initialReverbEnabled = saved.reverbEnabled !== false && saved.reverbPreset !== 'off' && (saved.reverbWet ?? 30) > 0;
   store.setState({
     viewMode: saved.viewMode,
@@ -586,6 +592,8 @@ function bootstrap() {
     phoneCustomSubtitle: saved.phoneCustomSubtitle ?? '',
     videoResolution: saved.videoResolution,
     videoFps: saved.videoFps === 60 ? 60 : 30,
+    fpsLimit: initialFps,
+    language: initialLang,
     countdownSec: saved.countdownSec
   }, null);
 
@@ -615,8 +623,8 @@ function bootstrap() {
         const res = await engine.restoreCachedSamples({
           onProgress: ({ done, total, pct }) => {
             if (total <= 0) return;
-            if (!prog) prog = taskProgress.start('Khôi phục bộ nhớ đệm âm thanh', `0 / ${total} tệp`, pct);
-            else prog.update(pct, `${done} / ${total} tệp`);
+            if (!prog) prog = taskProgress.start(t('audio.restoreCache'), t('audio.filesProgress', { done: 0, total }), pct);
+            else prog.update(pct, t('audio.filesProgress', { done, total }));
           }
         });
         if (prog) prog.done();
@@ -661,7 +669,7 @@ function bootstrap() {
     el.viewToggleBtn?.classList.toggle('hidden', isSingle);
     if (el.songTitle) {
       el.songTitle.textContent = cur.song.name;
-      el.songTitle.title = `${cur.song.name} — bấm để đổi tên`;
+      el.songTitle.title = t('header.renameHint', { name: cur.song.name });
       el.songTitle.classList.add('editable');
     }
     el.editSongTitleBtn?.classList.remove('hidden');
@@ -670,6 +678,24 @@ function bootstrap() {
   };
 
   const actions = {
+    setLanguage(langSetting) {
+      const { setting, locale } = applyI18nLanguage(langSetting);
+      store.setState({ language: setting }, 'lang:changed', { language: setting, locale });
+      saveSettings({ language: setting });
+      const cur = store.getState();
+      if (cur.homeViewActive && cur.song && !cur.song.isFreePlay && el.emptyResumeLabel) {
+        el.emptyResumeLabel.textContent = t('welcome.resume', { name: cur.song.name });
+      }
+      store.emit('settings:changed', store.getState());
+    },
+
+    setFpsLimit(rawFps) {
+      const fpsLimit = normalizeFpsLimit(rawFps);
+      store.setState({ fpsLimit }, 'settings:changed');
+      saveSettings({ fpsLimit });
+      showToast(t('toast.fpsChanged', { fps: fpsLimit }), { type: 'info', duration: 1600 });
+    },
+
     closeHeaderMenus() {
       header?.closeAllMenus();
       transport?.closeSpeedPopover?.();
@@ -700,7 +726,7 @@ function bootstrap() {
 
       if (el.songTitle) {
         el.songTitle.textContent = trimmed;
-        el.songTitle.title = `${trimmed} — bấm để đổi tên`;
+        el.songTitle.title = t('header.renameHint', { name: trimmed });
       }
       if (el.phoneSongTitle) el.phoneSongTitle.textContent = trimmed;
       if (el.ytTitleChip) el.ytTitleChip.textContent = trimmed;
@@ -709,7 +735,7 @@ function bootstrap() {
         await playlist.renameCurrentSong(trimmed, s.rawJson, s.midiVariants);
       }
       store.emit('playback:state', { isPlaying: engine.isPlaying });
-      showToast(`Đã đổi tên: ${trimmed}`, { type: 'success', duration: 2000 });
+      showToast(t('toast.renamed', { name: trimmed }), { type: 'success', duration: 2000 });
     },
 
     closeMobileSidebar() {
@@ -755,7 +781,7 @@ function bootstrap() {
         const hasRealSong = Boolean(realSong && !realSong.isFreePlay);
         el.emptyResumeBtn.classList.toggle('hidden', !hasRealSong);
         if (hasRealSong && el.emptyResumeLabel) {
-          el.emptyResumeLabel.textContent = `Tiếp tục: ${realSong.name}`;
+          el.emptyResumeLabel.textContent = t('welcome.resume', { name: realSong.name });
           el.emptyResumeBtn.title = realSong.name;
         }
       }
@@ -797,7 +823,7 @@ function bootstrap() {
         playlist?.selectSong(s.playlist[0].id, false);
         return;
       }
-      showToast('Chọn tệp nhạc hoặc bấm Mở bản mẫu để vào Trình phát', { type: 'info' });
+      showToast(t('toast.openSongFirst'), { type: 'info' });
     },
 
     closePlaylistPopover() {
@@ -875,7 +901,7 @@ function bootstrap() {
           const instNames = parsed.layers.map((l) => l.name);
           const uncachedTotal = engine.countUncachedBuiltinFiles(instNames);
           const fetchProg = uncachedTotal > 0
-            ? taskProgress.start('Đang tải mẫu nhạc cụ Sky', `0 / ${uncachedTotal} tệp`, 5)
+            ? taskProgress.start(t('audio.fetchingSamples'), t('audio.filesProgress', { done: 0, total: uncachedTotal }), 5)
             : null;
           try {
             await engine.autoFetchSamples(instNames, {
@@ -893,7 +919,7 @@ function bootstrap() {
         }
       } catch (err) {
         reportRuntimeError('loadSkysheetData', err);
-        showToast(`Lỗi đọc tệp${sourceLabel ? ` (${sourceLabel})` : ''}: ${err.message}`, { duration: 4000, type: 'error' });
+        showToast(t('toast.readError', { source: sourceLabel ? ` (${sourceLabel})` : '', msg: err.message }), { duration: 4000, type: 'error' });
       }
     },
 
@@ -1923,7 +1949,7 @@ function bootstrap() {
       if (midFile) {
         midiStudio.loadMidiFile(midFile);
       } else {
-        showToast('Chỉ nhận tệp .mid hoặc .midi tại hộp thoại Chuyển MIDI', { type: 'warn' });
+        showToast(t('toast.midiOnlyDrop'), { type: 'warn' });
       }
       return;
     }
@@ -1946,6 +1972,8 @@ function bootstrap() {
   const mergedNotesPool = [];
   const noteEntryPool = [];
   let layerIsActiveBuf = new Uint8Array(16);
+  let lastPacedPerf = 0;
+  let lastBgPerf = 0;
   let lastFramePerf = 0;
   let emaFrameMs = 16.6;
   let frameCount = 0;
@@ -1965,9 +1993,21 @@ function bootstrap() {
   function mainLoop(perfNow) {
     requestAnimationFrame(mainLoop);
 
-    if (typeof document !== 'undefined' && document.hidden && !store.getState().isRecording) {
+    const s = store.getState();
+    if (typeof document !== 'undefined' && document.hidden && !s.isRecording) {
       lastFramePerf = 0;
+      lastPacedPerf = 0;
+      lastBgPerf = 0;
       return;
+    }
+
+    const targetFps = normalizeFpsLimit(s.fpsLimit);
+    if (!s.isRecording) {
+      const pace = shouldRenderFrame(perfNow, lastPacedPerf, targetFps);
+      if (!pace.render) return;
+      lastPacedPerf = pace.nextLastPerf;
+    } else {
+      lastPacedPerf = perfNow;
     }
 
     if (lastFramePerf > 0) {
@@ -1979,12 +2019,12 @@ function bootstrap() {
     lastFramePerf = perfNow;
     frameCount++;
 
-    const s = store.getState();
     const isMobile = canvasManager.isMobileViewport();
     const soundActive = engine.isActivelyProducingSound() || interaction.hasAnyActiveInput();
-    // Throttle cross-thread FFT reads (~20fps) to avoid locking the WebAudio render thread on mobile
+    // Throttle cross-thread FFT reads (~20fps) to avoid blocking WebAudio render thread
+    const fftDiv = targetFps >= 120 ? 6 : (targetFps <= 30 ? 2 : 3);
     if (s.bgAudioReactive && soundActive) {
-      if ((frameCount % 3) === 0 && engine.getFrequencyData(spectrumFreqBuf)) {
+      if ((frameCount % fftDiv) === 0 && engine.getFrequencyData(spectrumFreqBuf)) {
         let sum = 0;
         for (let i = 0; i < 24; i++) sum += spectrumFreqBuf[i];
         starfield.setAudioLevel(sum / (24 * 210));
@@ -1992,8 +2032,13 @@ function bootstrap() {
     } else {
       starfield.setAudioLevel(0);
     }
-    const heavyFrame = !s.isRecording && (isMobile || emaFrameMs > 25 || (s.speakerSafeMode && (s.song?.layers?.length || 0) >= 8));
-    if (!heavyFrame || (frameCount & 1) === 0) {
+
+    const layerLen = s.song?.layers?.length || 0;
+    const bgMinIntervalMs = s.isRecording
+      ? 0
+      : ((isMobile || targetFps <= 30 || (soundActive && layerLen >= 6) || emaFrameMs > 28) ? 31.2 : 14.5);
+    if (bgMinIntervalMs === 0 || lastBgPerf === 0 || (perfNow - lastBgPerf) >= bgMinIntervalMs) {
+      lastBgPerf = perfNow;
       try {
         starfield.render(perfNow);
       } catch (err) {

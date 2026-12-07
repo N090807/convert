@@ -27,6 +27,7 @@ import { syncAllRangeSliders } from './formControls.js';
 import { taskProgress } from './taskProgress.js';
 import { showToast } from './toast.js';
 import { openAnimated, closeAnimated, isElementOpen } from './motion.js';
+import { t } from '../i18n/index.js';
 
 const SESSION_LAST_BG_KEY = 'sky_nightly_last_random_bg';
 
@@ -115,6 +116,10 @@ export class AppearanceController {
       this.applyAllToDocument();
       if (this.isOpen()) this.syncUI();
     });
+    store.on('lang:changed', () => {
+      this.populateSelects();
+      this.syncUI();
+    });
   }
 
   populateSelects() {
@@ -123,7 +128,7 @@ export class AppearanceController {
       for (const theme of Object.values(SKY_THEMES)) {
         const opt = document.createElement('option');
         opt.value = theme.id;
-        opt.textContent = theme.label;
+        opt.textContent = t(`theme.${theme.id}`);
         this.el.appThemeSelect.appendChild(opt);
       }
     }
@@ -132,7 +137,7 @@ export class AppearanceController {
       for (const mode of Object.values(BG_EFFECT_MODES)) {
         const opt = document.createElement('option');
         opt.value = mode.id;
-        opt.textContent = mode.label;
+        opt.textContent = t(`effect.${mode.id}`);
         this.el.bgEffectSelect.appendChild(opt);
       }
     }
@@ -568,7 +573,7 @@ export class AppearanceController {
       e.target.value = '';
       if (!file) return;
       if (!file.type.startsWith('image/')) {
-        showToast('Vui lòng chọn tệp ảnh (.jpg, .png, .webp, .gif)', { type: 'warn' });
+        showToast(t('toast.pickImageWarn'), { type: 'warn' });
         return;
       }
       await this.loadWallpaperFile(file);
@@ -583,7 +588,7 @@ export class AppearanceController {
         hasCustomWallpaper: false,
         bgUserCustomized: true
       });
-      showToast('Đã gỡ ảnh nền — đang dùng nền màu chủ đề');
+      showToast(t('toast.wallpaperCleared'));
     });
 
     this.el.bgDimSlider?.addEventListener('input', (e) => {
@@ -646,7 +651,7 @@ export class AppearanceController {
         applyMatchedEffect: true,
         persistEffect: false
       });
-      showToast('Đã khôi phục mặc định & chọn ngẫu nhiên hình nền mới');
+      showToast(t('toast.appearanceReset'));
     });
   }
 
@@ -680,9 +685,9 @@ export class AppearanceController {
         },
         { detail: file.name }
       );
-      showToast(`Đã áp dụng hình nền: ${file.name}`, { type: 'success' });
+      showToast(t('toast.wallpaperApplied', { name: file.name }), { type: 'success' });
     } catch (err) {
-      showToast(`Lỗi tải hình nền: ${err.message}`, { type: 'error' });
+      showToast(t('toast.wallpaperError', { msg: err.message }), { type: 'error' });
     }
   }
 
@@ -842,6 +847,7 @@ export class AppearanceController {
 
     const cardBlur = Math.max(0, Math.min(24, Number(s.uiCardBlur ?? 0)));
     rootStyle.setProperty('--card-blur', `${cardBlur}px`);
+    document.documentElement.classList.toggle('has-card-blur', cardBlur > 0);
 
     const radius = Math.max(4, Math.min(26, Number(s.uiCardRadius ?? 26)));
     rootStyle.setProperty('--radius', `${radius}px`);
@@ -854,6 +860,7 @@ export class AppearanceController {
       wp.classList.toggle('has-wallpaper', showWp);
       const blurPx = Math.max(0, Math.min(24, Number(s.bgBlur ?? 0)));
       const dimAlpha = Math.max(0, Math.min(0.85, (Number(s.bgDim ?? 0)) / 100));
+      document.documentElement.classList.toggle('has-wp-blur', blurPx > 0);
       rootStyle.setProperty('--wallpaper-blur', `${blurPx}px`);
       rootStyle.setProperty('--wallpaper-scale', blurPx > 0 ? '1.03' : '1');
       rootStyle.setProperty('--wallpaper-dim', dimAlpha.toFixed(2));

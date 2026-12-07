@@ -1,5 +1,5 @@
 /**
- * Phone Video Studio Controller Pro:
+ * Phone Video Studio Controller:
  * - Aspect ratios: 9:16, 4:5, 1:1, 16:9, Fill
  * - Non-destructive auto / 1 / 2 / 3 column layout calculation
  * - Collapsible 2-tab docked panel (Bố cục | Chữ & Xuất) with sliding tab indicator
@@ -13,6 +13,7 @@ import { store, getEffectiveViewMode } from '../state/store.js';
 import { saveSettings } from '../state/persistence.js';
 import { showToast } from '../ui/toast.js';
 import { setButtonIconText } from '../ui/icons.js';
+import { t } from '../i18n/index.js';
 
 function updateRangeFill(sliderEl) {
   if (!sliderEl) return;
@@ -57,6 +58,10 @@ export class PhoneStudioController {
     store.on('view:changed', () => this.syncViewBtnLabel());
     store.on('settings:changed', () => this.syncAllUI());
     store.on('lyrics:changed', () => this.syncLyricText(''));
+    store.on('lang:changed', () => {
+      this.populateThemes();
+      this.syncAllUI();
+    });
 
     this.switchTab('layout', false);
     this.syncAllUI();
@@ -65,13 +70,17 @@ export class PhoneStudioController {
 
   populateThemes() {
     if (!this.el.phoneThemeSelect) return;
+    const prev = this.el.phoneThemeSelect.value || store.getState().themeId;
     this.el.phoneThemeSelect.innerHTML = '';
     for (const theme of Object.values(SKY_THEMES)) {
       const opt = document.createElement('option');
       opt.value = theme.id;
-      opt.textContent = theme.label;
+      const key = `theme.${theme.id}`;
+      const label = t(key);
+      opt.textContent = label === key ? theme.label : label;
       this.el.phoneThemeSelect.appendChild(opt);
     }
+    if (prev) this.el.phoneThemeSelect.value = prev;
   }
 
   switchTab(tabId, animate = true) {
@@ -233,7 +242,7 @@ export class PhoneStudioController {
     setButtonIconText(
       this.el.phoneViewBtn,
       isMulti ? 'grid' : 'merged',
-      isMulti ? 'Lưới đa tầng (Đổi sang gộp)' : '1 bàn phím gộp (Đổi sang lưới)',
+      isMulti ? t('phone.viewMulti') : t('phone.viewMerged'),
       null,
       14
     );

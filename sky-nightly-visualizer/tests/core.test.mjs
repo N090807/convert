@@ -2,6 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { WaterfallFxPool } from '../src/renderer/waterfallFx.js';
+import { renderSkyBoardToContext } from '../src/renderer/skyBoardRenderer.js';
+import { normalizeFpsLimit, shouldRenderFrame } from '../src/utils/framePacer.js';
+import {
+  normalizeLanguageSetting,
+  resolveBrowserLanguage,
+  resolveEffectiveLocale
+} from '../src/i18n/index.js';
 import { store, getEffectiveViewMode } from '../src/state/store.js';
 import {
   StageNoteStripController,
@@ -296,4 +303,166 @@ test('ComposerHistory + Hybrid v5 compile/import roundtrip preserves notes, hold
   assert.equal(reimported.columnTempos[4], 2);
   assert.equal(reimported.layers[0].notes.find((n) => n.key === 7)?.holdCols, 3);
   assert.equal(reimported.layers[1].notes.length, 1);
+});
+
+test('i18n browser auto-detection resolves supported locales and falls back to en', () => {
+  assert.equal(resolveBrowserLanguage(['vi-VN', 'en-US'], 'en-US'), 'vi');
+  assert.equal(resolveBrowserLanguage(['ja-JP'], 'ja'), 'ja');
+  assert.equal(resolveBrowserLanguage(['ko'], 'en'), 'ko');
+  assert.equal(resolveBrowserLanguage(['zh-TW', 'en-US'], 'zh-TW'), 'zh');
+  assert.equal(resolveBrowserLanguage(['zh_CN'], ''), 'zh');
+  assert.equal(resolveBrowserLanguage(['fr-FR', 'de-DE'], 'es-ES'), 'en');
+  assert.equal(resolveBrowserLanguage([], 'vi'), 'vi');
+  assert.equal(resolveBrowserLanguage(null, null), 'en');
+
+  assert.equal(resolveEffectiveLocale('auto', ['ja-JP'], 'ja-JP'), 'ja');
+  assert.equal(resolveEffectiveLocale('vi', ['en-US'], 'en-US'), 'vi');
+  assert.equal(resolveEffectiveLocale('unknown', ['ko-KR'], 'ko-KR'), 'ko');
+  assert.equal(normalizeLanguageSetting('JA'), 'ja');
+  assert.equal(normalizeLanguageSetting('fr'), 'auto');
+  assert.equal(normalizeLanguageSetting(null), 'auto');
+});
+
+test('framePacer normalizes FPS limits and paces 30/60/120 caps on 60Hz, 120Hz, and 144Hz displays', () => {
+  assert.equal(normalizeFpsLimit(30), 30);
+  assert.equal(normalizeFpsLimit('30'), 30);
+  assert.equal(normalizeFpsLimit(60), 60);
+  assert.equal(normalizeFpsLimit(120), 120);
+  assert.equal(normalizeFpsLimit('120'), 120);
+  assert.equal(normalizeFpsLimit(75), 60);
+  assert.equal(normalizeFpsLimit('invalid'), 60);
+
+  const countRenderedOver1Sec = (displayHz, fpsCap) => {
+    const step = 1000 / displayHz;
+    let lastPerf = 0;
+    let rendered = 0;
+    for (let i = 1; i <= displayHz; i++) {
+      const now = 1000 + i * step;
+      const res = shouldRenderFrame(now, lastPerf, fpsCap);
+      if (res.render) {
+        rendered++;
+        lastPerf = res.nextLastPerf;
+      }
+    }
+    return rendered;
+  };
+
+  // 60Hz display
+  assert.ok(countRenderedOver1Sec(60, 30) >= 29 && countRenderedOver1Sec(60, 30) <= 31);
+  assert.equal(countRenderedOver1Sec(60, 60), 60);
+  assert.equal(countRenderedOver1Sec(60, 120), 60);
+
+  // 120Hz display
+  assert.ok(countRenderedOver1Sec(120, 30) >= 29 && countRenderedOver1Sec(120, 30) <= 31);
+  assert.ok(countRenderedOver1Sec(120, 60) >= 59 && countRenderedOver1Sec(120, 60) <= 61);
+  assert.equal(countRenderedOver1Sec(120, 120), 120);
+
+  // 144Hz display
+  assert.ok(countRenderedOver1Sec(144, 30) >= 28 && countRenderedOver1Sec(144, 30) <= 32);
+  assert.ok(countRenderedOver1Sec(144, 60) >= 58 && countRenderedOver1Sec(144, 60) <= 62);
+  assert.ok(countRenderedOver1Sec(144, 120) >= 115 && countRenderedOver1Sec(144, 120) <= 125);
+
+  // Backward timestamp resets safely
+  const back = shouldRenderFrame(500, 1000, 60);
+  assert.equal(back.render, true);
+  assert.equal(back.nextLastPerf, 500);
+});
+
+test('renderSkyBoardToContext avoids per-frame gradients, clip(), and lighter compositing', () => {
+  const counts = { radial: 0, linear: 0, clip: 0, lighter: 0, fills: 0, strokes: 0 };
+  let compositeOp = 'source-over';
+  const noop = () => {};
+  const spyCtx = {
+    save: noop,
+    restore: noop,
+    clearRect: noop,
+    fillRect: () => { counts.fills++; },
+    strokeRect: () => { counts.strokes++; },
+    beginPath: noop,
+    closePath: noop,
+    moveTo: noop,
+    lineTo: noop,
+    arc: noop,
+    arcTo: noop,
+    rect: noop,
+    roundRect: noop,
+    translate: noop,
+    scale: noop,
+    rotate: noop,
+    setLineDash: noop,
+    setTransform: noop,
+    fillText: noop,
+    fill: () => { counts.fills++; },
+    stroke: () => { counts.strokes++; },
+    clip: () => { counts.clip++; },
+    createRadialGradient: () => {
+      counts.radial++;
+      return { addColorStop: noop };
+    },
+    createLinearGradient: () => {
+      counts.linear++;
+      return { addColorStop: noop };
+    },
+    get globalCompositeOperation() {
+      return compositeOp;
+    },
+    set globalCompositeOperation(v) {
+      compositeOp = v;
+      if (v === 'lighter') counts.lighter++;
+    },
+    globalAlpha: 1,
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    lineCap: 'butt',
+    lineJoin: 'miter',
+    font: '',
+    textAlign: 'left',
+    textBaseline: 'alphabetic'
+  };
+
+  const layerA = { index: 0, color: '#7dd3fc', rgb: [125, 211, 252], icon: 'border', sustainEnabled: true };
+  const layerB = { index: 1, color: '#f9a8d4', rgb: [249, 168, 212], icon: 'dot', sustainEnabled: true };
+  const notesWindow = [
+    { dtMs: 180, note: { key: 0, isHeld: false, durationMs: 0 }, layer: layerA },
+    { dtMs: 320, note: { key: 0, isHeld: true, durationMs: 500 }, layer: layerB },
+    { dtMs: 490, note: { key: 0, isHeld: false, durationMs: 0 }, layer: layerA },
+    { dtMs: -40, note: { key: 4, isHeld: false, durationMs: 0 }, layer: layerA },
+    { dtMs: -120, note: { key: 7, isHeld: true, durationMs: 600 }, layer: layerA },
+    { dtMs: -60, note: { key: 7, isHeld: true, durationMs: 600 }, layer: layerB }
+  ];
+
+  renderSkyBoardToContext(spyCtx, 420, 260, {
+    notesWindow,
+    showApproach: true,
+    approachWindowMs: 650,
+    hitFadeMs: 420,
+    mergedMode: false,
+    singleLayerColor: '#7dd3fc',
+    singleLayerRgb: [125, 211, 252],
+    globalSustain: true,
+    showKeyLabels: true,
+    particlesEnabled: true,
+    baseBlitted: false,
+    nowPerf: 1200
+  });
+
+  renderSkyBoardToContext(spyCtx, 420, 260, {
+    notesWindow,
+    showApproach: true,
+    approachWindowMs: 650,
+    hitFadeMs: 420,
+    mergedMode: true,
+    globalSustain: true,
+    showKeyLabels: false,
+    particlesEnabled: true,
+    baseBlitted: true,
+    nowPerf: 1216
+  });
+
+  assert.ok(counts.fills > 0 && counts.strokes > 0, 'renderer should actually draw shapes');
+  assert.equal(counts.radial, 0, 'must not call createRadialGradient per frame');
+  assert.equal(counts.linear, 0, 'must not call createLinearGradient per frame');
+  assert.equal(counts.clip, 0, 'must not call clip() per frame');
+  assert.equal(counts.lighter, 0, 'must not use lighter globalCompositeOperation');
 });

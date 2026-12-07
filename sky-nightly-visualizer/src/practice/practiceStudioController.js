@@ -9,6 +9,7 @@
 
 import { formatTime, getKeyboardLayout } from '../config/skyConstants.js';
 import { store } from '../state/store.js';
+import { t } from '../i18n/index.js';
 import { saveSettings } from '../state/persistence.js';
 import { canvasManager } from '../renderer/canvasManager.js';
 import { hitTestSkyKey, renderSkyBoard, resolveBoardGridLayout } from '../renderer/skyBoardRenderer.js';
@@ -952,28 +953,28 @@ export class PracticeStudioController {
     });
 
     if (res.result === 'correct') {
-      let msg = 'Chính xác';
+      let msg = t('practice.fbExact');
       if (this.mode === 'rhythm' && res.offsetMs !== null) {
-        if (Math.abs(res.offsetMs) < 35) msg = 'Đúng nhịp';
-        else if (res.offsetMs < 0) msg = `Sớm ${Math.abs(res.offsetMs)}ms`;
-        else msg = `Trễ ${res.offsetMs}ms`;
+        if (Math.abs(res.offsetMs) < 35) msg = t('practice.fbOnBeat');
+        else if (res.offsetMs < 0) msg = t('practice.fbEarly', { ms: Math.abs(res.offsetMs) });
+        else msg = t('practice.fbLate', { ms: res.offsetMs });
       }
       this.setFeedback(msg, 'ok');
-      if (this.el.practiceStripCanvas) {
+      if (this.el.practiceStripCanvas && store.getState().particlesEnabled !== false) {
         const bounds = getPracticeStripScrollBounds(this.el.practiceStripCanvas, this.frames.length);
         const layer = store.getState().song?.layers?.[this.layerIdx];
-        this.fxPool.spawnStrike(bounds.anchorX, bounds.height * 0.44, layer?.rgb || [52, 211, 153], 5, 24);
+        this.fxPool.spawnStrike(bounds.anchorX, bounds.height * 0.44, layer?.rgb || [52, 211, 153], 4, 20);
       }
       this.updateInfo(true);
     } else if (res.result === 'wrong') {
       if (this.showHints && res.expectedKeys.length > 0) {
         const keyLabels = getKeyboardLayout(store.getState().keyboardLayout).labels;
         const labels = res.expectedKeys.map((k) => keyLabels[k] || `#${k + 1}`).join(' ');
-        this.setFeedback(`Sai phím — cần bấm: ${labels}`, 'bad');
+        this.setFeedback(t('practice.fbWrongHint', { keys: labels }), 'bad');
       } else if (res.expectedKeys.length > 0) {
-        this.setFeedback('Sai phím', 'bad');
+        this.setFeedback(t('practice.fbWrong'), 'bad');
       } else {
-        this.setFeedback('Chưa tới nốt', 'bad');
+        this.setFeedback(t('practice.fbNotYet'), 'bad');
       }
       this.updateInfo(true);
     }
@@ -1050,7 +1051,7 @@ export class PracticeStudioController {
     if (this.stripLastTargetIdx >= 0 && targetIdx !== this.stripLastTargetIdx && !this.stripDrag) {
       this.stripManualScrollPx = null;
       this.stripVelocityPx = 0;
-      if (this.mode === 'rhythm' && this.engine.isPlaying && this.el.practiceStripCanvas) {
+      if (this.mode === 'rhythm' && this.engine.isPlaying && this.el.practiceStripCanvas && s.particlesEnabled !== false) {
         const b = getPracticeStripScrollBounds(this.el.practiceStripCanvas, this.frames.length);
         this.fxPool.spawnStrike(b.anchorX, b.height * 0.44, layer.rgb, 3, 18);
       }

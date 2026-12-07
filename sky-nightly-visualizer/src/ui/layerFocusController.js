@@ -7,6 +7,7 @@
 import { store, getEffectiveViewMode } from '../state/store.js';
 import { setButtonIconText } from './icons.js';
 import { openLayerInfoPopover } from './layerInfoPopover.js';
+import { t } from '../i18n/index.js';
 
 export class LayerFocusController {
   constructor(el, engine, actions) {
@@ -21,6 +22,7 @@ export class LayerFocusController {
     store.on('layers:reset', () => this.sync());
     store.on('song:loaded', () => this.sync());
     store.on('view:changed', () => this.sync());
+    store.on('lang:changed', () => this.sync());
 
     this.sync();
   }
@@ -73,7 +75,11 @@ export class LayerFocusController {
 
     const layer = song.layers[f];
     if (this.el.focusLabel) {
-      this.el.focusLabel.textContent = `Đang xem riêng: #${f + 1} · ${layer.alias}`;
+      this.el.focusLabel.textContent = t('focus.label', {
+        num: f + 1,
+        total: song.layers.length,
+        name: layer.alias
+      });
       this.el.focusLabel.title = `#${f + 1} · ${layer.alias}`;
     }
 
@@ -82,7 +88,7 @@ export class LayerFocusController {
       setButtonIconText(
         this.el.focusSoloBtn,
         'headphones',
-        layer.solo ? 'Đang nghe riêng' : 'Nghe riêng',
+        t('focus.solo'),
         null,
         14
       );

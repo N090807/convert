@@ -283,10 +283,12 @@ const methodSpecs = [
   { re: /\bstageNoteStrip\??\.([A-Za-z0-9_$]+)/g, file: 'ui/stageNoteStripController.js', label: 'StageNoteStripController' }
 ];
 const methodMismatches = [];
+const stripStringLiterals = (src) => src.replace(/(['"`])(?:\\.|(?!\1)[^\\\r\n])*\1/g, '""');
 for (const spec of methodSpecs) {
   const members = extractClassMembers(spec.file);
   for (const [file, txt] of jsTextMap) {
-    for (const m of txt.matchAll(spec.re)) {
+    const codeOnly = stripStringLiterals(txt);
+    for (const m of codeOnly.matchAll(spec.re)) {
       const prop = m[1];
       if (spec.ignore?.has(prop)) continue;
       if (!members.has(prop)) {
@@ -300,6 +302,59 @@ check(
   uniqueMethodMismatches.length === 0,
   `Class method parity: ${methodSpecs.length} core runtime interfaces verified (0 missing methods)`,
   `Missing class methods/properties: ${uniqueMethodMismatches.join(', ')}`
+);
+
+// 12. i18n Locale Key Parity & 0 Emoji
+const { LOCALES, SUPPORTED_LOCALES } = await import(pathToFileURL(path.join(SRC_DIR, 'i18n/locales.js')).href);
+const localesRaw = fs.readFileSync(path.join(SRC_DIR, 'i18n/locales.js'), 'utf8');
+const baseLocaleKeys = new Set(Object.keys(LOCALES.vi || {}));
+const i18nParityIssues = [];
+for (const code of SUPPORTED_LOCALES) {
+  const dict = LOCALES[code];
+  if (!dict || typeof dict !== 'object') {
+    i18nParityIssues.push(`missing locale dict: ${code}`);
+    continue;
+  }
+  const keys = new Set(Object.keys(dict));
+  for (const k of baseLocaleKeys) {
+    if (!keys.has(k)) i18nParityIssues.push(`${code} missing '${k}'`);
+  }
+  for (const k of keys) {
+    if (!baseLocaleKeys.has(k)) i18nParityIssues.push(`${code} extra '${k}'`);
+  }
+}
+check(
+  i18nParityIssues.length === 0 && !EMOJI_RE.test(localesRaw),
+  `i18n parity: ${SUPPORTED_LOCALES.length} locales × ${baseLocaleKeys.size} keys matched, 0 emoji`,
+  `i18n parity/emoji issues: ${EMOJI_RE.test(localesRaw) ? 'emoji found in locales.js | ' : ''}${i18nParityIssues.slice(0, 12).join(', ')}`
+);
+
+// 13. HTML data-i18n* Key Existence
+const htmlI18nAttrs = [...indexHtml.matchAll(/\bdata-i18n(?:-(?:title|aria|placeholder|tip))?\s*=\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
+const missingHtmlI18nKeys = [...new Set(htmlI18nAttrs.filter((k) => !(k in LOCALES.vi) || !(k in LOCALES.en)))];
+check(
+  missingHtmlI18nKeys.length === 0,
+  `HTML i18n keys: ${htmlI18nAttrs.length} data-i18n* bindings verified (0 missing)`,
+  `Missing HTML data-i18n* keys in LOCALES.vi/en: ${missingHtmlI18nKeys.join(', ')}`
+);
+
+// 14. Clean copy gate (no redundant marketing/AI slop counts)
+const SLOP_RE = /44\s*nhạc\s*cụ|44\s*bộ|570\s*tệp|100%\s*cục\s*bộ|chuẩn\s*nhạc\s*lý/i;
+const slopTargets = [
+  ['index.html', indexHtml],
+  ['public/manifest.json', fs.readFileSync(path.join(PUBLIC_DIR, 'manifest.json'), 'utf8')],
+  ['public/site.webmanifest', fs.readFileSync(path.join(PUBLIC_DIR, 'site.webmanifest'), 'utf8')],
+  ...[...jsTextMap.entries()].map(([f, txt]) => [path.relative(ROOT_DIR, f), txt])
+];
+const slopHits = [];
+for (const [label, txt] of slopTargets) {
+  const m = txt.match(SLOP_RE);
+  if (m) slopHits.push(`${label} (${m[0]})`);
+}
+check(
+  slopHits.length === 0,
+  `Copy cleanliness: 0 redundant count/slop phrases across HTML, manifests & ${jsFiles.length} JS modules`,
+  `Found redundant count/slop copy in: ${slopHits.join(', ')}`
 );
 
 for (const line of okLog) console.log(line);

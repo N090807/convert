@@ -12,6 +12,7 @@
 import { PITCH_OFFSETS, getKeyboardLayout } from '../config/skyConstants.js';
 import { getLayerColorEntry } from '../config/palette.js';
 import { store } from '../state/store.js';
+import { t } from '../i18n/index.js';
 import { parseSkysheet } from '../parser/skysheetParser.js';
 import { exportModifiedSkysheet, exportPureV5Skysheet, sanitizeExportBaseName } from '../parser/skysheetExporter.js';
 import { canvasManager } from '../renderer/canvasManager.js';
@@ -90,6 +91,12 @@ export class ComposerStudioController {
 
     this.populateRootPitchSelect();
     this.bindEvents();
+    store.on('lang:changed', () => {
+      if (this.active) {
+        this.syncToolbarUI();
+        this.renderLayerList();
+      }
+    });
   }
 
   populateRootPitchSelect() {
@@ -964,6 +971,7 @@ export class ComposerStudioController {
   }
 
   spawnStripFeedback(keyIdx) {
+    if (store.getState().particlesEnabled === false) return;
     const color = getLayerColorEntry(this.activeLayerIdx);
     if (this.viewMode === 'sky' && this.el.composerSkyStripCanvas) {
       const b = getSkyStripBounds(this.el.composerSkyStripCanvas, this.history.doc.columnTempos.length, this.playheadAnchorRatio);
@@ -1385,7 +1393,10 @@ export class ComposerStudioController {
       const selSuffix = (this.selStart !== null && this.selEnd !== null)
         ? ` (${Math.min(this.selStart, this.selEnd) + 1}–${Math.max(this.selStart, this.selEnd) + 1})`
         : '';
-      this.el.composerSkyColBadge.textContent = `Cột ${this.cursorCol + 1} / ${doc.columnTempos.length}${selSuffix}`;
+      this.el.composerSkyColBadge.textContent = `${t('composer.colBadge', {
+        cur: this.cursorCol + 1,
+        total: doc.columnTempos.length
+      })}${selSuffix}`;
     }
 
     if (this.el.composerBreakpointBtn) {
@@ -1406,9 +1417,14 @@ export class ComposerStudioController {
       const totalCols = doc.columnTempos.length;
       const totalNotes = this.history.totalNoteCount();
       const selInfo = (this.selStart !== null && this.selEnd !== null)
-        ? ` · Chọn ${Math.min(this.selStart, this.selEnd) + 1}–${Math.max(this.selStart, this.selEnd) + 1}`
+        ? ` · ${Math.min(this.selStart, this.selEnd) + 1}–${Math.max(this.selStart, this.selEnd) + 1}`
         : '';
-      this.el.composerStatusText.textContent = `Cột ${this.cursorCol + 1} / ${totalCols}${selInfo} · ${totalNotes} nốt · ${doc.layers.length} tầng`;
+      this.el.composerStatusText.textContent = `${t('composer.status', {
+        cur: this.cursorCol + 1,
+        total: totalCols,
+        notes: totalNotes,
+        layers: doc.layers.length
+      })}${selInfo}`;
     }
   }
 
@@ -1633,7 +1649,9 @@ export class ComposerStudioController {
           // Emit waterfall strike sparks right when playhead enters a column with note onsets!
           if (cIdx !== this.lastStrikeCol) {
             this.lastStrikeCol = cIdx;
-            const onsets = layer.notes.filter((n) => n.col === cIdx);
+            const onsets = store.getState().particlesEnabled !== false
+              ? layer.notes.filter((n) => n.col === cIdx)
+              : [];
             if (onsets.length > 0) {
               if (this.viewMode === 'grid' && this.el.composerGridCanvas) {
                 const bodyW = getGridBodyWidth(this.el.composerGridCanvas);

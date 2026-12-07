@@ -1,10 +1,9 @@
 /**
- * Web Audio Engine Pro:
+ * Web Audio Engine:
  * - Lookahead scheduler, playback rate, seek, mid-sustain resume, A-B Loop
  * - Per-layer Gain + StereoPannerNode (Auto-Stage & manual Pan)
- * - Sky Realm Reverb Presets + Wet% + Live Pitch Transpose (±12)
- * - Real-time AnalyserNode FFT tap + MediaStream recording tap
- * - Practice Wait-for-Note gate
+ * - Sky Realm Reverb presets, wet mix, and live pitch transpose (±12)
+ * - AnalyserNode FFT tap, MediaStream recording tap, and Practice wait gate
  */
 
 import { DEFAULT_LIVE_HOLD_MS, REVERB_PRESETS } from '../config/skyConstants.js';
@@ -803,6 +802,36 @@ export class SkyAudioEngine {
     }
   }
 
+  _cleanupVoiceNodes(tracker) {
+    if (!tracker || tracker._cleaned) return;
+    tracker._cleaned = true;
+    if (tracker.cleanupTimer) {
+      clearTimeout(tracker.cleanupTimer);
+      tracker.cleanupTimer = 0;
+    }
+    if (tracker.cleanupNodes) {
+      for (let i = 0; i < tracker.cleanupNodes.length; i++) {
+        try { tracker.cleanupNodes[i].disconnect(); } catch (_) {}
+      }
+    }
+    if (tracker.nodes) {
+      for (let i = 0; i < tracker.nodes.length; i++) {
+        try {
+          tracker.nodes[i].onended = null;
+          tracker.nodes[i].disconnect();
+        } catch (_) {}
+      }
+    } else if (tracker.node) {
+      try {
+        tracker.node.onended = null;
+        tracker.node.disconnect();
+      } catch (_) {}
+    }
+    if (tracker.gain) {
+      try { tracker.gain.disconnect(); } catch (_) {}
+    }
+  }
+
   _fadeOutAndStopTracker(item, atTime, fadeSec = 0.032) {
     if (!item || item.stopping) return;
     item.stopping = true;
@@ -826,6 +855,13 @@ export class SkyAudioEngine {
     this.activeSources.delete(item);
     if (item.voiceKey && this.activeKeyVoices.get(item.voiceKey) === item) {
       this.activeKeyVoices.delete(item.voiceKey);
+    }
+    if (!item._cleaned && !item.cleanupTimer) {
+      const delayMs = Math.max(40, Math.ceil(((t - now) + fadeSec + 0.06) * 1000));
+      item.cleanupTimer = setTimeout(() => {
+        item.cleanupTimer = 0;
+        this._cleanupVoiceNodes(item);
+      }, delayMs);
     }
   }
 
@@ -873,6 +909,7 @@ export class SkyAudioEngine {
     if (tracker.voiceKey && this.activeKeyVoices.get(tracker.voiceKey) === tracker) {
       this.activeKeyVoices.delete(tracker.voiceKey);
     }
+    this._cleanupVoiceNodes(tracker);
   }
 
   stopAllActiveSources() {

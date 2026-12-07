@@ -36,10 +36,12 @@ export function buildSustainedSynthNodes(
 
   const env = targetCtx.createGain();
   const nodes = [];
+  const cleanupNodes = [filter, env];
 
   // Vibrato LFO (delayed onset for natural bowing/breath expression)
   const lfo = targetCtx.createOscillator();
   const lfoGain = targetCtx.createGain();
+  cleanupNodes.push(lfo, lfoGain);
   lfo.type = 'sine';
   lfo.frequency.setValueAtTime(cfg.vibRate, startTime);
   lfoGain.gain.setValueAtTime(0, startTime);
@@ -77,6 +79,7 @@ export function buildSustainedSynthNodes(
     oscC.connect(gC); gC.connect(filter);
     filter.frequency.setValueAtTime(Math.min(cfg.cutoff, freq * 5.2), startTime);
     nodes.push(oscA, oscB, oscC);
+    cleanupNodes.push(oscA, oscB, oscC, gA, gB, gC);
   } else if (cfg.family === 'cello') {
     const oscA = targetCtx.createOscillator();
     const oscB = targetCtx.createOscillator();
@@ -105,6 +108,7 @@ export function buildSustainedSynthNodes(
     oscC.connect(gC); gC.connect(filter);
     filter.frequency.setValueAtTime(Math.min(cfg.cutoff, freq * 4.5), startTime);
     nodes.push(oscA, oscB, oscC);
+    cleanupNodes.push(oscA, oscB, oscC, gA, gB, gC);
   } else if (cfg.family === 'woodwind') {
     const oscA = targetCtx.createOscillator();
     const oscB = targetCtx.createOscillator();
@@ -124,6 +128,7 @@ export function buildSustainedSynthNodes(
     oscB.connect(gB); gB.connect(filter);
     filter.frequency.setValueAtTime(Math.min(cfg.cutoff, freq * 4.2), startTime);
     nodes.push(oscA, oscB);
+    cleanupNodes.push(oscA, oscB, gA, gB);
   } else if (cfg.family === 'brass') {
     const oscA = targetCtx.createOscillator();
     const oscB = targetCtx.createOscillator();
@@ -146,6 +151,7 @@ export function buildSustainedSynthNodes(
     filter.frequency.setValueAtTime(Math.max(420, freq * 1.4), startTime);
     filter.frequency.linearRampToValueAtTime(Math.min(cfg.cutoff, freq * 5.0), startTime + 0.08);
     nodes.push(oscA, oscB);
+    cleanupNodes.push(oscA, oscB, gA, gB);
   } else {
     const oscA = targetCtx.createOscillator();
     const oscB = targetCtx.createOscillator();
@@ -173,6 +179,7 @@ export function buildSustainedSynthNodes(
     oscC.connect(gC); gC.connect(filter);
     filter.frequency.setValueAtTime(Math.min(cfg.cutoff, freq * 4.0), startTime);
     nodes.push(oscA, oscB, oscC);
+    cleanupNodes.push(oscA, oscB, oscC, gA, gB, gC);
   }
 
   filter.connect(env);
@@ -208,6 +215,7 @@ export function buildSustainedSynthNodes(
 
   return {
     nodes,
+    cleanupNodes,
     gain: env,
     startTime,
     attackEnd,
@@ -299,5 +307,5 @@ export function schedulePluckedSynth(instKey, keyIndex, semitone, startTime, des
   osc1.stop(startTime + dur + 0.04);
   osc2.stop(startTime + dur + 0.04);
 
-  return { nodes: [osc1, osc2], gain: env };
+  return { nodes: [osc1, osc2], cleanupNodes: [osc1, osc2, osc2Gain, filter, env], gain: env };
 }

@@ -90,10 +90,35 @@ export class StarfieldRenderer {
     }));
 
     if (canvas) {
-      // Cap ambient background DPR at 1.25 to cut HiDPI fillrate by up to 61% with zero sharpness loss on soft particles
-      canvasManager.register(canvas, { maxDpr: 1.25 });
+      // Cap ambient background DPR at 1x CSS pixels to minimize full-screen fillrate
+      canvasManager.register(canvas, { maxDpr: 1 });
     }
     this._clearedEmpty = false;
+    this._orbSprites = new Map();
+  }
+
+  _getOrbSprite(rgb) {
+    if (typeof document === 'undefined') return null;
+    const cached = this._orbSprites.get(rgb);
+    if (cached) return cached;
+    if (this._orbSprites.size >= 12) {
+      this._orbSprites.clear();
+    }
+    const size = 96;
+    const half = size * 0.5;
+    const off = document.createElement('canvas');
+    off.width = size;
+    off.height = size;
+    const octx = off.getContext('2d');
+    if (!octx) return null;
+    const grad = octx.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0, `rgba(${rgb}, 0.55)`);
+    grad.addColorStop(0.55, `rgba(${rgb}, 0.18)`);
+    grad.addColorStop(1, `rgba(${rgb}, 0)`);
+    octx.fillStyle = grad;
+    octx.fillRect(0, 0, size, size);
+    this._orbSprites.set(rgb, off);
+    return off;
   }
 
   setTheme(themeId) {
@@ -207,48 +232,35 @@ export class StarfieldRenderer {
 
   drawAurora(ctx, width, height, tSec, dt) {
     this.drawStars(ctx, width, height, tSec, dt, 0.7);
-    const beatBoost = this.audioReactive ? this.audioLevel * 0.22 : 0;
+    const beatBoost = this.audioReactive ? this.audioLevel * 0.14 : 0;
     const ribbons = [
-      { yBase: 0.2, amp: 0.06, freq: 1.8, phase: 0, rgb: '52, 211, 153', alpha: 0.22 },
-      { yBase: 0.28, amp: 0.075, freq: 1.35, phase: 2.1, rgb: this.accentRgb || '56, 189, 248', alpha: 0.2 },
-      { yBase: 0.35, amp: 0.055, freq: 2.2, phase: 4.0, rgb: '192, 132, 252', alpha: 0.16 }
+      { yBase: 0.22, amp: 0.055, freq: 1.8, phase: 0, rgb: '52, 211, 153', alpha: 0.11 },
+      { yBase: 0.31, amp: 0.065, freq: 1.35, phase: 2.1, rgb: this.accentRgb || '56, 189, 248', alpha: 0.1 }
     ];
-    const ribbonCount = this.density < 0.6 ? 2 : 3;
 
-    ctx.save();
-    ctx.globalCompositeOperation = 'screen';
-    for (let r = 0; r < ribbonCount; r++) {
+    const step = Math.max(32, width / 20);
+    for (let r = 0; r < ribbons.length; r++) {
       const rb = ribbons[r];
-      const baseH = height * (0.16 + 0.07 * this.density);
-      const step = Math.max(24, width / 26);
+      const baseH = height * (0.15 + 0.05 * this.density);
+      const a = Math.min(0.24, (rb.alpha + beatBoost) * Math.min(1.2, 0.7 + this.density * 0.35));
 
       ctx.beginPath();
-      ctx.moveTo(0, height);
       for (let x = 0; x <= width + step; x += step) {
         const nx = x / width;
-        const wave = Math.sin(nx * Math.PI * rb.freq + tSec * 0.45 * this.speed + rb.phase) * height * rb.amp
-          + Math.cos(nx * Math.PI * 2.5 - tSec * 0.28 * this.speed + rb.phase) * height * (rb.amp * 0.4);
+        const wave = Math.sin(nx * Math.PI * rb.freq + tSec * 0.45 * this.speed + rb.phase) * height * rb.amp;
         const y = height * rb.yBase + wave;
         if (x === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
-      ctx.lineTo(width, height * rb.yBase + baseH);
-      for (let x = width; x >= -step; x -= step) {
+      for (let x = width + step; x >= -step; x -= step) {
         const nx = x / width;
         const wave = Math.sin(nx * Math.PI * rb.freq + tSec * 0.45 * this.speed + rb.phase) * height * rb.amp;
         ctx.lineTo(x, height * rb.yBase + wave + baseH);
       }
       ctx.closePath();
-
-      const grad = ctx.createLinearGradient(0, height * (rb.yBase - 0.08), 0, height * rb.yBase + baseH);
-      const a = Math.min(0.45, (rb.alpha + beatBoost) * Math.min(1.3, 0.7 + this.density * 0.4));
-      grad.addColorStop(0, `rgba(${rb.rgb}, 0)`);
-      grad.addColorStop(0.35, `rgba(${rb.rgb}, ${a})`);
-      grad.addColorStop(1, `rgba(${rb.rgb}, 0)`);
-      ctx.fillStyle = grad;
+      ctx.fillStyle = `rgba(${rb.rgb}, ${a.toFixed(3)})`;
       ctx.fill();
     }
-    ctx.restore();
   }
 
   drawSakura(ctx, width, height, tSec, dt) {
@@ -305,19 +317,23 @@ export class StarfieldRenderer {
       const tailX = headX + m.len * width * 0.72;
       const tailY = headY - m.len * height * 0.52;
 
-      ctx.save();
-      const grad = ctx.createLinearGradient(headX, headY, tailX, tailY);
-      grad.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
-      grad.addColorStop(0.28, `rgba(${starRgb}, ${alpha * 0.75})`);
-      grad.addColorStop(1, `rgba(${starRgb}, 0)`);
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 2.1;
+      const midX = headX + (tailX - headX) * 0.34;
+      const midY = headY + (tailY - headY) * 0.34;
+
       ctx.lineCap = 'round';
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = `rgba(${starRgb}, ${(alpha * 0.32).toFixed(3)})`;
       ctx.beginPath();
-      ctx.moveTo(headX, headY);
+      ctx.moveTo(midX, midY);
       ctx.lineTo(tailX, tailY);
       ctx.stroke();
-      ctx.restore();
+
+      ctx.lineWidth = 2.1;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(alpha * 0.88).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(headX, headY);
+      ctx.lineTo(midX, midY);
+      ctx.stroke();
     }
   }
 
@@ -365,7 +381,7 @@ export class StarfieldRenderer {
 
   drawOrbs(ctx, width, height, tSec, dt) {
     this.drawStars(ctx, width, height, tSec, dt, 0.45);
-    const activeCount = Math.min(this.orbs.length, Math.max(4, Math.round(10 * this.density)));
+    const activeCount = Math.min(this.orbs.length, Math.max(4, Math.round(9 * this.density)));
     const palette = [
       this.accentRgb || '125, 211, 252',
       this.theme.fireflyRgb || '253, 224, 71',
@@ -373,30 +389,32 @@ export class StarfieldRenderer {
     ];
     const beatBoost = this.audioReactive ? this.audioLevel : 0;
     const minSide = Math.min(width, height);
+    const prevAlpha = ctx.globalAlpha;
 
-    ctx.save();
-    ctx.globalCompositeOperation = 'screen';
     for (let i = 0; i < activeCount; i++) {
       const o = this.orbs[i];
       if (dt > 0) {
         o.x = (o.x + o.vx * dt * this.speed + 1) % 1;
         o.y = (o.y + o.vy * dt * this.speed + 1) % 1;
       }
-      const pulse = 1 + 0.14 * Math.sin(tSec * 1.4 + o.phase) + beatBoost * 0.55;
+      const pulse = 1 + 0.14 * Math.sin(tSec * 1.4 + o.phase) + beatBoost * 0.42;
       const rad = o.r * minSide * pulse;
       const cx = o.x * width;
       const cy = o.y * height;
       const rgb = palette[o.tint % palette.length];
-      const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
-      grad.addColorStop(0, `rgba(${rgb}, ${0.22 + beatBoost * 0.22})`);
-      grad.addColorStop(0.55, `rgba(${rgb}, ${0.08 + beatBoost * 0.08})`);
-      grad.addColorStop(1, `rgba(${rgb}, 0)`);
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-      ctx.fill();
+      const sprite = this._getOrbSprite(rgb);
+      const alpha = Math.min(0.65, 0.36 + beatBoost * 0.28);
+      if (sprite) {
+        ctx.globalAlpha = prevAlpha * alpha;
+        ctx.drawImage(sprite, cx - rad, cy - rad, rad * 2, rad * 2);
+      } else {
+        ctx.fillStyle = `rgba(${rgb}, ${(alpha * 0.28).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
-    ctx.restore();
+    ctx.globalAlpha = prevAlpha;
   }
 
   drawEffect(ctx, width, height, tSec, dt) {

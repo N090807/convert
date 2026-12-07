@@ -33,13 +33,16 @@ html, body {
   background-size: cover;
   background-position: var(--wallpaper-pos, 50% 50%);
   background-repeat: no-repeat;
-  filter: blur(var(--wallpaper-blur, 0px));
+  filter: none;
   transform: scale(var(--wallpaper-scale, 1));
   opacity: 0;
   z-index: 1;
-  will-change: opacity, transform;
+  will-change: auto;
   transition: opacity 1.5s cubic-bezier(0.22, 1, 0.36, 1),
     transform 1.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+html.has-wp-blur #sky-wallpaper .sky-wp-layer {
+  filter: blur(var(--wallpaper-blur, 0px));
 }
 #sky-wallpaper .sky-wp-layer.is-under {
   z-index: 1;
@@ -51,6 +54,7 @@ html, body {
   z-index: 2;
   opacity: 0;
   transform: scale(calc(var(--wallpaper-scale, 1) + 0.032));
+  will-change: opacity, transform;
   transition: none;
 }
 #sky-wallpaper .sky-wp-layer.is-active {
@@ -84,6 +88,22 @@ html, body {
 
 .hidden {
   display: none !important;
+}
+
+/* Disable GPU backdrop-filter render passes when card blur is set to 0px (default) */
+html:not(.has-card-blur) header,
+html:not(.has-card-blur) .app-sidebar,
+html:not(.has-card-blur) .controls-dock,
+html:not(.has-card-blur) .welcome-card,
+html:not(.has-card-blur) .layer-card,
+html:not(.has-card-blur) .merged-board-frame,
+html:not(.has-card-blur) .stage-note-strip-wrap,
+html:not(.has-card-blur) .practice-topbar,
+html:not(.has-card-blur) .practice-strip-wrap,
+html:not(.has-card-blur) .practice-hud-bar,
+html:not(.has-card-blur) .composer-panel {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 input[type="file"] {

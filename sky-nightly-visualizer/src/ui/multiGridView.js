@@ -12,6 +12,7 @@ import { drawLayerIconBadgeSVG } from '../renderer/skyBoardRenderer.js';
 import { store, getEffectiveViewMode } from '../state/store.js';
 import { svgIcon, setButtonIconText } from './icons.js';
 import { openLayerInfoPopover } from './layerInfoPopover.js';
+import { t } from '../i18n/index.js';
 
 export const PITCH_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
@@ -66,8 +67,8 @@ export function populateInstrumentSelect(selectEl, catalog, selectedName, recCon
     if (recs.length > 0) {
       const grpRec = document.createElement('optgroup');
       grpRec.label = isSongMultiPitch(recContext.song)
-        ? 'Đề xuất phù hợp (kèm pitch)'
-        : 'Đề xuất phù hợp cho tầng này';
+        ? t('inst.groupRecommendedPitch')
+        : t('inst.groupRecommended');
       for (const rec of recs) {
         const opt = document.createElement('option');
         opt.value = rec.id;
@@ -75,7 +76,7 @@ export function populateInstrumentSelect(selectEl, catalog, selectedName, recCon
         if (rec.pitchChanged && rec.suggestedPitch) {
           opt.dataset.suggestedPitch = rec.suggestedPitch;
         }
-        const pitchTag = rec.pitchChanged ? ` (Tông ${rec.suggestedPitch})` : '';
+        const pitchTag = rec.pitchChanged ? ` (${t('common.pitchLabel', { pitch: rec.suggestedPitch })})` : '';
         opt.textContent = `• ${rec.displayName}${pitchTag} — ${rec.reasonLabel}`;
         grpRec.appendChild(opt);
       }
@@ -85,21 +86,21 @@ export function populateInstrumentSelect(selectEl, catalog, selectedName, recCon
 
   if (custom.length > 0) {
     const grpCustom = document.createElement('optgroup');
-    grpCustom.label = 'Mẫu âm tùy chỉnh đã nạp';
+    grpCustom.label = t('inst.groupCustom');
     custom.forEach((item) => grpCustom.appendChild(makeOpt(item, '• ')));
     selectEl.appendChild(grpCustom);
   }
 
   if (builtin.length > 0) {
     const grpBuiltin = document.createElement('optgroup');
-    grpBuiltin.label = 'Nhạc cụ Sky mặc định (44 bộ)';
+    grpBuiltin.label = t('inst.groupSky');
     builtin.forEach((item) => grpBuiltin.appendChild(makeOpt(item, item.isLoaded ? '• ' : '')));
     selectEl.appendChild(grpBuiltin);
   }
 
   if (synth.length > 0) {
     const grpSynth = document.createElement('optgroup');
-    grpSynth.label = 'Nhạc cụ tổng hợp dự phòng';
+    grpSynth.label = t('inst.groupSynth');
     synth.forEach((item) => grpSynth.appendChild(makeOpt(item, '')));
     selectEl.appendChild(grpSynth);
   }
@@ -120,6 +121,7 @@ export class MultiGridView {
     store.on('layer:updated', ({ index }) => this.syncLayer(index));
     store.on('layers:reset', () => this.syncAll());
     store.on('samples:updated', () => this.refreshInstrumentDropdowns());
+    store.on('lang:changed', () => this.refreshInstrumentDropdowns());
     store.on('focus:changed', () => this.applyFocus());
     store.on('settings:changed', () => this.refreshCanvasDpr());
     store.on('view:changed', () => {

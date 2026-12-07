@@ -11,6 +11,7 @@
 import { canvasManager } from './canvasManager.js';
 import { DEFAULT_ACCENT_RGB, rgba } from '../config/palette.js';
 import { drawLivingStrikeBar } from './waterfallFx.js';
+import { t } from '../i18n/index.js';
 
 const layoutCache = new WeakMap();
 
@@ -106,7 +107,7 @@ export function renderPracticeStrip(canvas, {
     ctx.font = '13px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Đàn này không có nốt nào để luyện', width / 2, height / 2);
+    ctx.fillText(t('strip.empty'), width / 2, height / 2);
     ctx.restore();
     layoutCache.set(canvas, []);
     return;

@@ -14,12 +14,14 @@ import { showToast } from './toast.js';
 import { svgIcon, setButtonIconText } from './icons.js';
 import { positionSidebarFlyout } from './sidebarController.js';
 import { openAnimated, closeAnimated, isElementOpen } from './motion.js';
+import { t } from '../i18n/index.js';
 
 export class PlaylistController {
   constructor(el, actions) {
     this.el = el;
     this.actions = actions;
     this.bindEvents();
+    store.on('lang:changed', () => this.render());
   }
 
   async init() {
@@ -219,7 +221,7 @@ export class PlaylistController {
     if (this.el.sidebarPlaylistCount) {
       this.el.sidebarPlaylistCount.textContent = String(playlist.length);
     } else if (this.el.playlistMenuBtn) {
-      setButtonIconText(this.el.playlistMenuBtn, 'list', `Danh sách (${playlist.length})`, 'chevronDown', 14);
+      setButtonIconText(this.el.playlistMenuBtn, 'list', `${t('nav.playlist')} (${playlist.length})`, 'chevronDown', 14);
     }
     if (this.el.playlistAutoNextChk) {
       this.el.playlistAutoNextChk.checked = playlistAutoNext;
@@ -230,7 +232,7 @@ export class PlaylistController {
     if (playlist.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'playlist-empty';
-      empty.textContent = 'Chưa có bài. Thả tệp .json hoặc .mid để thêm vào danh sách.';
+      empty.textContent = t('playlist.empty');
       this.el.playlistList.appendChild(empty);
       return;
     }
@@ -250,8 +252,8 @@ export class PlaylistController {
       delBtn.type = 'button';
       delBtn.className = 'mini-btn playlist-del-btn';
       delBtn.innerHTML = svgIcon('close', 12);
-      delBtn.title = 'Xóa khỏi danh sách';
-      delBtn.setAttribute('aria-label', `Xóa ${item.name} khỏi danh sách phát`);
+      delBtn.title = t('common.remove');
+      delBtn.setAttribute('aria-label', `${t('common.remove')} ${item.name}`);
       delBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         this.removeSong(item.id);

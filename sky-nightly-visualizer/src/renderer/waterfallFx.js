@@ -9,8 +9,8 @@
 
 import { rgba } from '../config/palette.js';
 
-const PARTICLE_CAP = 56;
-const WAVE_CAP = 12;
+const PARTICLE_CAP = 24;
+const WAVE_CAP = 6;
 
 /**
  * Frame-rate-independent exponential smoothing toward target scroll position.
@@ -162,20 +162,11 @@ export class WaterfallFxPool {
       const p = this.particles[i];
       if (!p.active) continue;
       const t = p.life / p.maxLife;
-      const alpha = (1 - t) * (1 - t) * 0.92;
+      const alpha = (1 - t) * (1 - t) * 0.85;
       const r = p.size * (1 - t * 0.45);
-      // Soft comet tail
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(p.x - p.vx * 24, p.y - p.vy * 24);
-      ctx.strokeStyle = `rgba(${p.r}, ${p.g}, ${p.b}, ${(alpha * 0.45).toFixed(3)})`;
-      ctx.lineWidth = Math.max(0.8, r * 0.9);
-      ctx.lineCap = 'round';
-      ctx.stroke();
-
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(248, 250, 252, ${alpha.toFixed(3)})`;
+      ctx.fillStyle = `rgba(${p.r}, ${p.g}, ${p.b}, ${alpha.toFixed(3)})`;
       ctx.fill();
     }
     ctx.restore();
@@ -187,26 +178,13 @@ export class WaterfallFxPool {
  */
 export function drawLivingStrikeBar(ctx, anchorX, topY, bottomY, rgb, perfNow, isPlaying = false, strikeIntensity = 0) {
   const h = Math.max(4, bottomY - topY);
-  const pulse = isPlaying ? (0.82 + 0.18 * Math.sin(perfNow * 0.008)) : 0.72;
-  const boost = Math.min(1, strikeIntensity * 0.35);
+  const pulse = isPlaying ? (0.82 + 0.16 * Math.sin(perfNow * 0.008)) : 0.72;
+  const boost = Math.min(1, strikeIntensity * 0.3);
 
-  ctx.save();
-  // Soft ambient halo ribbon
-  const haloW = isPlaying ? (14 + boost * 10) : 8;
-  const halo = ctx.createLinearGradient(anchorX - haloW, 0, anchorX + haloW, 0);
-  halo.addColorStop(0, rgba(rgb, 0));
-  halo.addColorStop(0.5, rgba(rgb, (isPlaying ? 0.16 : 0.08) + boost * 0.18));
-  halo.addColorStop(1, rgba(rgb, 0));
-  ctx.fillStyle = halo;
+  const haloW = isPlaying ? (9 + boost * 5) : 5;
+  ctx.fillStyle = rgba(rgb, (isPlaying ? 0.13 : 0.07) + boost * 0.1);
   ctx.fillRect(anchorX - haloW, topY, haloW * 2, h);
 
-  // Core beam with traveling shimmer wave
-  const beamGrad = ctx.createLinearGradient(0, topY, 0, bottomY);
-  const wavePos = ((perfNow * 0.00055) % 1);
-  beamGrad.addColorStop(0, rgba(rgb, 0.45 * pulse));
-  beamGrad.addColorStop(Math.max(0.05, Math.min(0.95, wavePos)), `rgba(248, 250, 252, ${(0.88 + boost * 0.12).toFixed(3)})`);
-  beamGrad.addColorStop(1, rgba(rgb, 0.45 * pulse));
-  ctx.fillStyle = beamGrad;
-  ctx.fillRect(anchorX - 1, topY, 2 + boost * 0.8, h);
-  ctx.restore();
+  ctx.fillStyle = rgba(rgb, Math.min(0.95, 0.72 * pulse + boost * 0.2));
+  ctx.fillRect(anchorX - 1, topY, 2 + boost * 0.6, h);
 }

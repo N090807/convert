@@ -10,6 +10,7 @@ import { KEY_SHAPES, QWERTY_LABELS } from '../config/skyConstants.js';
 import { getLayerColorEntry, rgba } from '../config/palette.js';
 import { canvasManager } from '../renderer/canvasManager.js';
 import { drawLivingStrikeBar } from '../renderer/waterfallFx.js';
+import { t } from '../i18n/index.js';
 
 export const COMPOSER_LEGEND_W = 50;
 export const COMPOSER_RULER_H = 22;
@@ -230,13 +231,9 @@ export function renderComposerGrid(canvas, state) {
     ctx.fillRect(hx + 1, hy + 1, COMPOSER_COL_W - 2, rowH - 2);
   }
 
-  // Soft waterfall strike aura behind fixed playhead bar
-  const auraGrad = ctx.createLinearGradient(anchorX - 18, 0, anchorX + 16, 0);
-  auraGrad.addColorStop(0, rgba(PLAYHEAD_RGB, 0));
-  auraGrad.addColorStop(0.55, rgba(PLAYHEAD_RGB, isPlaying ? 0.18 : 0.07));
-  auraGrad.addColorStop(1, rgba(PLAYHEAD_RGB, 0));
-  ctx.fillStyle = auraGrad;
-  ctx.fillRect(anchorX - 18, bodyY, 34, bodyH);
+  // Subtle flat strike aura behind fixed playhead bar (zero per-frame gradient)
+  ctx.fillStyle = rgba(PLAYHEAD_RGB, isPlaying ? 0.11 : 0.05);
+  ctx.fillRect(anchorX - 12, bodyY, 24, bodyH);
 
   // Ghost notes from other visible layers
   for (let li = 0; li < layers.length; li++) {
@@ -306,18 +303,19 @@ export function renderComposerGrid(canvas, state) {
       if (span >= 2) {
         roundRect(ctx, nx, ny, nw, noteH, rad);
         if (isStriking && anchorX > nx && anchorX < nx + nw) {
-          // Progressive sustain drain: played portion left of anchorX dims, remaining tail glows vibrantly
-          const splitRatio = Math.max(0.02, Math.min(0.98, (anchorX - nx) / nw));
-          const drainGrad = ctx.createLinearGradient(nx, 0, nx + nw, 0);
-          drainGrad.addColorStop(0, rgba(rgb, 0.16));
-          drainGrad.addColorStop(Math.max(0.01, splitRatio - 0.02), rgba(rgb, 0.3));
-          drainGrad.addColorStop(splitRatio, rgba(rgb, 0.92));
-          drainGrad.addColorStop(1, rgba(rgb, 0.56));
-          ctx.fillStyle = drainGrad;
+          // Flat split sustain drain: dimmed played left, glowing remaining right
+          ctx.fillStyle = rgba(rgb, 0.22);
+          ctx.fill();
+          const remX = anchorX;
+          const remW = Math.max(2, nx + nw - remX);
+          roundRect(ctx, remX, ny, remW, noteH, Math.min(rad, remW * 0.5));
+          ctx.fillStyle = rgba(rgb, 0.72);
+          ctx.fill();
+          roundRect(ctx, nx, ny, nw, noteH, rad);
         } else {
           ctx.fillStyle = rgba(rgb, isPassed ? 0.16 : (isStriking ? 0.68 : (isAtCursor ? 0.38 : 0.28)));
+          ctx.fill();
         }
-        ctx.fill();
         ctx.strokeStyle = isStriking ? '#f8fafc' : rgba(rgb, isPassed ? 0.36 : (isAtCursor ? 0.92 : 0.68));
         ctx.lineWidth = isStriking ? 1.85 : 1.25;
         ctx.stroke();
@@ -492,8 +490,8 @@ export function renderComposerGrid(canvas, state) {
   ctx.font = '600 9.5px var(--font-mono), monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('Cột', COMPOSER_LEGEND_W * 0.5, COMPOSER_RULER_H * 0.5);
-  ctx.fillText('Nhịp', COMPOSER_LEGEND_W * 0.5, COMPOSER_RULER_H + COMPOSER_TEMPO_H * 0.5);
+  ctx.fillText(t('composer.colLabel'), COMPOSER_LEGEND_W * 0.5, COMPOSER_RULER_H * 0.5);
+  ctx.fillText(t('composer.beatLabel'), COMPOSER_LEGEND_W * 0.5, COMPOSER_RULER_H + COMPOSER_TEMPO_H * 0.5);
 
   const legendSymR = Math.max(4, Math.min(7.5, rowH * 0.3));
   const activeLayerRgb = getLayerColorEntry(activeLayerIdx).rgb;

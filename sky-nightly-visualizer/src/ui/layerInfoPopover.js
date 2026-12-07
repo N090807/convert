@@ -15,6 +15,7 @@ import {
 import { isSongMultiPitch, recommendInstrumentsForLayer } from '../audio/instrumentRecommender.js';
 import { svgIcon } from './icons.js';
 import { openAnimated, closeAnimated, isElementOpen } from './motion.js';
+import { t } from '../i18n/index.js';
 
 const ROLE_LABELS = {
   melody: 'Melody',
@@ -146,8 +147,8 @@ export function openLayerInfoPopover(anchorEl, payload, opts = {}) {
   closeBtn.type = 'button';
   closeBtn.className = 'mini-btn';
   closeBtn.innerHTML = svgIcon('close', 13);
-  closeBtn.title = 'Đóng';
-  closeBtn.setAttribute('aria-label', 'Đóng thông tin layer');
+  closeBtn.title = t('common.close');
+  closeBtn.setAttribute('aria-label', t('common.close'));
   closeBtn.addEventListener('click', () => closeLayerInfoPopover());
 
   head.append(titleWrap, closeBtn);
@@ -156,19 +157,19 @@ export function openLayerInfoPopover(anchorEl, payload, opts = {}) {
   const body = document.createElement('div');
   body.className = 'layer-info-body';
 
-  addRow(body, 'Nhạc cụ', `${instDisplay} (${shape.replace('x', '×')} · ${keyCount} phím)`);
+  addRow(body, t('layerInfo.instrument'), `${instDisplay} (${shape.replace('x', '×')} · ${t('layerInfo.keysUnit', { count: keyCount })})`);
 
   if (isPitched) {
     const pitchChanged = layer.defaultPitch && layer.defaultPitch !== effPitch;
-    addRow(body, 'Tông & Âm vực', `${effPitch} · ${rangeLabel}${pitchChanged ? ` (gốc ${layer.defaultPitch})` : ''}`);
+    addRow(body, t('layerInfo.pitchRange'), `${effPitch} · ${rangeLabel}${pitchChanged ? ` (${t('layerInfo.origPitch', { pitch: layer.defaultPitch })})` : ''}`);
   } else {
-    addRow(body, 'Cao độ', rangeLabel, true);
+    addRow(body, t('layerInfo.pitchLabel'), rangeLabel, true);
   }
 
   const sustainText = canSustain
-    ? `Hỗ trợ (${layer.sustainEnabled !== false ? 'Đang bật' : 'Đang tắt'})`
-    : 'Không ngân (gảy / gõ)';
-  addRow(body, 'Kéo ngân', sustainText);
+    ? t('layerInfo.sustainSupported', { state: layer.sustainEnabled !== false ? t('common.on') : t('common.off') })
+    : t('layerInfo.sustainNone');
+  addRow(body, t('layerInfo.sustain'), sustainText);
 
   const noteCount = Number.isFinite(layer.noteCount)
     ? layer.noteCount
@@ -179,13 +180,15 @@ export function openLayerInfoPopover(anchorEl, payload, opts = {}) {
   const maxKey = Number.isFinite(layer.maxKeyUsed)
     ? layer.maxKeyUsed
     : (Array.isArray(layer.notes) && layer.notes.length > 0 ? Math.max(...layer.notes.map((n) => n.key || 0)) : 0);
-  const noteDetail = heldCount > 0 ? `${noteCount} nốt (${heldCount} ngân)` : `${noteCount} nốt`;
-  addRow(body, 'Số nốt', noteCount > 0 ? `${noteDetail} · tối đa ô ${maxKey + 1}/${keyCount}` : '0 nốt');
+  const noteDetail = heldCount > 0
+    ? t('common.notesHeldCount', { count: noteCount, held: heldCount })
+    : t('common.notesCount', { count: noteCount });
+  addRow(body, t('layerInfo.notes'), noteCount > 0 ? `${noteDetail} · ${t('layerInfo.maxKey', { max: maxKey + 1, total: keyCount })}` : t('common.notesCount', { count: 0 }));
 
   if (columnSpanText) {
-    addRow(body, 'Phạm vi cột', columnSpanText);
+    addRow(body, t('layerInfo.colRange'), columnSpanText);
   } else if (layer.firstNoteMs !== null && layer.firstNoteMs !== undefined && layer.lastNoteMs !== null && layer.lastNoteMs !== undefined) {
-    addRow(body, 'Hoạt động', `${formatTime(layer.firstNoteMs)} – ${formatTime(layer.lastNoteMs)}`);
+    addRow(body, t('layerInfo.activeRange'), `${formatTime(layer.firstNoteMs)} – ${formatTime(layer.lastNoteMs)}`);
   }
 
   const pan = Math.round(layer.pan ?? 0);
@@ -215,18 +218,18 @@ export function openLayerInfoPopover(anchorEl, payload, opts = {}) {
       if (midiSrc.role) parts.push(ROLE_LABELS[midiSrc.role] || midiSrc.role);
       if (midiSrc.split) parts.push(midiSrc.split);
       if (parts.length > 0) {
-        addRow(body, 'Track MIDI gốc', parts.join(' · '), true);
+        addRow(body, t('layerInfo.midiSource'), parts.join(' · '), true);
       }
     } else if (hasCustomAlias) {
-      addRow(body, 'Tên gốc tệp', layer.sourceAlias, true);
+      addRow(body, t('layerInfo.origAlias'), layer.sourceAlias, true);
     }
 
     if (hasSwappedInst) {
-      addRow(body, 'Nhạc cụ ban đầu', origInstDisplay, true);
+      addRow(body, t('layerInfo.origInst'), origInstDisplay, true);
     }
   }
 
-  // Smart instrument (+ pitch) recommendations
+  // Instrument (+ pitch) recommendations
   if (song && typeof onApplyRecommendation === 'function') {
     const recs = recommendInstrumentsForLayer(song, index, 5);
     if (recs.length > 0) {
@@ -240,8 +243,8 @@ export function openLayerInfoPopover(anchorEl, payload, opts = {}) {
       const recTitle = document.createElement('div');
       recTitle.className = 'layer-rec-title';
       recTitle.textContent = isSongMultiPitch(song)
-        ? 'Đề xuất đổi nhạc cụ · Đa pitch'
-        : 'Đề xuất đổi nhạc cụ phù hợp';
+        ? t('layerInfo.recMultiPitch')
+        : t('layerInfo.recTitle');
       recSection.appendChild(recTitle);
 
       const recList = document.createElement('div');
@@ -252,8 +255,8 @@ export function openLayerInfoPopover(anchorEl, payload, opts = {}) {
         chipBtn.type = 'button';
         chipBtn.className = 'layer-rec-chip';
         chipBtn.title = rec.pitchChanged
-          ? `Đổi sang ${rec.displayName} (tự chỉnh tông ${rec.suggestedPitch})`
-          : `Đổi sang ${rec.displayName}`;
+          ? t('layerInfo.recTipPitch', { name: rec.displayName, pitch: rec.suggestedPitch })
+          : t('layerInfo.recTip', { name: rec.displayName });
 
         const chipHead = document.createElement('span');
         chipHead.className = 'layer-rec-chip-head';
@@ -266,7 +269,7 @@ export function openLayerInfoPopover(anchorEl, payload, opts = {}) {
         if (rec.pitchChanged) {
           const pitchBadge = document.createElement('span');
           pitchBadge.className = 'layer-rec-pitch';
-          pitchBadge.textContent = `Tông ${rec.suggestedPitch}`;
+          pitchBadge.textContent = t('common.pitchLabel', { pitch: rec.suggestedPitch });
           chipHead.appendChild(pitchBadge);
         }
 

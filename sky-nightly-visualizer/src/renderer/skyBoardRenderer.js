@@ -1,20 +1,23 @@
 /**
- * 3x5 / 2x4 / 2x3 / 2x2 Sky Keyboard Canvas Renderer:
- * Authentic Sky: Children of the Light geometric symbols (root, diamond, circle)
- * with vertical-axis 3D flip on strike, centered key hints, synchronized hold progress arc,
- * approach rings, merged layer markers, and clean Practice Mode visual separation.
+ * Sky Keyboard Canvas Renderer (3x5 / 2x4 / 2x3 / 2x2):
+ * Caches static idle key tiles per canvas to avoid redundant path/text draws,
+ * and renders dynamic active-key overlays using flat primitives (zero per-frame gradients,
+ * zero ctx.clip(), zero additive blend-mode switches).
  */
 
 import { DEFAULT_LIVE_HOLD_MS, KEY_SHAPES, QWERTY_LABELS } from '../config/skyConstants.js';
 import { DEFAULT_ACCENT_RGB, rgba } from '../config/palette.js';
 import { canvasManager } from './canvasManager.js';
 
-const FLIP_DURATION_MS = 280;
+const POP_DURATION_MS = 220;
+const MAX_APPROACH_RINGS_PER_KEY = 2;
 
-// Preallocated zero-GC scratch buffers & bucket pools for 60fps multi-board rendering
-const chordXs = new Float32Array(15);
-const chordYs = new Float32Array(15);
-const chordAlphas = new Float32Array(15);
+const DASH_SUSTAIN = [5, 4];
+const DASH_PREVIEW = [3, 3];
+const DASH_LINE_ICON = [5, 4];
+const DASH_NONE = [];
+
+// Preallocated scratch buffers & bucket pools for zero-GC multi-board rendering
 const approachesBuckets = Array.from({ length: 15 }, () => []);
 const hitsBuckets = Array.from({ length: 15 }, () => []);
 const holdsBuckets = Array.from({ length: 15 }, () => []);
@@ -26,6 +29,9 @@ const mergedCombinedPool = [];
 const mergedSeenLayers = new Set();
 const waitingKeySetScratch = new Set();
 const nextWaitingKeySetScratch = new Set();
+
+// Per-canvas offscreen static base board cache
+const staticBoardCache = new WeakMap();
 
 export function resolveBoardGridLayout(shape, adaptBoardShape, maxKeyUsed = 0, mergedMode = false) {
   if (mergedMode || !adaptBoardShape) {
@@ -98,12 +104,7 @@ function roundRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawSkySymbol(ctx, shape, cx, cy, r, strokeStyle, fillRgba, lineWidth, flipScaleX = 1) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  if (flipScaleX !== 1) {
-    ctx.scale(flipScaleX, 1);
-  }
+function drawSkySymbol(ctx, shape, cx, cy, r, strokeStyle, fillRgba, lineWidth) {
   ctx.strokeStyle = strokeStyle;
   ctx.lineWidth = lineWidth;
   ctx.lineCap = 'round';
@@ -112,10 +113,10 @@ function drawSkySymbol(ctx, shape, cx, cy, r, strokeStyle, fillRgba, lineWidth, 
   if (shape === 'diamond') {
     const d = r * 1.12;
     ctx.beginPath();
-    ctx.moveTo(0, -d);
-    ctx.lineTo(d, 0);
-    ctx.lineTo(0, d);
-    ctx.lineTo(-d, 0);
+    ctx.moveTo(cx, cy - d);
+    ctx.lineTo(cx + d, cy);
+    ctx.lineTo(cx, cy + d);
+    ctx.lineTo(cx - d, cy);
     ctx.closePath();
     if (fillRgba) {
       ctx.fillStyle = fillRgba;
@@ -125,21 +126,20 @@ function drawSkySymbol(ctx, shape, cx, cy, r, strokeStyle, fillRgba, lineWidth, 
   } else if (shape === 'circle') {
     const cr = r * 0.9;
     ctx.beginPath();
-    ctx.arc(0, 0, cr, 0, Math.PI * 2);
+    ctx.arc(cx, cy, cr, 0, Math.PI * 2);
     if (fillRgba) {
       ctx.fillStyle = fillRgba;
       ctx.fill();
     }
     ctx.stroke();
   } else {
-    // Authentic Sky octave root: outer diamond with inscribed circle tangent to all 4 sides
     const d = r * 1.24;
     const cr = d / Math.SQRT2;
     ctx.beginPath();
-    ctx.moveTo(0, -d);
-    ctx.lineTo(d, 0);
-    ctx.lineTo(0, d);
-    ctx.lineTo(-d, 0);
+    ctx.moveTo(cx, cy - d);
+    ctx.lineTo(cx + d, cy);
+    ctx.lineTo(cx, cy + d);
+    ctx.lineTo(cx - d, cy);
     ctx.closePath();
     if (fillRgba) {
       ctx.fillStyle = fillRgba;
@@ -148,15 +148,102 @@ function drawSkySymbol(ctx, shape, cx, cy, r, strokeStyle, fillRgba, lineWidth, 
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(0, 0, cr, 0, Math.PI * 2);
+    ctx.arc(cx, cy, cr, 0, Math.PI * 2);
     ctx.stroke();
   }
-  ctx.restore();
+}
+
+function drawIdleTile(ctx, x, y, cell, radius, keyShape, labelText, labelFont) {
+  const cx = x + cell * 0.5;
+  const cy = y + cell * 0.5;
+
+  roundRectPath(ctx, x, y, cell, cell, radius);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+  ctx.fill();
+  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+  ctx.stroke();
+
+  const symColor = keyShape === 'root'
+    ? 'rgba(241, 245, 249, 0.88)'
+    : 'rgba(226, 232, 240, 0.68)';
+  drawSkySymbol(ctx, keyShape, cx, cy, cell * 0.32, symColor, null, Math.max(1.5, cell * 0.038));
+
+  if (labelText) {
+    ctx.font = labelFont;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.78)';
+    ctx.fillText(labelText, cx, cy + 0.5);
+  }
+}
+
+function getOrBuildStaticBoardCache(canvas, width, height, dpr, layout, mergedMode, singleLayerColor, showKeyLabels, keyLabels) {
+  if (typeof document === 'undefined' || !canvas) return null;
+  const pw = Math.max(1, Math.round(width * dpr));
+  const ph = Math.max(1, Math.round(height * dpr));
+  const activeLabels = Array.isArray(keyLabels) && keyLabels.length > 0 ? keyLabels : QWERTY_LABELS;
+  const labelsSig = showKeyLabels ? activeLabels.join('') : '0';
+  const sig = `${pw}x${ph}@${dpr}|${layout.cols}x${layout.rows}:${layout.keyCount}|${mergedMode ? 1 : 0}|${singleLayerColor || ''}|${labelsSig}`;
+
+  let entry = staticBoardCache.get(canvas);
+  if (entry && entry.sig === sig) {
+    return entry.offCanvas;
+  }
+
+  const offCanvas = entry?.offCanvas || document.createElement('canvas');
+  if (offCanvas.width !== pw || offCanvas.height !== ph) {
+    offCanvas.width = pw;
+    offCanvas.height = ph;
+  }
+  const offCtx = offCanvas.getContext('2d');
+  if (!offCtx) return null;
+
+  offCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  offCtx.clearRect(0, 0, width, height);
+
+  const { cell, gap, offsetX, offsetY } = computeGridMetrics(width, height, layout.cols, layout.rows);
+  const radius = cell * 0.22;
+  const labelFont = `600 ${Math.max(10, Math.round(cell * 0.22))}px "Inter", "JetBrains Mono", sans-serif`;
+
+  for (let k = 0; k < layout.keyCount; k++) {
+    const row = Math.floor(k / layout.cols);
+    const col = k % layout.cols;
+    const x = offsetX + col * (cell + gap);
+    const y = offsetY + row * (cell + gap);
+    const keyShape = KEY_SHAPES[k < KEY_SHAPES.length ? k : (k % KEY_SHAPES.length)];
+    const labelText = (showKeyLabels && k < activeLabels.length) ? activeLabels[k] : '';
+    drawIdleTile(offCtx, x, y, cell, radius, keyShape, labelText, labelFont);
+  }
+
+  staticBoardCache.set(canvas, { offCanvas, sig });
+  return offCanvas;
+}
+
+function insertNearestApproach(bucket, entry) {
+  if (bucket.length < MAX_APPROACH_RINGS_PER_KEY) {
+    bucket.push(entry);
+    if (bucket.length === 2 && bucket[1].dtMs < bucket[0].dtMs) {
+      const tmp = bucket[0];
+      bucket[0] = bucket[1];
+      bucket[1] = tmp;
+    }
+    return;
+  }
+  // Keep only the 2 nearest approaching rings so dense trills never spam stacked strokes
+  if (entry.dtMs < bucket[bucket.length - 1].dtMs) {
+    bucket[bucket.length - 1] = entry;
+    if (bucket[1].dtMs < bucket[0].dtMs) {
+      const tmp = bucket[0];
+      bucket[0] = bucket[1];
+      bucket[1] = tmp;
+    }
+  }
 }
 
 export function renderSkyBoardToContext(ctx, width, height, options) {
   const {
-    notesWindow,
+    notesWindow = [],
     showApproach,
     approachWindowMs,
     hitFadeMs,
@@ -176,21 +263,22 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
     composerOverlay = null,
     practiceMode = false,
     particlesEnabled = false,
+    baseBlitted = false,
     nowPerf = performance.now()
   } = options;
 
   const { cols, rows, keyCount } = resolveBoardGridLayout(boardShape, adaptBoardShape, maxKeyUsed, mergedMode);
   const { cell, gap, offsetX, offsetY } = computeGridMetrics(width, height, cols, rows);
   const radius = cell * 0.22;
+  const activeLabels = Array.isArray(keyLabels) && keyLabels.length > 0 ? keyLabels : QWERTY_LABELS;
+  const labelFont = `600 ${Math.max(10, Math.round(cell * 0.22))}px "Inter", "JetBrains Mono", sans-serif`;
 
   for (let k = 0; k < keyCount; k++) {
     approachesBuckets[k].length = 0;
     hitsBuckets[k].length = 0;
     holdsBuckets[k].length = 0;
   }
-  const approaches = approachesBuckets;
-  const hits = hitsBuckets;
-  const holds = holdsBuckets;
+
   let waitingHeldFlags = null;
   if (practiceMode) {
     waitingHeldBuf.fill(0, 0, keyCount);
@@ -209,21 +297,21 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
     const isHeldNote = layerSustains && item.note.isHeld && item.note.durationMs >= 150;
 
     if (item.dtMs > 0 && item.dtMs <= approachWindowMs) {
-      let apEntry = approachObjPool[apPoolIdx];
-      if (!apEntry) {
-        apEntry = { dtMs: 0, layer: null, isHeldNote: false };
-        approachObjPool[apPoolIdx] = apEntry;
+      if (showApproach) {
+        let apEntry = approachObjPool[apPoolIdx];
+        if (!apEntry) {
+          apEntry = { dtMs: 0, layer: null, isHeldNote: false };
+          approachObjPool[apPoolIdx] = apEntry;
+        }
+        apPoolIdx++;
+        apEntry.dtMs = item.dtMs;
+        apEntry.layer = item.layer;
+        apEntry.isHeldNote = isHeldNote;
+        insertNearestApproach(approachesBuckets[k], apEntry);
       }
-      apPoolIdx++;
-      apEntry.dtMs = item.dtMs;
-      apEntry.layer = item.layer;
-      apEntry.isHeldNote = isHeldNote;
-      approaches[k].push(apEntry);
     } else if (item.dtMs <= 0) {
       const elapsedMs = -item.dtMs;
       if (practiceMode) {
-        // In Practice Mode, timeline notes never auto-trigger hit flashes or active hold rings.
-        // Only record if a currently waiting target note expects sustain so we can show a subtle guide.
         if (isHeldNote && elapsedMs <= item.note.durationMs && waitingHeldFlags) {
           waitingHeldFlags[k] = 1;
         }
@@ -242,10 +330,10 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
         holdEntry.targetDurationMs = item.note.durationMs;
         holdEntry.isLive = false;
         holdEntry.layer = item.layer;
-        holds[k].push(holdEntry);
+        holdsBuckets[k].push(holdEntry);
       }
       if (elapsedMs <= hitFadeMs) {
-        hits[k].push(item);
+        hitsBuckets[k].push(item);
       }
     }
   }
@@ -268,7 +356,7 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
         hitObj.layer.color = flash.color;
         hitObj.layer.rgb = flash.rgb;
         hitObj.layer.icon = flash.icon || 'border';
-        hits[k].push(hitObj);
+        hitsBuckets[k].push(hitObj);
       }
     }
   }
@@ -281,7 +369,14 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
       const liveProgress = Math.max(0.03, Math.min(1, elapsedMs / targetMs));
       let liveHoldEntry = holdObjPool[holdPoolIdx];
       if (!liveHoldEntry) {
-        liveHoldEntry = { progress: 0, elapsedMs: 0, targetDurationMs: 0, isLive: true, layer: null, _liveLayer: { color: '', rgb: null, icon: 'border', index: -2 } };
+        liveHoldEntry = {
+          progress: 0,
+          elapsedMs: 0,
+          targetDurationMs: 0,
+          isLive: true,
+          layer: null,
+          _liveLayer: { color: '', rgb: null, icon: 'border', index: -2 }
+        };
         holdObjPool[holdPoolIdx] = liveHoldEntry;
       }
       if (!liveHoldEntry._liveLayer) {
@@ -296,16 +391,14 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
       liveHoldEntry._liveLayer.rgb = lh.rgb;
       liveHoldEntry._liveLayer.icon = lh.icon || 'border';
       liveHoldEntry.layer = liveHoldEntry._liveLayer;
-      if (!mergedMode && holds[k].length > 0) {
-        // Avoid stacked duplicate rings on single-layer board: sync live user hold directly as primary progress arc
-        holds[k][0] = liveHoldEntry;
+      if (!mergedMode && holdsBuckets[k].length > 0) {
+        holdsBuckets[k][0] = liveHoldEntry;
       } else {
-        holds[k].push(liveHoldEntry);
+        holdsBuckets[k].push(liveHoldEntry);
       }
     }
   }
 
-  const defaultColor = singleLayerColor || '#7dd3fc';
   const defaultRgb = singleLayerRgb || DEFAULT_ACCENT_RGB;
   let waitingSet = null;
   if (waitingKeys && waitingKeys.length > 0) {
@@ -320,541 +413,369 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
     nextWaitSet = nextWaitingKeySetScratch;
   }
 
-  let chordCount = 0;
-  let chordRgb = defaultRgb;
+  const holdPulse = 0.78 + 0.1 * Math.sin(nowPerf * 0.007);
+  const waitBreath = 0.55 + 0.45 * Math.sin(nowPerf * 0.0055);
+  const symLineW = Math.max(1.5, cell * 0.038);
+  const symRadius = cell * 0.32;
 
   for (let k = 0; k < keyCount; k++) {
-    const row = Math.floor(k / cols);
-    const col = k % cols;
-    const x = offsetX + col * (cell + gap);
-    const y = offsetY + row * (cell + gap);
-    const cx = x + cell / 2;
-    const cy = y + cell / 2;
-
-    const keyHits = hits[k];
-    const keyHolds = holds[k];
-    const keyApproaches = approaches[k];
+    const keyHits = hitsBuckets[k];
+    const keyHolds = holdsBuckets[k];
+    const keyApproaches = approachesBuckets[k];
     const isWaitingTarget = Boolean(waitingSet && waitingSet.has(k));
     const isNextPreview = Boolean(!isWaitingTarget && nextWaitSet && nextWaitSet.has(k));
     const compOnsetHold = composerOverlay?.onsetHolds?.get(k) || 0;
     const isCompOnset = compOnsetHold > 0;
     const isCompSustained = Boolean(!isCompOnset && composerOverlay?.sustainedKeys?.has(k));
     const compOtherColors = composerOverlay?.otherLayerColors?.get(k) || null;
-    const shapeIdx = k < KEY_SHAPES.length ? k : (k % KEY_SHAPES.length);
-    const keyShape = KEY_SHAPES[shapeIdx];
 
-    let maxIntensity = 0;
-    let primaryColor = defaultColor;
-    let primaryRgb = defaultRgb;
-    let freshestStrikeMs = Infinity;
+    const hasKeyTileOverlay =
+      keyHits.length > 0 ||
+      keyHolds.length > 0 ||
+      isWaitingTarget ||
+      isNextPreview ||
+      isCompOnset ||
+      isCompSustained ||
+      Boolean(compOtherColors && compOtherColors.length > 0);
 
-    for (let h = 0; h < keyHits.length; h++) {
-      const hitAge = Math.abs(keyHits[h].dtMs);
-      if (!keyHits[h].isRelease && hitAge < freshestStrikeMs) {
-        freshestStrikeMs = hitAge;
+    if (baseBlitted && !hasKeyTileOverlay && keyApproaches.length === 0) {
+      continue;
+    }
+
+    const row = Math.floor(k / cols);
+    const col = k % cols;
+    const x = offsetX + col * (cell + gap);
+    const y = offsetY + row * (cell + gap);
+    const cx = x + cell * 0.5;
+    const cy = y + cell * 0.5;
+    const keyShape = KEY_SHAPES[k < KEY_SHAPES.length ? k : (k % KEY_SHAPES.length)];
+    const labelText = (showKeyLabels && k < activeLabels.length) ? activeLabels[k] : '';
+
+    if (!hasKeyTileOverlay) {
+      if (!baseBlitted) {
+        drawIdleTile(ctx, x, y, cell, radius, keyShape, labelText, labelFont);
       }
-      const p = 1 - hitAge / hitFadeMs;
-      const eased = p * p;
-      if (eased >= maxIntensity) {
-        maxIntensity = eased;
-        primaryColor = keyHits[h].layer.color;
-        primaryRgb = keyHits[h].layer.rgb || defaultRgb;
-      }
-    }
-
-    let isHolding = false;
-    if (keyHolds.length > 0) {
-      isHolding = true;
-      if (keyHolds[0].elapsedMs < freshestStrikeMs) {
-        freshestStrikeMs = keyHolds[0].elapsedMs;
-      }
-      const pulse = 0.78 + 0.14 * Math.sin(nowPerf * 0.008);
-      if (pulse > maxIntensity) {
-        maxIntensity = pulse;
-        primaryColor = keyHolds[0].layer.color;
-        primaryRgb = keyHolds[0].layer.rgb || defaultRgb;
-      }
-    }
-
-    if (maxIntensity > 0.28 && chordCount < 15) {
-      chordXs[chordCount] = cx;
-      chordYs[chordCount] = cy;
-      chordAlphas[chordCount] = Math.min(1, maxIntensity);
-      chordRgb = primaryRgb;
-      chordCount++;
-    }
-
-    // Authentic Sky vertical-axis 180-degree flip + tactile spring pop on note strike
-    let flipScaleX = 1;
-    let strikeT = -1;
-    let springPop = 0;
-    if (freshestStrikeMs < FLIP_DURATION_MS) {
-      strikeT = Math.max(0, Math.min(1, freshestStrikeMs / FLIP_DURATION_MS));
-      const easedFlip = 1 - Math.pow(1 - strikeT, 3);
-      flipScaleX = Math.max(0.08, Math.abs(Math.cos(Math.PI * easedFlip)));
-      springPop = 0.068 * Math.sin(Math.PI * Math.pow(strikeT, 0.62)) * (1 - strikeT * 0.35);
-    }
-
-    const scale = 1 + springPop + maxIntensity * (isHolding ? 0.036 : 0.03);
-    const hasTileScale = Math.abs(scale - 1) > 0.002;
-    if (hasTileScale) {
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.scale(scale, scale);
-      ctx.translate(-cx, -cy);
-    }
-
-    // Subtle soft outer glow behind active tiles
-    if (particlesEnabled && maxIntensity > 0.18) {
-      ctx.save();
-      const haloR = cell * (0.66 + 0.14 * maxIntensity);
-      const halo = ctx.createRadialGradient(cx, cy, cell * 0.14, cx, cy, haloR);
-      halo.addColorStop(0, rgba(primaryRgb, 0.3 * maxIntensity));
-      halo.addColorStop(1, rgba(primaryRgb, 0));
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(cx, cy, haloR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Base tile
-    roundRectPath(ctx, x, y, cell, cell, radius);
-    if (maxIntensity > 0.01) {
-      const grad = ctx.createRadialGradient(cx, cy, cell * 0.06, cx, cy, cell * 0.74);
-      grad.addColorStop(0, rgba(primaryRgb, (isHolding ? 0.58 : 0.5) * maxIntensity));
-      grad.addColorStop(1, rgba(primaryRgb, (isHolding ? 0.2 : 0.12) * maxIntensity));
-      ctx.fillStyle = grad;
-      ctx.fill();
-    } else if (isCompOnset) {
-      const grad = ctx.createRadialGradient(cx, cy, cell * 0.08, cx, cy, cell * 0.72);
-      grad.addColorStop(0, rgba(defaultRgb, 0.34));
-      grad.addColorStop(1, rgba(defaultRgb, 0.14));
-      ctx.fillStyle = grad;
-      ctx.fill();
-    } else if (isCompSustained) {
-      ctx.fillStyle = rgba(defaultRgb, 0.12);
-      ctx.fill();
-    } else if (isWaitingTarget) {
-      const waitBreath = 0.55 + 0.45 * Math.sin(nowPerf * 0.0055);
-      ctx.fillStyle = `rgba(253, 224, 71, ${(0.12 + 0.1 * waitBreath).toFixed(3)})`;
-      ctx.fill();
-    } else if (isNextPreview) {
-      ctx.fillStyle = 'rgba(125, 211, 252, 0.08)';
-      ctx.fill();
     } else {
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      let maxIntensity = 0;
+      let primaryRgb = defaultRgb;
+      let freshestStrikeMs = Infinity;
+      let freshestRippleProg = -1;
+      let freshestRippleRgb = defaultRgb;
+
+      for (let h = 0; h < keyHits.length; h++) {
+        const hitItem = keyHits[h];
+        const hitAge = Math.abs(hitItem.dtMs);
+        if (!hitItem.isRelease && hitAge < freshestStrikeMs) {
+          freshestStrikeMs = hitAge;
+          freshestRippleProg = hitAge / hitFadeMs;
+          freshestRippleRgb = hitItem.layer.rgb || defaultRgb;
+        }
+        const p = 1 - hitAge / hitFadeMs;
+        const eased = p * p;
+        if (eased >= maxIntensity) {
+          maxIntensity = eased;
+          primaryRgb = hitItem.layer.rgb || defaultRgb;
+        }
+      }
+
+      const isHolding = keyHolds.length > 0;
+      if (isHolding) {
+        if (keyHolds[0].elapsedMs < freshestStrikeMs) {
+          freshestStrikeMs = keyHolds[0].elapsedMs;
+        }
+        if (holdPulse > maxIntensity) {
+          maxIntensity = holdPulse;
+          primaryRgb = keyHolds[0].layer.rgb || defaultRgb;
+        }
+      }
+
+      let popScale = 1;
+      if (freshestStrikeMs < POP_DURATION_MS) {
+        const st = freshestStrikeMs / POP_DURATION_MS;
+        popScale += 0.045 * Math.sin(Math.PI * st) * (1 - st * 0.35);
+      } else if (maxIntensity > 0.02) {
+        popScale += maxIntensity * 0.02;
+      }
+
+      const drawCell = cell * popScale;
+      const drawX = cx - drawCell * 0.5;
+      const drawY = cy - drawCell * 0.5;
+      const drawRad = radius * popScale;
+
+      // Soft flat outer glow pad behind active tiles (zero gradient / shadowBlur)
+      if (maxIntensity > 0.08) {
+        const pad = Math.max(3, cell * 0.075 * maxIntensity);
+        roundRectPath(ctx, drawX - pad, drawY - pad, drawCell + pad * 2, drawCell + pad * 2, drawRad + pad * 0.7);
+        ctx.fillStyle = rgba(primaryRgb, 0.2 * maxIntensity);
+        ctx.fill();
+      }
+
+      // Opaque dark base underneath when scaling over cached base tile
+      roundRectPath(ctx, drawX, drawY, drawCell, drawCell, drawRad);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
       ctx.fill();
-    }
 
-    // 3D specular light sheen sweeping across tile during vertical-axis flip
-    if (strikeT >= 0 && strikeT < 1) {
-      const sheenAlpha = 0.34 * Math.sin(Math.PI * strikeT);
-      if (sheenAlpha > 0.02) {
-        ctx.save();
-        roundRectPath(ctx, x, y, cell, cell, radius);
-        ctx.clip();
-        const sweepX = x + cell * (-0.3 + strikeT * 1.6);
-        const bandW = cell * 0.44;
-        const sheen = ctx.createLinearGradient(sweepX - bandW, y, sweepX + bandW, y + cell * 0.35);
-        sheen.addColorStop(0, 'rgba(255, 255, 255, 0)');
-        sheen.addColorStop(0.5, `rgba(255, 255, 255, ${sheenAlpha.toFixed(3)})`);
-        sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        ctx.fillStyle = sheen;
-        ctx.fillRect(x, y, cell, cell);
-        ctx.restore();
+      // Dynamic tile tint fill
+      if (maxIntensity > 0.008) {
+        ctx.fillStyle = rgba(primaryRgb, (isHolding ? 0.5 : 0.44) * maxIntensity);
+        ctx.fill();
+      } else if (isCompOnset) {
+        ctx.fillStyle = rgba(defaultRgb, 0.28);
+        ctx.fill();
+      } else if (isCompSustained) {
+        ctx.fillStyle = rgba(defaultRgb, 0.14);
+        ctx.fill();
+      } else if (isWaitingTarget) {
+        ctx.fillStyle = `rgba(253, 224, 71, ${(0.12 + 0.1 * waitBreath).toFixed(3)})`;
+        ctx.fill();
+      } else if (isNextPreview) {
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.09)';
+        ctx.fill();
       }
-    }
 
-    // Tile border
-    roundRectPath(ctx, x, y, cell, cell, radius);
-    if (isCompOnset && maxIntensity <= 0.05) {
-      ctx.lineWidth = Math.max(2, cell * 0.045);
-      ctx.strokeStyle = rgba(defaultRgb, 0.92);
-      ctx.stroke();
-    } else if (isCompSustained && maxIntensity <= 0.05) {
-      ctx.save();
-      ctx.setLineDash([Math.max(4, cell * 0.08), Math.max(3, cell * 0.06)]);
-      ctx.lineWidth = Math.max(1.6, cell * 0.036);
-      ctx.strokeStyle = rgba(defaultRgb, 0.74);
-      ctx.stroke();
-      ctx.restore();
-    } else if (isWaitingTarget && maxIntensity <= 0.05) {
-      const waitPulse = 0.62 + 0.36 * Math.sin(nowPerf * 0.0055);
-      ctx.lineWidth = Math.max(2.1, cell * 0.048);
-      ctx.strokeStyle = `rgba(253, 224, 71, ${waitPulse.toFixed(3)})`;
-      ctx.stroke();
-    } else if (isNextPreview && maxIntensity <= 0.05) {
-      ctx.save();
-      ctx.setLineDash([Math.max(3, cell * 0.06), Math.max(3, cell * 0.06)]);
-      ctx.lineWidth = 1.25;
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.42)';
-      ctx.stroke();
-      ctx.restore();
-    } else {
-      ctx.lineWidth = maxIntensity > 0.05 ? Math.max(1.6, cell * 0.042) : 1.1;
-      ctx.strokeStyle = maxIntensity > 0.05
-        ? rgba(primaryRgb, 0.42 + 0.58 * maxIntensity)
-        : 'rgba(148, 163, 184, 0.2)';
-      ctx.stroke();
-    }
-
-    // Subtle dashed hold hint on waiting sustain targets in Practice Mode
-    if (practiceMode && isWaitingTarget && maxIntensity <= 0.05 && waitingHeldFlags && waitingHeldFlags[k]) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, cy, cell * 0.43, 0, Math.PI * 2);
-      ctx.setLineDash([Math.max(4, cell * 0.08), Math.max(3, cell * 0.06)]);
-      ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
-      ctx.lineWidth = Math.max(1.5, cell * 0.032);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Authentic Sky geometric symbol (with vertical-axis flip on hit)
-    const symRadius = cell * 0.32;
-    const symColor = (maxIntensity > 0.08 || isCompOnset)
-      ? '#f8fafc'
-      : isWaitingTarget
-        ? '#fde047'
-        : isCompSustained
-          ? rgba(defaultRgb, 0.88)
-          : (keyShape === 'root' ? 'rgba(241, 245, 249, 0.88)' : 'rgba(226, 232, 240, 0.68)');
-    const fillRgba = maxIntensity > 0.08
-      ? rgba(primaryRgb, 0.28 * maxIntensity)
-      : (isCompOnset ? rgba(defaultRgb, 0.2) : null);
-    drawSkySymbol(
-      ctx,
-      keyShape,
-      cx,
-      cy,
-      symRadius,
-      symColor,
-      fillRgba,
-      Math.max(1.5, cell * 0.038),
-      flipScaleX
-    );
-
-    // Centered key label inside symbol (authentic Sky PC / Sheet Editor style)
-    const activeLabels = Array.isArray(keyLabels) && keyLabels.length > 0 ? keyLabels : QWERTY_LABELS;
-    if (showKeyLabels && k < activeLabels.length) {
-      ctx.save();
-      ctx.translate(cx, cy);
-      if (flipScaleX !== 1) {
-        ctx.scale(Math.max(0.18, flipScaleX), 1);
+      // Dynamic tile border
+      if (isCompOnset && maxIntensity <= 0.05) {
+        ctx.lineWidth = Math.max(2, cell * 0.045);
+        ctx.strokeStyle = rgba(defaultRgb, 0.92);
+        ctx.stroke();
+      } else if (isCompSustained && maxIntensity <= 0.05) {
+        ctx.setLineDash(DASH_SUSTAIN);
+        ctx.lineWidth = Math.max(1.6, cell * 0.036);
+        ctx.strokeStyle = rgba(defaultRgb, 0.74);
+        ctx.stroke();
+        ctx.setLineDash(DASH_NONE);
+      } else if (isWaitingTarget && maxIntensity <= 0.05) {
+        ctx.setLineDash(DASH_SUSTAIN);
+        ctx.lineWidth = Math.max(2.1, cell * 0.048);
+        ctx.strokeStyle = `rgba(253, 224, 71, ${(0.62 + 0.36 * waitBreath).toFixed(3)})`;
+        ctx.stroke();
+        ctx.setLineDash(DASH_NONE);
+      } else if (isNextPreview && maxIntensity <= 0.05) {
+        ctx.setLineDash(DASH_PREVIEW);
+        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.45)';
+        ctx.stroke();
+        ctx.setLineDash(DASH_NONE);
+      } else if (maxIntensity > 0.05) {
+        ctx.lineWidth = Math.max(1.6, cell * 0.042);
+        ctx.strokeStyle = rgba(primaryRgb, 0.45 + 0.55 * maxIntensity);
+        ctx.stroke();
+      } else {
+        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+        ctx.stroke();
       }
-      ctx.font = `600 ${Math.max(10, Math.round(cell * 0.22))}px "Inter", "JetBrains Mono", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = maxIntensity > 0.12
+
+      // Practice wait sustain hint ring
+      if (practiceMode && isWaitingTarget && maxIntensity <= 0.05 && waitingHeldFlags && waitingHeldFlags[k]) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, cell * 0.43, 0, Math.PI * 2);
+        ctx.setLineDash(DASH_SUSTAIN);
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
+        ctx.lineWidth = Math.max(1.5, cell * 0.032);
+        ctx.stroke();
+        ctx.setLineDash(DASH_NONE);
+      }
+
+      // Sky geometric symbol
+      const symColor = (maxIntensity > 0.08 || isCompOnset)
         ? '#ffffff'
         : isWaitingTarget
-          ? '#fef08a'
-          : 'rgba(241, 245, 249, 0.78)';
-      ctx.fillText(activeLabels[k], 0, 0.5);
-      ctx.restore();
-    }
+          ? '#fde047'
+          : isCompSustained
+            ? rgba(defaultRgb, 0.88)
+            : (keyShape === 'root' ? 'rgba(241, 245, 249, 0.88)' : 'rgba(226, 232, 240, 0.68)');
+      const fillRgba = maxIntensity > 0.08
+        ? rgba(primaryRgb, 0.34 * maxIntensity)
+        : (isCompOnset ? rgba(defaultRgb, 0.2) : null);
+      drawSkySymbol(ctx, keyShape, cx, cy, symRadius * popScale, symColor, fillRgba, symLineW);
 
-    if (mergedMode && (keyHits.length > 0 || keyHolds.length > 0)) {
-      mergedSeenLayers.clear();
-      let badgeIdx = 0;
-      let combLen = 0;
-      for (let hi = 0; hi < keyHolds.length; hi++) {
-        let slot = mergedCombinedPool[combLen];
-        if (!slot) { slot = { layer: null, p: 0 }; mergedCombinedPool[combLen] = slot; }
-        slot.layer = keyHolds[hi].layer;
-        slot.p = 0.95;
-        combLen++;
+      if (labelText) {
+        ctx.font = labelFont;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = maxIntensity > 0.12
+          ? '#ffffff'
+          : isWaitingTarget
+            ? '#fef08a'
+            : 'rgba(241, 245, 249, 0.78)';
+        ctx.fillText(labelText, cx, cy + 0.5);
       }
-      for (let hi = 0; hi < keyHits.length; hi++) {
-        let slot = mergedCombinedPool[combLen];
-        if (!slot) { slot = { layer: null, p: 0 }; mergedCombinedPool[combLen] = slot; }
-        slot.layer = keyHits[hi].layer;
-        slot.p = Math.max(0, 1 - Math.abs(keyHits[hi].dtMs) / hitFadeMs);
-        combLen++;
-      }
-      for (let c = 0; c < combLen; c++) {
-        const hitLayer = mergedCombinedPool[c].layer;
-        if (mergedSeenLayers.has(hitLayer.index)) continue;
-        mergedSeenLayers.add(hitLayer.index);
-        const p = mergedCombinedPool[c].p;
-        const colRgb = hitLayer.rgb || defaultRgb;
 
-        ctx.save();
-        ctx.strokeStyle = rgba(colRgb, 0.92 * p);
-        ctx.fillStyle = rgba(colRgb, 0.92 * p);
-        if (hitLayer.icon === 'border') {
-          const inset = 3 + badgeIdx * 2.5;
-          roundRectPath(ctx, x + inset, y + inset, cell - inset * 2, cell - inset * 2, Math.max(4, radius - inset));
-          ctx.lineWidth = Math.max(2, cell * 0.045);
-          ctx.stroke();
-        } else if (hitLayer.icon === 'line') {
-          const barW = cell * 0.54;
-          const barY = y + cell - 6 - badgeIdx * 4;
-          ctx.lineWidth = Math.max(2.5, cell * 0.055);
-          ctx.lineCap = 'round';
+      // Merged mode per-layer icon markers
+      if (mergedMode && (keyHits.length > 0 || keyHolds.length > 0)) {
+        mergedSeenLayers.clear();
+        let badgeIdx = 0;
+        let combLen = 0;
+        for (let hi = 0; hi < keyHolds.length; hi++) {
+          let slot = mergedCombinedPool[combLen];
+          if (!slot) { slot = { layer: null, p: 0 }; mergedCombinedPool[combLen] = slot; }
+          slot.layer = keyHolds[hi].layer;
+          slot.p = 0.95;
+          combLen++;
+        }
+        for (let hi = 0; hi < keyHits.length; hi++) {
+          let slot = mergedCombinedPool[combLen];
+          if (!slot) { slot = { layer: null, p: 0 }; mergedCombinedPool[combLen] = slot; }
+          slot.layer = keyHits[hi].layer;
+          slot.p = Math.max(0, 1 - Math.abs(keyHits[hi].dtMs) / hitFadeMs);
+          combLen++;
+        }
+        for (let c = 0; c < combLen; c++) {
+          const hitLayer = mergedCombinedPool[c].layer;
+          if (mergedSeenLayers.has(hitLayer.index)) continue;
+          mergedSeenLayers.add(hitLayer.index);
+          const p = mergedCombinedPool[c].p;
+          const colRgb = hitLayer.rgb || defaultRgb;
+
+          ctx.strokeStyle = rgba(colRgb, 0.92 * p);
+          ctx.fillStyle = rgba(colRgb, 0.92 * p);
+          if (hitLayer.icon === 'border') {
+            const inset = 3 + badgeIdx * 2.5;
+            roundRectPath(ctx, drawX + inset, drawY + inset, drawCell - inset * 2, drawCell - inset * 2, Math.max(4, drawRad - inset));
+            ctx.lineWidth = Math.max(2, cell * 0.045);
+            ctx.stroke();
+          } else if (hitLayer.icon === 'line') {
+            const barW = drawCell * 0.54;
+            const barY = drawY + drawCell - 6 - badgeIdx * 4;
+            ctx.lineWidth = Math.max(2.5, cell * 0.055);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(cx - barW * 0.5, barY);
+            ctx.lineTo(cx + barW * 0.5, barY);
+            ctx.stroke();
+          } else if (hitLayer.icon === 'circle') {
+            const dotR = Math.max(3.2, cell * 0.068);
+            const dotX = drawX + drawCell - 8 - badgeIdx * (dotR * 2.3);
+            const dotY = drawY + 8;
+            ctx.beginPath();
+            ctx.arc(dotX, dotY, dotR, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          badgeIdx++;
+        }
+      }
+
+      // Composer overlays: sustain xN badge + harmony corner dots
+      if (isCompOnset && compOnsetHold >= 2 && cell >= 36) {
+        ctx.fillStyle = rgba(defaultRgb, 0.96);
+        ctx.font = `700 ${Math.max(9.5, Math.round(cell * 0.16))}px "JetBrains Mono", monospace`;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'top';
+        ctx.fillText(`x${compOnsetHold}`, drawX + drawCell - 6, drawY + 5);
+      }
+      if (compOtherColors && compOtherColors.length > 0 && cell >= 32) {
+        const dotR = Math.max(2.6, cell * 0.048);
+        const maxDots = Math.min(4, compOtherColors.length);
+        for (let di = 0; di < maxDots; di++) {
           ctx.beginPath();
-          ctx.moveTo(cx - barW / 2, barY);
-          ctx.lineTo(cx + barW / 2, barY);
-          ctx.stroke();
-        } else if (hitLayer.icon === 'circle') {
-          const dotR = Math.max(3.2, cell * 0.068);
-          const dotX = x + cell - 8 - badgeIdx * (dotR * 2.3);
-          const dotY = y + 8;
-          ctx.beginPath();
-          ctx.arc(dotX, dotY, dotR, 0, Math.PI * 2);
+          ctx.arc(drawX + 8 + di * (dotR * 2.5), drawY + drawCell - 8, dotR, 0, Math.PI * 2);
+          ctx.fillStyle = rgba(compOtherColors[di], 0.92);
           ctx.fill();
         }
-        ctx.restore();
-        badgeIdx++;
       }
-    }
 
-    // Composer Sky Nightly overlays: sustain xN badge + multi-layer harmony corner dots
-    if (isCompOnset && compOnsetHold >= 2 && cell >= 36) {
-      ctx.save();
-      ctx.fillStyle = rgba(defaultRgb, 0.96);
-      ctx.font = `700 ${Math.max(9.5, Math.round(cell * 0.16))}px "JetBrains Mono", monospace`;
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'top';
-      ctx.fillText(`x${compOnsetHold}`, x + cell - 6, y + 5);
-      ctx.restore();
-    }
-    if (compOtherColors && compOtherColors.length > 0 && cell >= 32) {
-      ctx.save();
-      const dotR = Math.max(2.6, cell * 0.048);
-      const maxDots = Math.min(4, compOtherColors.length);
-      for (let di = 0; di < maxDots; di++) {
-        ctx.beginPath();
-        ctx.arc(x + 8 + di * (dotR * 2.5), y + cell - 8, dotR, 0, Math.PI * 2);
-        ctx.fillStyle = rgba(compOtherColors[di], 0.92);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
+      // Sustain Hold Progress Arc (track + progress arc + leading dot)
+      if (isHolding) {
+        const maxArcs = mergedMode ? Math.min(2, keyHolds.length) : 1;
+        const startAng = -Math.PI * 0.5;
+        for (let hi = 0; hi < maxArcs; hi++) {
+          const hold = keyHolds[hi];
+          const arcR = cell * (0.43 - hi * 0.055);
+          const colRgb = hold.layer.rgb || defaultRgb;
+          const clampedProgress = Math.max(0, Math.min(1, hold.progress));
+          const endAng = startAng + Math.PI * 2 * clampedProgress;
+          const coreW = Math.max(2.2, cell * 0.055);
 
-    if (hasTileScale) {
-      ctx.restore();
-    }
-
-    // Hold Progress Arc + Subtle Breath Ring (zero shadowBlur for high FPS on weak GPUs)
-    if (keyHolds.length > 0) {
-      for (let hi = 0; hi < keyHolds.length; hi++) {
-        const hold = keyHolds[hi];
-        const arcR = cell * (0.43 - hi * 0.05);
-        const colRgb = hold.layer.rgb || defaultRgb;
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(cx, cy, arcR, 0, Math.PI * 2);
-        ctx.strokeStyle = rgba(colRgb, 0.22);
-        ctx.lineWidth = Math.max(2.2, cell * 0.055);
-        ctx.stroke();
-
-        const startAng = -Math.PI / 2;
-        const clampedProgress = Math.max(0, Math.min(1, hold.progress));
-        const endAng = startAng + Math.PI * 2 * clampedProgress;
-        const coreW = Math.max(2.6, cell * 0.062);
-
-        ctx.beginPath();
-        ctx.arc(cx, cy, arcR, startAng, endAng);
-        ctx.lineCap = 'round';
-        ctx.strokeStyle = rgba(colRgb, 0.26);
-        ctx.lineWidth = coreW * 2.1;
-        ctx.stroke();
-
-        ctx.strokeStyle = rgba(colRgb, 0.96);
-        ctx.lineWidth = coreW;
-        ctx.stroke();
-
-        // Luminous leading-edge starlight bead tracking sustain progress
-        const tipX = cx + Math.cos(endAng) * arcR;
-        const tipY = cy + Math.sin(endAng) * arcR;
-        ctx.beginPath();
-        ctx.arc(tipX, tipY, Math.max(2.6, cell * 0.056), 0, Math.PI * 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.fill();
-
-        const waveCycle = (hold.elapsedMs % 620) / 620;
-        const waveR = cell * (0.38 + waveCycle * 0.34);
-        const waveAlpha = (1 - waveCycle) * 0.42;
-        ctx.beginPath();
-        ctx.arc(cx, cy, waveR, 0, Math.PI * 2);
-        ctx.strokeStyle = rgba(colRgb, waveAlpha);
-        ctx.lineWidth = Math.max(1.2, cell * 0.028);
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-
-    // Shape-Matched Sky Resonance Shockwave (Diamond / Twin Circle / Octave Root Starlight Burst)
-    for (let h = 0; h < keyHits.length; h++) {
-      if (keyHits[h].isRelease) continue;
-      const progress = Math.abs(keyHits[h].dtMs) / hitFadeMs;
-      if (progress < 0 || progress > 1) continue;
-      const eased = 1 - Math.pow(1 - progress, 2.2);
-      const alpha = (1 - progress) * (1 - progress) * 0.78;
-      const hitRgb = keyHits[h].layer.rgb || defaultRgb;
-      const lw = Math.max(1.4, cell * 0.04 * (1 - progress * 0.55));
-
-      ctx.save();
-      ctx.strokeStyle = rgba(hitRgb, alpha);
-      ctx.lineWidth = lw;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-
-      if (keyShape === 'diamond') {
-        const d = cell * (0.42 + eased * 0.46);
-        ctx.beginPath();
-        ctx.moveTo(cx, cy - d);
-        ctx.lineTo(cx + d, cy);
-        ctx.lineTo(cx, cy + d);
-        ctx.lineTo(cx - d, cy);
-        ctx.closePath();
-        ctx.stroke();
-      } else if (keyShape === 'root') {
-        // Octave root grand resonance: expanding diamond + inscribed circle + 4 cardinal starlight flares
-        const d = cell * (0.44 + eased * 0.48);
-        ctx.beginPath();
-        ctx.moveTo(cx, cy - d);
-        ctx.lineTo(cx + d, cy);
-        ctx.lineTo(cx, cy + d);
-        ctx.lineTo(cx - d, cy);
-        ctx.closePath();
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.arc(cx, cy, d / Math.SQRT2, 0, Math.PI * 2);
-        ctx.strokeStyle = rgba(hitRgb, alpha * 0.62);
-        ctx.lineWidth = lw * 0.8;
-        ctx.stroke();
-
-        if (particlesEnabled) {
-          const rayStart = cell * (0.34 + eased * 0.16);
-          const rayEnd = cell * (0.52 + eased * 0.46);
           ctx.beginPath();
-          ctx.moveTo(cx, cy - rayStart);
-          ctx.lineTo(cx, cy - rayEnd);
-          ctx.moveTo(cx, cy + rayStart);
-          ctx.lineTo(cx, cy + rayEnd);
-          ctx.moveTo(cx - rayStart, cy);
-          ctx.lineTo(cx - rayEnd, cy);
-          ctx.moveTo(cx + rayStart, cy);
-          ctx.lineTo(cx + rayEnd, cy);
-          ctx.strokeStyle = `rgba(255, 255, 255, ${(alpha * 0.72).toFixed(3)})`;
-          ctx.lineWidth = Math.max(1.2, cell * 0.028 * (1 - progress * 0.6));
+          ctx.arc(cx, cy, arcR, 0, Math.PI * 2);
+          ctx.strokeStyle = rgba(colRgb, 0.22);
+          ctx.lineWidth = coreW;
           ctx.stroke();
-        }
-      } else {
-        // Circle key: twin harmonic water-rings
-        const r1 = cell * (0.36 + eased * 0.44);
-        ctx.beginPath();
-        ctx.arc(cx, cy, r1, 0, Math.PI * 2);
-        ctx.stroke();
 
-        if (progress > 0.12) {
-          const p2 = (progress - 0.12) / 0.88;
-          const r2 = cell * (0.32 + p2 * 0.34);
           ctx.beginPath();
-          ctx.arc(cx, cy, r2, 0, Math.PI * 2);
-          ctx.strokeStyle = rgba(hitRgb, (1 - p2) * (1 - p2) * 0.44);
-          ctx.lineWidth = lw * 0.7;
+          ctx.arc(cx, cy, arcR, startAng, endAng);
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = rgba(colRgb, 0.95);
+          ctx.lineWidth = coreW;
+          ctx.stroke();
+
+          const tipX = cx + Math.cos(endAng) * arcR;
+          const tipY = cy + Math.sin(endAng) * arcR;
+          ctx.beginPath();
+          ctx.arc(tipX, tipY, Math.max(2.4, cell * 0.048), 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+        }
+      }
+
+      // Single clean shape-matched hit ripple (gated by particlesEnabled)
+      if (particlesEnabled && freshestRippleProg >= 0 && freshestRippleProg < 1 && maxIntensity > 0.02) {
+        const eased = 1 - Math.pow(1 - freshestRippleProg, 2);
+        const alpha = (1 - freshestRippleProg) * 0.55;
+        ctx.strokeStyle = rgba(freshestRippleRgb, alpha);
+        ctx.lineWidth = Math.max(1.3, cell * 0.032 * (1 - freshestRippleProg * 0.5));
+        if (keyShape === 'circle') {
+          const r = symRadius * (0.95 + eased * 0.7);
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          const d = symRadius * (1.08 + eased * 0.72);
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - d);
+          ctx.lineTo(cx + d, cy);
+          ctx.lineTo(cx, cy + d);
+          ctx.lineTo(cx - d, cy);
+          ctx.closePath();
           ctx.stroke();
         }
       }
-      ctx.restore();
     }
 
-    // Approach Circles
+    // Approach rings (max 2 nearest per key)
     if (showApproach && keyApproaches.length > 0) {
+      const startR = cell * 0.62;
+      const endR = cell * 0.34;
+      const lineW = Math.max(1.5, cell * 0.034);
       for (let a = 0; a < keyApproaches.length; a++) {
         const ap = keyApproaches[a];
         const ratio = ap.dtMs / approachWindowMs;
-        const startR = cell * 0.66;
-        const endR = cell * 0.34;
         const currR = endR + (startR - endR) * ratio;
-        const alpha = (1 - ratio) * 0.85 + 0.1;
+        const alpha = (1 - ratio) * 0.82 + 0.12;
         const apRgb = ap.layer.rgb || defaultRgb;
 
-        ctx.save();
         ctx.strokeStyle = rgba(apRgb, alpha);
-        ctx.lineWidth = Math.max(1.5, cell * 0.036);
-        if (mergedMode && ap.layer.icon === 'line') {
-          ctx.setLineDash([Math.max(4, cell * 0.09), Math.max(3, cell * 0.06)]);
-        } else if (mergedMode && ap.layer.icon === 'border') {
-          const s = currR * 1.7;
-          roundRectPath(ctx, cx - s / 2, cy - s / 2, s, s, s * 0.24);
+        ctx.lineWidth = lineW;
+
+        if (mergedMode && ap.layer.icon === 'border') {
+          const s = currR * 1.65;
+          roundRectPath(ctx, cx - s * 0.5, cy - s * 0.5, s, s, s * 0.24);
           ctx.stroke();
-          if (ap.isHeldNote) {
-            const s2 = s + Math.max(5, cell * 0.11);
-            ctx.strokeStyle = rgba(apRgb, alpha * 0.55);
-            roundRectPath(ctx, cx - s2 / 2, cy - s2 / 2, s2, s2, s2 * 0.24);
-            ctx.stroke();
-          }
-          ctx.restore();
           continue;
         }
-
+        if (mergedMode && ap.layer.icon === 'line') {
+          ctx.setLineDash(DASH_LINE_ICON);
+        }
         ctx.beginPath();
         ctx.arc(cx, cy, currR, 0, Math.PI * 2);
         ctx.stroke();
-
-        if (ap.isHeldNote) {
-          ctx.beginPath();
-          ctx.arc(cx, cy, currR + Math.max(3.5, cell * 0.075), 0, Math.PI * 2);
-          ctx.strokeStyle = rgba(apRgb, alpha * 0.52);
-          ctx.lineWidth = Math.max(1.2, cell * 0.025);
-          ctx.stroke();
+        if (mergedMode && ap.layer.icon === 'line') {
+          ctx.setLineDash(DASH_NONE);
         }
-        ctx.restore();
       }
     }
-  }
-
-  // Harmonic Chord Constellation Threads (connect simultaneously ringing keys with luminous starlight threads)
-  if (particlesEnabled && chordCount >= 2) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.lineCap = 'round';
-    for (let i = 0; i < chordCount - 1; i++) {
-      const x1 = chordXs[i];
-      const y1 = chordYs[i];
-      const x2 = chordXs[i + 1];
-      const y2 = chordYs[i + 1];
-      const pairAlpha = Math.min(chordAlphas[i], chordAlphas[i + 1]);
-      if (pairAlpha <= 0.15) continue;
-
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.strokeStyle = rgba(chordRgb, 0.34 * pairAlpha);
-      ctx.lineWidth = Math.max(1.2, cell * 0.026);
-      ctx.stroke();
-
-      // Delicate starlight glint at constellation thread midpoint
-      const mx = (x1 + x2) * 0.5;
-      const my = (y1 + y2) * 0.5;
-      const glintR = Math.max(2, cell * 0.045 * pairAlpha);
-      ctx.beginPath();
-      ctx.moveTo(mx - glintR, my);
-      ctx.lineTo(mx + glintR, my);
-      ctx.moveTo(mx, my - glintR);
-      ctx.lineTo(mx, my + glintR);
-      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.55 * pairAlpha).toFixed(3)})`;
-      ctx.lineWidth = Math.max(1, cell * 0.018);
-      ctx.stroke();
-    }
-    ctx.restore();
   }
 }
 
 export function renderSkyBoard(canvas, options) {
-  const { cols, rows, keyCount } = resolveBoardGridLayout(
+  const layout = resolveBoardGridLayout(
     options.boardShape,
     options.adaptBoardShape,
     options.maxKeyUsed,
     options.mergedMode
   );
+  const { cols, rows, keyCount } = layout;
   if (canvas._gridCols !== cols || canvas._gridRows !== rows || canvas._gridKeyCount !== keyCount) {
     canvas._gridCols = cols;
     canvas._gridRows = rows;
@@ -866,7 +787,7 @@ export function renderSkyBoard(canvas, options) {
 
   const prep = canvasManager.prepareCanvas(canvas);
   if (!prep) return;
-  const { ctx, width, height, resized } = prep;
+  const { ctx, width, height, dpr, resized } = prep;
 
   const hasDynamic =
     Boolean(options.notesWindow && options.notesWindow.length > 0) ||
@@ -876,11 +797,12 @@ export function renderSkyBoard(canvas, options) {
     Boolean(options.nextWaitingKeys && options.nextWaitingKeys.length > 0) ||
     Boolean(options.composerOverlay);
 
+  const labelSig = options.showKeyLabels
+    ? (Array.isArray(options.keyLabels) && options.keyLabels.length > 0 ? options.keyLabels[0] : '1')
+    : '0';
+  const staticSig = `${cols}x${rows}:${keyCount}:${options.mergedMode ? 1 : 0}:${options.singleLayerColor || ''}:${labelSig}`;
+
   if (!hasDynamic) {
-    const labelSig = options.showKeyLabels
-      ? (Array.isArray(options.keyLabels) && options.keyLabels.length > 0 ? options.keyLabels[0] : '1')
-      : '0';
-    const staticSig = `${cols}x${rows}:${keyCount}:${options.mergedMode ? 1 : 0}:${options.singleLayerColor || ''}:${labelSig}`;
     if (!resized && canvas._staticSig === staticSig) {
       return;
     }
@@ -890,5 +812,25 @@ export function renderSkyBoard(canvas, options) {
   }
 
   ctx.clearRect(0, 0, width, height);
+
+  const cachedBase = getOrBuildStaticBoardCache(
+    canvas,
+    width,
+    height,
+    dpr || 1,
+    layout,
+    Boolean(options.mergedMode),
+    options.singleLayerColor || '',
+    Boolean(options.showKeyLabels),
+    options.keyLabels
+  );
+
+  if (cachedBase) {
+    ctx.drawImage(cachedBase, 0, 0, width, height);
+    if (!hasDynamic) return;
+    renderSkyBoardToContext(ctx, width, height, { ...options, baseBlitted: true });
+    return;
+  }
+
   renderSkyBoardToContext(ctx, width, height, options);
 }

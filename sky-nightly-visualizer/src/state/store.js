@@ -144,6 +144,8 @@ export const store = createStore({
   phonePanelCollapsed: false,
   videoResolution: '1080p',
   videoFps: 30,
+  fpsLimit: 60,
+  language: 'auto',
   lyrics: [],
   currentLyricText: '',
 
