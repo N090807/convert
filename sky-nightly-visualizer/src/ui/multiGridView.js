@@ -9,7 +9,7 @@ import { resolveBuiltinInstrument } from '../config/instruments.js';
 import { isSongMultiPitch, recommendInstrumentsForLayer } from '../audio/instrumentRecommender.js';
 import { canvasManager } from '../renderer/canvasManager.js';
 import { drawLayerIconBadgeSVG } from '../renderer/skyBoardRenderer.js';
-import { store } from '../state/store.js';
+import { store, getEffectiveViewMode } from '../state/store.js';
 import { svgIcon, setButtonIconText } from './icons.js';
 import { openLayerInfoPopover } from './layerInfoPopover.js';
 
@@ -122,8 +122,8 @@ export class MultiGridView {
     store.on('samples:updated', () => this.refreshInstrumentDropdowns());
     store.on('focus:changed', () => this.applyFocus());
     store.on('settings:changed', () => this.refreshCanvasDpr());
-    store.on('view:changed', ({ viewMode }) => {
-      this.containerEl.classList.toggle('hidden', viewMode !== 'multi');
+    store.on('view:changed', () => {
+      this.containerEl.classList.toggle('hidden', getEffectiveViewMode() !== 'multi');
     });
   }
 
@@ -456,7 +456,7 @@ export class MultiGridView {
     });
 
     this.applyFocus();
-    this.containerEl.classList.toggle('hidden', store.getState().viewMode !== 'multi');
+    this.containerEl.classList.toggle('hidden', getEffectiveViewMode() !== 'multi');
   }
 
   applyFocus() {

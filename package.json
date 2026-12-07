@@ -1,0 +1,16 @@
+{
+  "name": "sky-composer-workspace",
+  "version": "2.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "npm --prefix sky-nightly-visualizer run dev",
+    "check": "npm --prefix sky-nightly-visualizer run check",
+    "test": "npm --prefix sky-nightly-visualizer test",
+    "build": "npm --prefix sky-nightly-visualizer run build",
+    "preview": "npm --prefix sky-nightly-visualizer run preview",
+    "verify": "npm --prefix sky-nightly-visualizer run verify"
+  }
+}

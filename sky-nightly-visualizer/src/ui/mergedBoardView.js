@@ -5,7 +5,7 @@
 import { isSongMultiPitch } from '../audio/instrumentRecommender.js';
 import { canvasManager } from '../renderer/canvasManager.js';
 import { drawLayerIconBadgeSVG } from '../renderer/skyBoardRenderer.js';
-import { store } from '../state/store.js';
+import { store, getEffectiveViewMode } from '../state/store.js';
 import {
   PITCH_NAMES,
   getLayerMaxVol,
@@ -43,8 +43,8 @@ export class MergedBoardView {
     store.on('layer:updated', ({ index }) => this.syncChip(index));
     store.on('layers:reset', () => this.syncAll());
     store.on('samples:updated', () => this.refreshInstrumentDropdowns());
-    store.on('view:changed', ({ viewMode }) => {
-      this.viewEl.classList.toggle('hidden', viewMode !== 'merged');
+    store.on('view:changed', () => {
+      this.viewEl.classList.toggle('hidden', getEffectiveViewMode() !== 'merged');
     });
   }
 
@@ -213,7 +213,7 @@ export class MergedBoardView {
       this.syncChip(idx);
     });
 
-    this.viewEl.classList.toggle('hidden', store.getState().viewMode !== 'merged');
+    this.viewEl.classList.toggle('hidden', getEffectiveViewMode() !== 'merged');
   }
 
   refreshInstrumentDropdowns() {

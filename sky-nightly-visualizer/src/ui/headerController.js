@@ -96,8 +96,6 @@ export class HeaderController {
     this.el.fileMenuBtn?.setAttribute('aria-expanded', 'false');
     closeAnimated(this.el.settingsPopover, 145);
     this.el.settingsMenuBtn?.setAttribute('aria-expanded', 'false');
-    closeAnimated(this.el.presentMenuDropdown, 145);
-    this.el.presentMenuBtn?.setAttribute('aria-expanded', 'false');
     this.actions.closePlaylistPopover?.();
   }
 
@@ -105,7 +103,6 @@ export class HeaderController {
     return (
       isElementOpen(this.el.fileMenuDropdown) ||
       isElementOpen(this.el.settingsPopover) ||
-      isElementOpen(this.el.presentMenuDropdown) ||
       Boolean(this.actions.hasOpenPlaylistPopover?.())
     );
   }
@@ -189,24 +186,6 @@ export class HeaderController {
         positionSidebarFlyout(this.el.fileMenuBtn, this.el.fileMenuDropdown);
       }
     });
-
-    if (this.el.presentMenuBtn && this.el.presentMenuDropdown) {
-      this.el.presentMenuBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const willOpen = !isElementOpen(this.el.presentMenuDropdown);
-        this.actions.closeHeaderMenus?.();
-        if (willOpen) {
-          openAnimated(this.el.presentMenuDropdown);
-          this.el.presentMenuBtn.setAttribute('aria-expanded', 'true');
-        }
-      });
-
-      this.el.presentMenuDropdown.addEventListener('click', (e) => {
-        if (e.target.closest('button.menu-item')) {
-          this.closeAllMenus();
-        }
-      });
-    }
 
     this.el.settingsMenuBtn.addEventListener('click', (e) => {
       e.stopPropagation();

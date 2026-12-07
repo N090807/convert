@@ -4,6 +4,7 @@ body.practice-active #multiGrid,
 body.practice-active #mergedView,
 body.practice-active #emptyState,
 body.practice-active #focusBar,
+body.practice-active #stageNoteStripWrap,
 body.practice-active .controls-dock {
   display: none !important;
 }

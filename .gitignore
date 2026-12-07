@@ -1,12 +1,20 @@
+# Dependencies & build outputs
 node_modules/
-sky-nightly-visualizer/node_modules/
-sky-nightly-visualizer/dist/
+**/node_modules/
+dist/
+**/dist/
+.vite/
+**/.vite/
+coverage/
+
+# Local / scratch / env / OS
 _ai_cut/
 .env
 .env.*
 !.env.example
 __pycache__/
 *.pyc
+*.tsbuildinfo
+*.log
 .DS_Store
 Thumbs.db
-*.log

@@ -1885,6 +1885,9 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
     const instHigh = spec.baseMidi + rootSemi + spec.keySemitones[spec.keySemitones.length - 1];
 
     const pitched = qNotes.filter((n) => n.channel !== 9);
+    if (pitched.length === 0) {
+      throw new Error('Chế độ Solo 15 phím cần ít nhất 1 track giai điệu (không phải bộ gõ).');
+    }
     const melNotes = pitched.filter((n) => n.role === 'melody');
     const { shiftByIdx, shiftedPhrases } = viterbiPhraseOctaveShifts(melNotes, instLow, instHigh);
     phraseOctaveShifts = shiftedPhrases;

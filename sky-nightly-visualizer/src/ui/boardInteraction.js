@@ -6,7 +6,7 @@
 
 import { getKeyboardLayout } from '../config/skyConstants.js';
 import { hitTestSkyKey } from '../renderer/skyBoardRenderer.js';
-import { store } from '../state/store.js';
+import { store, getEffectiveViewMode } from '../state/store.js';
 
 export class BoardInteractionManager {
   constructor(engine) {
@@ -162,7 +162,7 @@ export class BoardInteractionManager {
     const layer = state.song.layers[layerIdx];
     if (!layer) return true;
 
-    const isMerged = state.viewMode === 'merged';
+    const isMerged = getEffectiveViewMode(state) === 'merged';
     const maps = state.practiceActive
       ? { liveHolds: this.practiceLiveHolds, manualFlashes: this.practiceManualFlashes }
       : (isMerged

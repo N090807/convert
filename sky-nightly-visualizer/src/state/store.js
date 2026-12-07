@@ -2,6 +2,8 @@
  * Lightweight Reactive State Store + EventBus.
  */
 
+import { reportRuntimeError } from '../utils/errorBoundary.js';
+
 export function createStore(initialState) {
   let state = { ...initialState };
   const listeners = new Map();
@@ -21,7 +23,11 @@ export function createStore(initialState) {
     const set = listeners.get(event);
     if (!set) return;
     for (const handler of [...set]) {
-      handler(payload, state);
+      try {
+        handler(payload, state);
+      } catch (err) {
+        reportRuntimeError(`store:${event}`, err);
+      }
     }
   }
 
@@ -132,7 +138,6 @@ export const store = createStore({
   phoneShowProgress: true,
   phoneHideMuted: true,
   phoneShowBorder: true,
-  phoneSafeZone: false,
   phoneFontScale: 100,
   phoneBoardScale: 100,
   phoneCustomSubtitle: '',
@@ -156,3 +161,12 @@ export const store = createStore({
   // Cached timeline bitmap
   timelineBitmap: null
 });
+
+/**
+ * Resolve effective board layout view mode.
+ * Single-layer / Solo songs always render in 'multi' card layout (preserving user's saved multi-layer viewMode preference).
+ */
+export function getEffectiveViewMode(state = store.getState()) {
+  if (!state?.song || state.song.layers.length <= 1) return 'multi';
+  return state.viewMode === 'merged' ? 'merged' : 'multi';
+}

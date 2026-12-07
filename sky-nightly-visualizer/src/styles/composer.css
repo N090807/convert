@@ -4,6 +4,7 @@ body.composer-active #multiGrid,
 body.composer-active #mergedView,
 body.composer-active #emptyState,
 body.composer-active #focusBar,
+body.composer-active #stageNoteStripWrap,
 body.composer-active #practiceStudio,
 body.composer-active .controls-dock {
   display: none !important;

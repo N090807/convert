@@ -9,7 +9,7 @@
 
 import { SKY_THEMES } from '../config/skyConstants.js';
 import { canvasManager } from '../renderer/canvasManager.js';
-import { store } from '../state/store.js';
+import { store, getEffectiveViewMode } from '../state/store.js';
 import { saveSettings } from '../state/persistence.js';
 import { showToast } from '../ui/toast.js';
 import { setButtonIconText } from '../ui/icons.js';
@@ -229,7 +229,7 @@ export class PhoneStudioController {
 
   syncViewBtnLabel() {
     if (!this.el.phoneViewBtn) return;
-    const isMulti = store.getState().viewMode === 'multi';
+    const isMulti = getEffectiveViewMode() === 'multi';
     setButtonIconText(
       this.el.phoneViewBtn,
       isMulti ? 'grid' : 'merged',

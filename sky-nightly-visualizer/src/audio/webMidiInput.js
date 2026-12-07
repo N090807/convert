@@ -5,7 +5,7 @@
 
 import { INSTRUMENT_BASE_MIDI, resolveBuiltinInstrument } from '../config/instruments.js';
 import { midiToSkyKey } from '../parser/skysheetParser.js';
-import { store } from '../state/store.js';
+import { store, getEffectiveViewMode } from '../state/store.js';
 
 export class WebMidiInput {
   constructor(engine, interaction) {
@@ -73,7 +73,7 @@ export class WebMidiInput {
         layer.semitone + (state.transposeSemitones || 0)
       );
 
-      const isMerged = state.viewMode === 'merged';
+      const isMerged = getEffectiveViewMode(state) === 'merged';
       const maps = state.practiceActive
         ? { liveHolds: this.interaction.practiceLiveHolds, manualFlashes: this.interaction.practiceManualFlashes }
         : (isMerged

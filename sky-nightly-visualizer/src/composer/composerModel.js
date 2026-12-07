@@ -389,7 +389,7 @@ export function importSkysheetToComposerDoc(rawJson, parsedSong = null) {
 /**
  * Compile ComposerDoc to strict Hybrid (v3 + v5) JSON satisfying INV-1..INV-8.
  */
-export function compileComposerDocToHybrid(doc, startOffsetMs = 100) {
+export function compileComposerDocToHybrid(doc, startOffsetMs = 100, { preserveSolo = false } = {}) {
   const bpm = Math.max(40, Math.min(400, Number(doc.bpm) || 120));
   const cleanBpm = Number.isInteger(bpm) ? bpm : Math.round(bpm * 100) / 100;
   const rootPitch = normalizePitchName(doc.pitch || 'C', 'C');
@@ -439,7 +439,7 @@ export function compileComposerDocToHybrid(doc, startOffsetMs = 100) {
       alias: String(layer.alias || spec.id).trim() || spec.id,
       muted: Boolean(layer.muted),
       reverbOverride: false,
-      solo: Boolean(layer.solo)
+      solo: preserveSolo ? Boolean(layer.solo) : false
     };
     if (spec.variant) {
       instObj.settings = { variant: spec.variant };
@@ -1078,7 +1078,14 @@ export class ComposerHistory {
       layer.volume = Math.max(0, Math.min(200, Math.round(Number(patch.volume) || 0)));
     }
     if (patch.alias !== undefined) layer.alias = String(patch.alias).trim() || layer.name;
-    if (patch.muted !== undefined) layer.muted = Boolean(patch.muted);
+    if (patch.muted !== undefined) {
+      layer.muted = Boolean(patch.muted);
+      if (layer.muted) layer.solo = false;
+    }
+    if (patch.solo !== undefined) {
+      layer.solo = Boolean(patch.solo);
+      if (layer.solo) layer.muted = false;
+    }
     if (patch.visible !== undefined) layer.visible = Boolean(patch.visible);
     return true;
   }

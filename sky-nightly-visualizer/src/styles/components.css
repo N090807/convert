@@ -1448,7 +1448,9 @@ body.free-play-active .multi-grid.cols-1 .layer-sub {
 }
 .stage-note-strip-wrap.hidden,
 body.phone-studio .stage-note-strip-wrap,
-body.clean-mode .stage-note-strip-wrap {
+body.clean-mode .stage-note-strip-wrap,
+body.composer-active .stage-note-strip-wrap,
+body.practice-active .stage-note-strip-wrap {
   display: none !important;
 }
 .stage-note-strip-wrap.panning {

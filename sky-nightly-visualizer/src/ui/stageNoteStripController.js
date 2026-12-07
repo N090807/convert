@@ -78,7 +78,7 @@ export class StageNoteStripController {
     this.frames = [];
     this.lastSong = null;
     this.lastTargetIdx = -1;
-    this.lastFramePerf = 0;
+    this._lastTargetScroll = null;
     this.manualScrollPx = null;
     this.visualScrollPx = null;
     this.velocityPx = 0;
@@ -104,6 +104,15 @@ export class StageNoteStripController {
     return this.visible && this.frames.length > 0;
   }
 
+  isAnimating() {
+    if (!this.visible || this.frames.length === 0) return false;
+    if (this.drag || Math.abs(this.velocityPx) > 0.25 || this.fxPool.activeCount > 0) return true;
+    if (this.manualScrollPx === null && this.visualScrollPx !== null && this._lastTargetScroll !== null) {
+      return Math.abs(this.visualScrollPx - this._lastTargetScroll) > 0.5;
+    }
+    return false;
+  }
+
   syncVisibility() {
     if (!this.wrapEl || !this.canvas) return;
     const s = store.getState();
@@ -119,6 +128,7 @@ export class StageNoteStripController {
     if (layerChanged) {
       this.manualScrollPx = null;
       this.visualScrollPx = null;
+      this._lastTargetScroll = null;
       this.velocityPx = 0;
       this.lastTargetIdx = -1;
       this.fxPool.reset();
@@ -237,11 +247,7 @@ export class StageNoteStripController {
     const layer = state.song?.layers?.[this.activeLayerIdx];
     if (!layer) return;
 
-    const dtMs = this.lastFramePerf > 0
-      ? Math.min(64, Math.max(1, perfNow - this.lastFramePerf))
-      : 16.67;
-    this.lastFramePerf = perfNow;
-    this.fxPool.update(dtMs);
+    const dtMs = this.fxPool.step(perfNow);
 
     const layout = resolveBoardGridLayout(
       layer.boardShape,
@@ -286,10 +292,12 @@ export class StageNoteStripController {
         this.velocityPx *= Math.pow(0.91, dtScale);
         if (Math.abs(this.velocityPx) <= 0.25) this.velocityPx = 0;
       }
+      this._lastTargetScroll = null;
       this.visualScrollPx = this.manualScrollPx;
       renderScrollPx = this.manualScrollPx;
     } else {
       const targetScroll = bounds.autoScrollForIndex(floatIdx);
+      this._lastTargetScroll = targetScroll;
       if (this.visualScrollPx === null || this.engine.isPlaying) {
         this.visualScrollPx = targetScroll;
       } else {

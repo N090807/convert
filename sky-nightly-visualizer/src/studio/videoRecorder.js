@@ -11,7 +11,7 @@ import { isSongMultiPitch } from '../audio/instrumentRecommender.js';
 import { sanitizeExportBaseName, triggerBlobDownload } from '../parser/skysheetExporter.js';
 import { renderSkyBoardToContext } from '../renderer/skyBoardRenderer.js';
 import { drawSpectrumBar } from '../renderer/effectsRenderer.js';
-import { store } from '../state/store.js';
+import { store, getEffectiveViewMode } from '../state/store.js';
 import { showToast } from '../ui/toast.js';
 import { setButtonIconText } from '../ui/icons.js';
 
@@ -388,7 +388,7 @@ export class VideoRecorder {
     // 3. Main Board Area
     const stageH = Math.max(160, h - topY - bottomReserve);
 
-    if (s.viewMode === 'merged') {
+    if (getEffectiveViewMode(s) === 'merged') {
       const audibleIndices = [];
       for (let i = 0; i < s.song.layers.length; i++) {
         if (!s.phoneHideMuted || this.engine.isLayerAudible(i)) {

@@ -33,7 +33,7 @@ import {
 } from './config/skyConstants.js';
 import { getInstrumentDisplayName, isInstrumentSustainable, resolveBuiltinInstrument } from './config/instruments.js';
 import { DEFAULT_ACCENT_RGB } from './config/palette.js';
-import { store } from './state/store.js';
+import { store, getEffectiveViewMode } from './state/store.js';
 import { loadSettings, saveSettings } from './state/persistence.js';
 import { parseSkysheet } from './parser/skysheetParser.js';
 import { MIDI_CONVERSION_STYLES, parseLrc, findActiveLyric } from './parser/midiStyleMeta.js';
@@ -50,7 +50,6 @@ import { renderSongToAudioBlob } from './audio/wavExporter.js';
 import { WebMidiInput } from './audio/webMidiInput.js';
 import { workerClient } from './workers/workerClient.js';
 import { waitNextPaint, yieldToMain } from './utils/asyncYield.js';
-import { fetchWithTimeout } from './utils/safeFetch.js';
 import { initGlobalErrorBoundary, reportRuntimeError } from './utils/errorBoundary.js';
 import { canvasManager } from './renderer/canvasManager.js';
 import { StarfieldRenderer } from './renderer/starfieldRenderer.js';
@@ -651,8 +650,9 @@ function bootstrap() {
     document.body.classList.toggle('single-layer-song', isSingle);
     el.emptyState?.classList.add('hidden');
     el.emptyResumeBtn?.classList.add('hidden');
-    el.multiGrid?.classList.toggle('hidden', cur.viewMode !== 'multi');
-    el.mergedView?.classList.toggle('hidden', cur.viewMode !== 'merged');
+    const activeVm = getEffectiveViewMode(cur);
+    el.multiGrid?.classList.toggle('hidden', activeVm !== 'multi');
+    el.mergedView?.classList.toggle('hidden', activeVm !== 'merged');
     el.controlsDock?.classList.remove('hidden');
     el.controlsDock?.classList.remove('free-play-mode');
     el.freePlayBar?.classList.add('hidden');
@@ -849,7 +849,7 @@ function bootstrap() {
           compareWavActive: false
         }, 'song:loaded', parsed);
         store.emit('midiStyle:changed', { style: activeMidiStyle });
-        const activeVm = parsed.layers.length <= 1 ? 'multi' : store.getState().viewMode;
+        const activeVm = getEffectiveViewMode(store.getState());
         el.emptyResumeBtn?.classList.add('hidden');
         el.multiGrid?.classList.toggle('hidden', activeVm !== 'multi');
         el.mergedView?.classList.toggle('hidden', activeVm !== 'merged');
@@ -983,7 +983,7 @@ function bootstrap() {
       }, 'song:loaded', parsed);
       store.emit('midiStyle:changed', { style: nextStyle });
 
-      const activeVm = parsed.layers.length <= 1 ? 'multi' : store.getState().viewMode;
+      const activeVm = getEffectiveViewMode(store.getState());
       el.multiGrid?.classList.toggle('hidden', activeVm !== 'multi');
       el.mergedView?.classList.toggle('hidden', activeVm !== 'merged');
 
@@ -1256,7 +1256,9 @@ function bootstrap() {
 
     toggleViewMode() {
       if (store.getState().homeViewActive) restoreSongStageIfLoaded();
-      const next = store.getState().viewMode === 'multi' ? 'merged' : 'multi';
+      const cur = store.getState();
+      if (cur.song && cur.song.layers.length <= 1) return;
+      const next = cur.viewMode === 'multi' ? 'merged' : 'multi';
       store.setState({ viewMode: next }, 'view:changed', { viewMode: next });
       saveSettings({ viewMode: next });
     },
@@ -1801,7 +1803,7 @@ function bootstrap() {
   transport = new TransportDock(el, engine, actions);
   const countdown = new CountdownOverlay(el);
   const youtubeHud = new YoutubeHudController(el, engine, actions);
-  const mobileOrientation = new MobileOrientationController(el, youtubeHud);
+  const mobileOrientation = new MobileOrientationController(el);
   const phoneStudio = new PhoneStudioController(el, engine, youtubeHud, countdown, actions);
   const videoRecorder = new VideoRecorder(el, engine, starfield, phoneStudio, countdown, youtubeHud, actions);
   new ShortcutsManager({
@@ -1961,9 +1963,10 @@ function bootstrap() {
   store.on('midiStyle:changed', bumpIdleDirty);
 
   function mainLoop(perfNow) {
+    requestAnimationFrame(mainLoop);
+
     if (typeof document !== 'undefined' && document.hidden && !store.getState().isRecording) {
       lastFramePerf = 0;
-      requestAnimationFrame(mainLoop);
       return;
     }
 
@@ -1991,17 +1994,23 @@ function bootstrap() {
     }
     const heavyFrame = !s.isRecording && (isMobile || emaFrameMs > 25 || (s.speakerSafeMode && (s.song?.layers?.length || 0) >= 8));
     if (!heavyFrame || (frameCount & 1) === 0) {
-      starfield.render(perfNow);
+      try {
+        starfield.render(perfNow);
+      } catch (err) {
+        reportRuntimeError('starfield.render', err);
+      }
     }
 
     if (s.composerActive && composer?.active) {
-      composer.render(perfNow);
-      requestAnimationFrame(mainLoop);
+      try {
+        composer.render(perfNow);
+      } catch (err) {
+        reportRuntimeError('composer.render', err);
+      }
       return;
     }
 
     if (s.homeViewActive && !s.practiceActive && !s.isRecording) {
-      requestAnimationFrame(mainLoop);
       return;
     }
 
@@ -2035,13 +2044,14 @@ function bootstrap() {
         }
       }
 
+      const effectiveVm = getEffectiveViewMode(s);
+
       // Idle frame skip when paused, no live touch/input, and no canvas resize pending
-      const stripMoving = Boolean(stageNoteStrip && (stageNoteStrip.drag || Math.abs(stageNoteStrip.velocityPx) > 0.25));
+      const stripMoving = Boolean(stageNoteStrip?.isAnimating?.());
       const isStaticIdle = !soundActive && !stripMoving && !s.isRecording && !s.practiceActive && !s.song.isFreePlay;
       if (isStaticIdle && !canvasManager.hasAnyDirty()) {
-        const idleSig = `${s.song.name}|${Math.round(nowMs)}|${s.viewMode}|${s.focusLayer}|${s.waitingKeys?.length || 0}|${idleDirtyVersion}`;
+        const idleSig = `${s.song.name}|${Math.round(nowMs)}|${effectiveVm}|${s.focusLayer}|${s.waitingKeys?.length || 0}|${idleDirtyVersion}`;
         if (idleSig === lastIdleSig) {
-          requestAnimationFrame(mainLoop);
           return;
         }
         lastIdleSig = idleSig;
@@ -2121,130 +2131,122 @@ function bootstrap() {
 
       if (s.practiceActive && practice?.active && !s.isRecording) {
         if (stageNoteStrip?.visible) stageNoteStrip.syncVisibility();
-        practice.render(
-          perfNow,
-          nowMs,
-          perLayerNotes[practice.layerIdx] || [],
-          approachScaled,
-          hitScaled,
-          s
-        );
+        try {
+          practice.render(
+            perfNow,
+            nowMs,
+            perLayerNotes[practice.layerIdx] || [],
+            approachScaled,
+            hitScaled,
+            s
+          );
+        } catch (err) {
+          reportRuntimeError('practice.render', err);
+        }
       } else {
         if (!s.isRecording && stageNoteStrip) {
-          stageNoteStrip.render(perfNow, nowMs, s);
+          try {
+            stageNoteStrip.render(perfNow, nowMs, s);
+          } catch (err) {
+            reportRuntimeError('stageNoteStrip.render', err);
+          }
         }
-        if (s.viewMode === 'multi') {
-        for (let l = 0; l < multiGrid.cards.length; l++) {
-          if (s.focusLayer >= 0 && l !== s.focusLayer) continue;
-          const cardObj = multiGrid.cards[l];
-          // Skip expensive 2D draws for cards scrolled completely out of mobile/desktop viewport
-          if (!s.isRecording && s.focusLayer < 0 && !canvasManager.isVisible(cardObj.canvas)) continue;
-          const maps = interaction.getLayerMaps(l);
-          const audible = engine.isLayerAudible(l);
-          const isSingleOrFree = Boolean(s.song.isFreePlay || layerCount === 1 || l === s.focusLayer);
-          const hasLiveTouch = maps.liveHolds.size > 0 || maps.manualFlashes.size > 0;
-          const active = (Boolean(layerIsActive[l]) || hasLiveTouch || isSingleOrFree) && audible;
-          const resting = !active && audible && !isSingleOrFree;
-          if (cardObj._lastActive !== active) {
-            cardObj._lastActive = active;
-            cardObj.cardEl.classList.toggle('active-layer', active);
-          }
-          if (cardObj._lastResting !== resting) {
-            cardObj._lastResting = resting;
-            cardObj.cardEl.classList.toggle('resting', resting);
-          }
+        try {
+          if (effectiveVm === 'multi') {
+            for (let l = 0; l < multiGrid.cards.length; l++) {
+              if (s.focusLayer >= 0 && l !== s.focusLayer) continue;
+              const cardObj = multiGrid.cards[l];
+              // Skip expensive 2D draws for cards scrolled completely out of mobile/desktop viewport
+              if (!s.isRecording && s.focusLayer < 0 && !canvasManager.isVisible(cardObj.canvas)) continue;
+              const maps = interaction.getLayerMaps(l);
+              const audible = engine.isLayerAudible(l);
+              const isSingleOrFree = Boolean(s.song.isFreePlay || layerCount === 1 || l === s.focusLayer);
+              const hasLiveTouch = maps.liveHolds.size > 0 || maps.manualFlashes.size > 0;
+              const active = (Boolean(layerIsActive[l]) || hasLiveTouch || isSingleOrFree) && audible;
+              const resting = !active && audible && !isSingleOrFree;
+              if (cardObj._lastActive !== active) {
+                cardObj._lastActive = active;
+                cardObj.cardEl.classList.toggle('active-layer', active);
+              }
+              if (cardObj._lastResting !== resting) {
+                cardObj._lastResting = resting;
+                cardObj.cardEl.classList.toggle('resting', resting);
+              }
 
-          const layerObj = s.song.layers[l];
-          renderSkyBoard(cardObj.canvas, {
-            notesWindow: perLayerNotes[l],
-            showApproach: s.showApproach,
-            approachWindowMs: approachScaled,
-            hitFadeMs: hitScaled,
-            mergedMode: false,
-            singleLayerColor: layerObj.color,
-            singleLayerRgb: layerObj.rgb,
-            manualFlashes: maps.manualFlashes,
-            liveHolds: maps.liveHolds,
-            globalSustain: engine.globalSustainEnabled,
-            showKeyLabels: s.showKeyLabels,
-            keyLabels: activeKeyLabels,
-            boardShape: layerObj.boardShape,
-            adaptBoardShape: s.adaptBoardShape,
-            maxKeyUsed: layerObj.maxKeyUsed,
-            waitingKeys: l === practiceLayerIdx ? s.waitingKeys : null,
-            practiceMode: l === practiceLayerIdx,
-            particlesEnabled: s.particlesEnabled,
-            nowPerf: perfNow
-          });
-        }
-        } else {
-          const mergedLegendEl = el.mergedLegend;
-          for (let l = 0; l < mergedLegendEl.children.length; l++) {
-            const chipEl = mergedLegendEl.children[l];
-            const audible = engine.isLayerAudible(l);
-            const active = Boolean(layerIsActive[l]) && audible;
-            if (chipEl._lastActive !== active) {
-              chipEl._lastActive = active;
-              chipEl.classList.toggle('active-layer', active);
+              const layerObj = s.song.layers[l];
+              renderSkyBoard(cardObj.canvas, {
+                notesWindow: perLayerNotes[l],
+                showApproach: s.showApproach,
+                approachWindowMs: approachScaled,
+                hitFadeMs: hitScaled,
+                mergedMode: false,
+                singleLayerColor: layerObj.color,
+                singleLayerRgb: layerObj.rgb,
+                manualFlashes: maps.manualFlashes,
+                liveHolds: maps.liveHolds,
+                globalSustain: engine.globalSustainEnabled,
+                showKeyLabels: s.showKeyLabels,
+                keyLabels: activeKeyLabels,
+                boardShape: layerObj.boardShape,
+                adaptBoardShape: s.adaptBoardShape,
+                maxKeyUsed: layerObj.maxKeyUsed,
+                waitingKeys: l === practiceLayerIdx ? s.waitingKeys : null,
+                practiceMode: l === practiceLayerIdx,
+                particlesEnabled: s.particlesEnabled,
+                nowPerf: perfNow
+              });
             }
+          } else {
+            const mergedLegendEl = el.mergedLegend;
+            for (let l = 0; l < mergedLegendEl.children.length; l++) {
+              const chipEl = mergedLegendEl.children[l];
+              const audible = engine.isLayerAudible(l);
+              const active = Boolean(layerIsActive[l]) && audible;
+              if (chipEl._lastActive !== active) {
+                chipEl._lastActive = active;
+                chipEl.classList.toggle('active-layer', active);
+              }
+            }
+            renderSkyBoard(el.mergedCanvas, {
+              notesWindow: mergedNotes,
+              showApproach: s.showApproach,
+              approachWindowMs: approachScaled,
+              hitFadeMs: hitScaled,
+              mergedMode: true,
+              singleLayerColor: '#7dd3fc',
+              manualFlashes: interaction.mergedManualFlashes,
+              liveHolds: interaction.mergedLiveHolds,
+              globalSustain: engine.globalSustainEnabled,
+              showKeyLabels: s.showKeyLabels,
+              keyLabels: activeKeyLabels,
+              waitingKeys: s.waitingKeys,
+              particlesEnabled: s.particlesEnabled,
+              nowPerf: perfNow
+            });
           }
-          renderSkyBoard(el.mergedCanvas, {
-            notesWindow: mergedNotes,
-            showApproach: s.showApproach,
-            approachWindowMs: approachScaled,
-            hitFadeMs: hitScaled,
-            mergedMode: true,
-            singleLayerColor: '#7dd3fc',
-            manualFlashes: interaction.mergedManualFlashes,
-            liveHolds: interaction.mergedLiveHolds,
-            globalSustain: engine.globalSustainEnabled,
-            showKeyLabels: s.showKeyLabels,
-            keyLabels: activeKeyLabels,
-            waitingKeys: s.waitingKeys,
-            particlesEnabled: s.particlesEnabled,
-            nowPerf: perfNow
-          });
+        } catch (err) {
+          reportRuntimeError('board.render', err);
         }
       }
 
       if (s.isRecording) {
-        videoRecorder.renderCompositeFrame(perfNow, nowMs, {
-          perLayerNotes,
-          mergedNotes,
-          layerIsActive,
-          approachScaled,
-          hitScaled,
-          interaction
-        });
+        try {
+          videoRecorder.renderCompositeFrame(perfNow, nowMs, {
+            perLayerNotes,
+            mergedNotes,
+            layerIsActive,
+            approachScaled,
+            hitScaled,
+            interaction
+          });
+        } catch (err) {
+          reportRuntimeError('videoRecorder.render', err);
+        }
       }
-    }
-
-    requestAnimationFrame(mainLoop);
-  }
-
-  async function tryAutoLoadDefaultSong() {
-    if (location.protocol === 'file:') return;
-    const candidates = [
-      './by The Caretaker_Arr. Sam Cao - Its Just a Burning Memory_freepitch_pro.json',
-      encodeURI('./by The Caretaker_Arr. Sam Cao - Its Just a Burning Memory_freepitch_pro.json'),
-      './Luvsic × Night × Fireflies × And you.json',
-      encodeURI('./Luvsic × Night × Fireflies × And you.json')
-    ];
-    for (const url of candidates) {
-      try {
-        const res = await fetchWithTimeout(url, { timeoutMs: 8000, retries: 0 });
-        if (!res.ok) continue;
-        const ct = res.headers.get('content-type') || '';
-        if (!ct.includes('json')) continue;
-        const data = await res.json();
-        await actions.loadSkysheetData(data, 'default', { skipLibrarySave: true });
-        return;
-      } catch (_) { }
     }
   }
 
   requestAnimationFrame(mainLoop);
-  tryAutoLoadDefaultSong();
 }
 
 bootstrap();

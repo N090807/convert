@@ -39,6 +39,10 @@ jobs:
         working-directory: sky-nightly-visualizer
         run: npm run check
 
+      - name: Run unit & integration tests
+        working-directory: sky-nightly-visualizer
+        run: npm test
+
       - name: Build production site
         working-directory: sky-nightly-visualizer
         run: npm run build

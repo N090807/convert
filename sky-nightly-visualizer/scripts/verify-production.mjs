@@ -1,7 +1,8 @@
 /**
  * Production-Ready Automated Quality Gate for Sky Nightly Visualizer.
  * Verifies DOM ID parity, SVG-only UI (0 emoji), A11y aria-labels, CSP/link security,
- * static PWA/SEO assets, case-sensitive instrument files (Linux/GitHub Pages), and clean console.
+ * static PWA/SEO assets, case-sensitive instrument/background files (Linux/GitHub Pages),
+ * clean console, ES module import/export graph, controller DOM refs, and class method parity.
  */
 
 import fs from 'node:fs';
@@ -146,9 +147,11 @@ check(
 
 // 8. No leftover console.log() calls in src/
 const jsFiles = walkFiles(SRC_DIR, ['.js']);
+const cssFiles = walkFiles(SRC_DIR, ['.css']);
+const jsTextMap = new Map(jsFiles.map((f) => [path.normalize(f), fs.readFileSync(f, 'utf8')]));
+
 const consoleLogHits = [];
-for (const file of jsFiles) {
-  const txt = fs.readFileSync(file, 'utf8');
+for (const [file, txt] of jsTextMap) {
   if (/\bconsole\.log\s*\(/.test(txt)) {
     consoleLogHits.push(path.relative(ROOT_DIR, file));
   }
@@ -157,6 +160,146 @@ check(
   consoleLogHits.length === 0,
   `Code cleanliness: 0 console.log() across ${jsFiles.length} source modules`,
   `Leftover console.log() found in: ${consoleLogHits.join(', ')}`
+);
+
+// 9. ES Module Import/Export & Orphan File Parity across src/
+const exportMap = new Map();
+for (const [file, txt] of jsTextMap) {
+  const exps = new Set();
+  for (const m of txt.matchAll(/export\s+(?:async\s+)?(?:function|class|const|let|var)\s+([A-Za-z0-9_$]+)/g)) {
+    exps.add(m[1]);
+  }
+  for (const m of txt.matchAll(/export\s*\{([^}]+)\}/g)) {
+    for (const part of m[1].split(',')) {
+      const asM = part.trim().split(/\s+as\s+/);
+      const name = (asM[1] || asM[0]).trim();
+      if (name) exps.add(name);
+    }
+  }
+  if (/export\s+default\b/.test(txt)) exps.add('default');
+  exportMap.set(file, exps);
+}
+
+const graphErrors = [];
+const reachableJs = new Set([
+  path.normalize(path.join(SRC_DIR, 'main.js')),
+  path.normalize(path.join(SRC_DIR, 'workers/processingWorker.js'))
+]);
+
+for (const [file, txt] of jsTextMap) {
+  for (const m of txt.matchAll(/import\s+([\s\S]*?)\s+from\s+['"]([^'"]+)['"]/g)) {
+    const clause = m[1].trim();
+    const spec = m[2];
+    if (!spec.startsWith('.')) continue;
+    const target = path.normalize(path.resolve(path.dirname(file), spec));
+    if (!fs.existsSync(target)) {
+      graphErrors.push(`${path.relative(SRC_DIR, file)} -> missing file ${spec}`);
+      continue;
+    }
+    if (target.endsWith('.js')) reachableJs.add(target);
+    const targetExps = exportMap.get(target);
+    const braceM = clause.match(/\{([\s\S]*?)\}/);
+    if (braceM && targetExps) {
+      for (const part of braceM[1].split(',')) {
+        const orig = part.trim().split(/\s+as\s+/)[0].trim();
+        if (orig && !targetExps.has(orig)) {
+          graphErrors.push(`${path.relative(SRC_DIR, file)} -> missing export '${orig}' in ${spec}`);
+        }
+      }
+    }
+  }
+  for (const m of txt.matchAll(/(?:import|new URL)\(\s*['"]([^'"]+)['"]/g)) {
+    const spec = m[1];
+    if (!spec.startsWith('.')) continue;
+    const target = path.normalize(path.resolve(path.dirname(file), spec));
+    if (!fs.existsSync(target)) {
+      graphErrors.push(`${path.relative(SRC_DIR, file)} -> missing dynamic/URL target ${spec}`);
+    } else if (target.endsWith('.js')) {
+      reachableJs.add(target);
+    }
+  }
+}
+
+const orphanJs = [...jsTextMap.keys()]
+  .filter((f) => !reachableJs.has(f))
+  .map((f) => path.relative(SRC_DIR, f));
+const importedCss = new Set(
+  [...mainJs.matchAll(/import\s+['"]([^'"]+\.css)['"]/g)].map((m) => path.normalize(path.resolve(SRC_DIR, m[1])))
+);
+const orphanCss = cssFiles
+  .map((f) => path.normalize(f))
+  .filter((f) => !importedCss.has(f))
+  .map((f) => path.relative(SRC_DIR, f));
+const allModuleIssues = [
+  ...graphErrors,
+  ...orphanJs.map((f) => `orphan JS: ${f}`),
+  ...orphanCss.map((f) => `orphan CSS: ${f}`)
+];
+check(
+  allModuleIssues.length === 0,
+  `Module graph parity: ${jsFiles.length} JS & ${cssFiles.length} CSS modules verified (0 broken imports, 0 orphans)`,
+  `Module graph issues: ${allModuleIssues.slice(0, 10).join(' | ')}`
+);
+
+// 10. Controller this.el.* Reference Parity vs gatherElements() in src/main.js
+const gatheredKeys = new Set([...mainJs.matchAll(/^\s*([A-Za-z0-9_$]+):\s*byId\(/gm)].map((m) => m[1]));
+const staleElRefs = new Set();
+for (const [file, txt] of jsTextMap) {
+  for (const m of txt.matchAll(/\bthis\.el\.([A-Za-z0-9_$]+)/g)) {
+    const prop = m[1];
+    if (!gatheredKeys.has(prop)) {
+      staleElRefs.add(`${path.relative(SRC_DIR, file)} -> this.el.${prop}`);
+    }
+  }
+}
+check(
+  staleElRefs.size === 0,
+  `Controller DOM refs: all this.el.* keys match gatherElements() (0 stale refs)`,
+  `Stale controller this.el.* refs: ${[...staleElRefs].join(', ')}`
+);
+
+// 11. Core Singleton & Class Method Parity (prevents missing-method runtime crashes like fxPool.update)
+function extractClassMembers(relFile) {
+  const txt = jsTextMap.get(path.normalize(path.join(SRC_DIR, relFile))) || '';
+  const members = new Set();
+  for (const m of txt.matchAll(/^\s*(?:(?:async|get|set)\s+)?([A-Za-z0-9_$]+)\s*\([^)]*\)\s*\{/gm)) {
+    const name = m[1];
+    if (!['if', 'for', 'while', 'switch', 'catch', 'function', 'constructor'].includes(name)) {
+      members.add(name);
+    }
+  }
+  for (const m of txt.matchAll(/\bthis\.([A-Za-z0-9_$]+)\s*=/g)) {
+    members.add(m[1]);
+  }
+  return members;
+}
+
+const ARRAY_PROPS = new Set(['length', 'find', 'findIndex', 'filter', 'map', 'forEach', 'some', 'every', 'slice']);
+const methodSpecs = [
+  { re: /\b(?:this\.)?fxPool\??\.([A-Za-z0-9_$]+)/g, file: 'renderer/waterfallFx.js', label: 'WaterfallFxPool' },
+  { re: /\bthis\.history\??\.([A-Za-z0-9_$]+)/g, file: 'composer/composerModel.js', label: 'ComposerHistory' },
+  { re: /\b(?:this\.)?engine\??\.([A-Za-z0-9_$]+)/g, file: 'audio/audioEngine.js', label: 'SkyAudioEngine' },
+  { re: /\bplaylist\??\.([A-Za-z0-9_$]+)/g, file: 'ui/playlistController.js', label: 'PlaylistController', ignore: ARRAY_PROPS },
+  { re: /\bstageNoteStrip\??\.([A-Za-z0-9_$]+)/g, file: 'ui/stageNoteStripController.js', label: 'StageNoteStripController' }
+];
+const methodMismatches = [];
+for (const spec of methodSpecs) {
+  const members = extractClassMembers(spec.file);
+  for (const [file, txt] of jsTextMap) {
+    for (const m of txt.matchAll(spec.re)) {
+      const prop = m[1];
+      if (spec.ignore?.has(prop)) continue;
+      if (!members.has(prop)) {
+        methodMismatches.push(`${path.relative(SRC_DIR, file)} -> ${spec.label}.${prop}`);
+      }
+    }
+  }
+}
+const uniqueMethodMismatches = [...new Set(methodMismatches)];
+check(
+  uniqueMethodMismatches.length === 0,
+  `Class method parity: ${methodSpecs.length} core runtime interfaces verified (0 missing methods)`,
+  `Missing class methods/properties: ${uniqueMethodMismatches.join(', ')}`
 );
 
 for (const line of okLog) console.log(line);

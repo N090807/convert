@@ -1096,9 +1096,12 @@ export class ComposerStudioController {
 
   auditionColumn(col) {
     const layers = this.history.doc.layers;
+    const anySolo = layers.some((l) => l && l.solo);
     for (let li = 0; li < layers.length; li++) {
       const layer = layers[li];
-      if (!layer || layer.muted) continue;
+      if (!layer) continue;
+      const audible = anySolo ? Boolean(layer.solo) : !layer.muted;
+      if (!audible) continue;
       for (const n of layer.notes) {
         if (n.col === col) {
           this.auditionKey(layer, n.key, n.holdCols >= 2 ? 0.55 : 0.28);
@@ -1175,6 +1178,9 @@ export class ComposerStudioController {
     }
     const hybrid = compileComposerDocToHybrid(this.history.doc);
     const parsed = parseSkysheet(hybrid);
+    this.history.doc.layers.forEach((l, i) => {
+      if (parsed.layers[i]) parsed.layers[i].solo = Boolean(l.solo);
+    });
     this.previewSong = parsed;
     this.previewColTimesMs = computeColumnTimesMs(this.history.doc.bpm, this.history.doc.columnTempos, 100);
 
@@ -1503,6 +1509,23 @@ export class ComposerStudioController {
         this.renderLayerList();
       });
 
+      let soloBtn = null;
+      if (layers.length > 1) {
+        soloBtn = document.createElement('button');
+        soloBtn.type = 'button';
+        soloBtn.className = 'mini-btn solo-btn' + (layer.solo ? ' s-on' : '');
+        soloBtn.style.width = 'auto';
+        soloBtn.style.padding = '0 6px';
+        soloBtn.textContent = 'Solo';
+        soloBtn.title = layer.solo ? 'Tắt chế độ nghe riêng tầng này' : 'Chỉ nghe riêng tầng này';
+        soloBtn.setAttribute('aria-label', `${soloBtn.title} (${idx + 1})`);
+        soloBtn.addEventListener('click', () => {
+          this.stopPreview();
+          this.history.updateLayer(idx, { solo: !layer.solo });
+          this.renderLayerList();
+        });
+      }
+
       const visBtn = document.createElement('button');
       visBtn.type = 'button';
       visBtn.className = 'mini-btn' + (layer.visible === false ? ' muted' : '');
@@ -1538,7 +1561,11 @@ export class ComposerStudioController {
         });
       });
 
-      actRow.append(muteBtn, visBtn, infoBtn);
+      if (soloBtn) {
+        actRow.append(muteBtn, soloBtn, visBtn, infoBtn);
+      } else {
+        actRow.append(muteBtn, visBtn, infoBtn);
+      }
 
       if (layers.length > 1) {
         const delBtn = document.createElement('button');

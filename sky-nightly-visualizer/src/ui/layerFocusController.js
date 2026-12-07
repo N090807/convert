@@ -4,7 +4,7 @@
  * (optional 1-click Solo or jump directly to Practice Studio for that layer).
  */
 
-import { store } from '../state/store.js';
+import { store, getEffectiveViewMode } from '../state/store.js';
 import { setButtonIconText } from './icons.js';
 import { openLayerInfoPopover } from './layerInfoPopover.js';
 
@@ -62,7 +62,7 @@ export class LayerFocusController {
       f >= 0 &&
       song &&
       song.layers[f] &&
-      s.viewMode === 'multi' &&
+      getEffectiveViewMode(s) === 'multi' &&
       !s.practiceActive
     );
 

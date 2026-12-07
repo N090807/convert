@@ -179,6 +179,15 @@ export class PlaylistController {
     }
   }
 
+  async playPrev(autoPlay = true) {
+    const { playlist, currentSongId } = store.getState();
+    if (playlist.length <= 1) return false;
+    const idx = playlist.findIndex((p) => p.id === currentSongId);
+    const prevIdx = idx >= 0 ? (idx - 1 + playlist.length) % playlist.length : 0;
+    await this.selectSong(playlist[prevIdx].id, autoPlay);
+    return true;
+  }
+
   async playNext(autoPlay = true) {
     const { playlist, currentSongId } = store.getState();
     if (playlist.length <= 1) return false;
