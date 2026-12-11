@@ -20,6 +20,7 @@ import {
 } from '../config/instruments.js';
 import { midiToSkyKey } from './skysheetParser.js';
 import { encodeV3Layers, parseMidiBinary } from './midiParser.js';
+import { enforceV5SustainLaws, validate14Invariants } from './bespokeCore.js';
 
 const PITCH_NAMES_BY_SEMITONE = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 const SKY_MAJOR_INTERVALS = new Set([0, 2, 4, 5, 7, 9, 11]);
@@ -676,7 +677,8 @@ export function convertMidiClassicWithReport(arrayBuffer, fileName = 'MIDI Song'
   const autoBalance = options.autoBalanceVolume !== false;
   const softForte = Boolean(options.softForteSplit);
   const velocitySplit = Number.isFinite(options.velocitySplit) ? options.velocitySplit : 72;
-  const soloInstName = options.soloInstrument || 'GrandPiano';
+  const rawSoloInst = options.soloInstrument || 'GrandPiano';
+  const soloInstName = String(rawSoloInst).toUpperCase() === 'AUTO' ? 'GrandPiano' : rawSoloInst;
   const maxPolyphony = Math.max(1, Math.min(4, Number(options.maxPolyphony) || 3));
   const rawMaxLayers = options.maxLayers;
   const isUnlimitedLayers =
@@ -1011,6 +1013,8 @@ export function convertMidiClassicWithReport(arrayBuffer, fileName = 'MIDI Song'
     }
   }
 
+  enforceV5SustainLaws(builtTracks, grid.columnTempos, rootSemi);
+
   const skysheetJson = finalizeHybridSkysheetClassic(
     parsed.songName,
     grid.bpm,
@@ -1020,6 +1024,11 @@ export function convertMidiClassicWithReport(arrayBuffer, fileName = 'MIDI Song'
     grid.colTimesMs,
     builtTracks
   );
+
+  const invReport = validate14Invariants(skysheetJson, {
+    isSolo: mode === 'solo',
+    strictHybrid: true
+  });
 
   const song = skysheetJson[0];
   let noteCount = 0;
@@ -1044,17 +1053,26 @@ export function convertMidiClassicWithReport(arrayBuffer, fileName = 'MIDI Song'
     heldNoteCount,
     columnCount: song.columnTempos.length,
     inScalePct,
+    maxErrorMs: grid.p95ErrorMs,
     medianErrorMs: grid.medianErrorMs,
     p95ErrorMs: grid.p95ErrorMs,
     phraseOctaveShifts,
+    octaveFolds: 0,
     accidentalsResolved,
     clashesAvoided,
     droppedClashingInner,
     graceNotesResolved: 0,
+    ornamentsPreserved: 0,
+    ornamentsTotal: 0,
     bimanualSplits: 0,
     isTripletGrid: false,
     ghostNotesRemoved: options.auditStats?.ghostNotesRemoved || 0,
     pedalTailsTrimmed: options.auditStats?.pedalTailsTrimmed || 0,
+    echoNotesRemoved: options.auditStats?.echoNotesRemoved || 0,
+    sustainRetriggersMerged: options.auditStats?.sustainRetriggersMerged || 0,
+    missedMelodyRecovered: options.auditStats?.missedMelodyRecovered || 0,
+    invariantsPassed: invReport.invariantsPassed,
+    invariantsTotal: invReport.invariantsTotal,
     invariantOk: song.songNotes.length === noteCount && song.columns.length === song.columnTempos.length
   };
 

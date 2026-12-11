@@ -22,8 +22,27 @@ import {
 import { midiToSkyKey } from './skysheetParser.js';
 import { convertMidiClassicWithReport } from './midiStyleClassic.js';
 import { MIDI_CONVERSION_STYLES, parseLrc, findActiveLyric } from './midiStyleMeta.js';
+import {
+  buildPrecisionGrid,
+  detectAndLinkOrnaments,
+  enforceV5SustainLaws,
+  formatHumanTabsMarkdown,
+  routeTrackAcrossRegisterTiers,
+  scoreSoloConcertPitchInstruments,
+  solve1PitchHarmonyViterbi,
+  validate14Invariants
+} from './bespokeCore.js';
 
-export { MIDI_CONVERSION_STYLES, parseLrc, findActiveLyric };
+export {
+  MIDI_CONVERSION_STYLES,
+  parseLrc,
+  findActiveLyric,
+  buildPrecisionGrid,
+  detectAndLinkOrnaments,
+  enforceV5SustainLaws,
+  formatHumanTabsMarkdown,
+  validate14Invariants
+};
 
 const PITCH_NAMES_BY_SEMITONE = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 const SKY_MAJOR_INTERVALS = new Set([0, 2, 4, 5, 7, 9, 11]);
@@ -1068,7 +1087,7 @@ function alignMicroRolledChords(qNotes, colTimesMs, columnTempos) {
   const occupied = new Set();
   for (let i = 0; i < qNotes.length; i++) {
     const n = qNotes[i];
-    if (n.channel === 9) continue;
+    if (n.channel === 9 || n.isGrace || n.hasGrace) continue;
     pitched.push(n);
     occupied.add(`${n.trackId}:${n.col}:${n.midi}`);
   }
@@ -1299,6 +1318,18 @@ function assignVoiceRoles(qNotes, trackMeta = null) {
     if (low !== mel) refs.push(low.midi);
     chordPcsByCol.set(col, pcs);
     refMidisByCol.set(col, refs);
+  }
+
+  // Ensure linked grace notes inherit the musical role of their target principal note
+  const roleById = new Map();
+  for (let i = 0; i < qNotes.length; i++) {
+    if (Number.isInteger(qNotes[i].noteId)) roleById.set(qNotes[i].noteId, qNotes[i].role);
+  }
+  for (let i = 0; i < qNotes.length; i++) {
+    const n = qNotes[i];
+    if (n.isGrace && n.graceTargetId !== null && roleById.has(n.graceTargetId)) {
+      n.role = roleById.get(n.graceTargetId);
+    }
   }
 
   return { chordPcsByCol, refMidisByCol, primaryLeadTrackId };
@@ -2142,7 +2173,17 @@ function splitBimanualTrackIfNeeded(
   ];
 }
 
-function solveFreePitchForGroup(groupNotes, preferredInstId, midiSourceBase, volScale, autoBalance, budget, unlimited = false) {
+function solveFreePitchForGroup(
+  groupNotes,
+  preferredInstId,
+  midiSourceBase,
+  volScale,
+  autoBalance,
+  budget,
+  unlimited = false,
+  preferredRootSemi = 0,
+  openedLayerKeys = null
+) {
   const prefSpec = getInstrumentSpec(preferredInstId);
   const familyLadder = getFallbackLadder(prefSpec.id);
   const candInsts = [prefSpec.id];
@@ -2190,8 +2231,10 @@ function solveFreePitchForGroup(groupNotes, preferredInstId, midiSourceBase, vol
         if (cand.mset.has(m)) cov += cnt;
       }
       if (cov === 0) continue;
-      // Pillar 5a: Strong 2.6x preferred timbre preference keeps timbre cohesive across chromatic splits
-      const score = cov * (cand.isPref ? 2.6 : 1.0) + (cand.p === 0 ? 0.05 : 0);
+      // Favor preferred timbre, primary song root pitch, AND reusing already-opened layers across tracks
+      const rootBoost = cand.p === preferredRootSemi ? 1.18 : 1.0;
+      const reuseBoost = (openedLayerKeys && openedLayerKeys.has(`${cand.spec.id}:${cand.p}`)) ? 1.55 : 1.0;
+      const score = cov * (cand.isPref ? 2.4 : 1.0) * rootBoost * reuseBoost + (cand.p === preferredRootSemi ? 0.25 : 0);
       if (score > bestScore) {
         bestScore = score;
         best = cand;
@@ -2201,11 +2244,26 @@ function solveFreePitchForGroup(groupNotes, preferredInstId, midiSourceBase, vol
 
     const assigned = [];
     const nextUncovered = [];
+    const colUsedMidis = new Map();
     for (let i = 0; i < uncovered.length; i++) {
       const idx = uncovered[i];
-      if (best.mset.has(normalized[idx].m)) assigned.push(normalized[idx]);
-      else nextUncovered.push(idx);
+      const item = normalized[idx];
+      if (best.mset.has(item.m)) {
+        const c = item.n.col;
+        const used = colUsedMidis.get(c);
+        const clashesM2 = used && [...used].some((um) => Math.abs(um - item.m) === 1);
+        if (!clashesM2) {
+          assigned.push(item);
+          if (!colUsedMidis.has(c)) colUsedMidis.set(c, new Set());
+          colUsedMidis.get(c).add(item.m);
+        } else {
+          nextUncovered.push(idx);
+        }
+      } else {
+        nextUncovered.push(idx);
+      }
     }
+    if (assigned.length === 0) break;
     chosenLayers.push({ spec: best.spec, p: best.p, assigned });
     uncovered = nextUncovered;
   }
@@ -2216,7 +2274,7 @@ function solveFreePitchForGroup(groupNotes, preferredInstId, midiSourceBase, vol
     ? chosenLayers.filter((layer, idx) => (
         idx === 0
         || layer.assigned.length > minMicroCount
-        || layer.assigned.some((a) => a.n.role === 'melody')
+        || layer.assigned.some((a) => a.n.role === 'melody' || a.n.isGrace || a.n.hasGrace)
       ))
     : chosenLayers;
   const finalLayers = filteredLayers.length > 0 ? filteredLayers : chosenLayers;
@@ -2232,11 +2290,13 @@ function solveFreePitchForGroup(groupNotes, preferredInstId, midiSourceBase, vol
     const cleanNotes = dedupAndTrimOverlaps(rawEntries, spec.sustain);
     if (cleanNotes.length === 0) continue;
     const instAlias = getInstrumentDisplayName(spec.id);
+    const noteRefs = assigned.map((a) => ({ noteId: a.n.noteId, col: a.n.col, midi: a.m }));
     builtTracks.push({
       instrument: makeInstrumentEntry(spec.id, pitchName, instAlias, ICONS[li % 3], vol, midiSourceBase),
       spec,
       pitchSemi: p,
-      notes: cleanNotes
+      notes: cleanNotes,
+      _noteRefs: noteRefs
     });
   }
   return builtTracks;
@@ -2311,16 +2371,18 @@ function finalizeHybridSkysheet(songName, bpm, rootPitch, rootSemi, columnTempos
  */
 export function inspectMidiSummary(arrayBuffer, fileName = 'MIDI Song', opts = {}) {
   const parsed = parseMidiBinary(arrayBuffer, fileName, opts);
-  const grid = buildAdaptiveGrid(parsed.notes, parsed.dominantBpm, 18.0, 45.0, {
+  const { adjustedNotes, ornamentLinks } = detectAndLinkOrnaments(parsed.notes, parsed.keySignatures);
+  const grid = buildPrecisionGrid(adjustedNotes, parsed.dominantBpm, ornamentLinks, {
     tempoTimeline: parsed.tempoTimeline,
     timeSignatures: parsed.timeSignatures
   });
   const trackMeta = new Map(parsed.tracks.map((tr) => [tr.id, tr]));
   assignVoiceRoles(grid.quantizedNotes, trackMeta);
-  const { pitch: autoRootPitch, pct: inScaleRatioPct, pitchFitMap } = selectWeightedRootPitch(
+  const { pitch: autoRootPitch, semi: autoRootSemi, pct: inScaleRatioPct, pitchFitMap } = selectWeightedRootPitch(
     grid.quantizedNotes,
     parsed.keySignatures
   );
+  const soloRecommendedInst = pickAutoSoloInstrument(grid.quantizedNotes, autoRootSemi);
 
   // Dominant role per source track
   const roleCounts = new Map();
@@ -2358,6 +2420,8 @@ export function inspectMidiSummary(arrayBuffer, fileName = 'MIDI Song', opts = {
     tempoChangeCount: parsed.tempoChangeCount,
     hasPedalEvents: parsed.hasPedalEvents,
     totalNotes: parsed.notes.length,
+    ornamentsCount: ornamentLinks.length,
+    soloRecommendedInst,
     autoRootPitch,
     inScaleRatioPct,
     pitchFitMap,
@@ -2366,7 +2430,15 @@ export function inspectMidiSummary(arrayBuffer, fileName = 'MIDI Song', opts = {
   };
 }
 
-const CONSONANT_SOLO_INTERVALS = new Set([3, 4, 7, 8, 9, 12, 15, 16, 19]);
+function pickAutoSoloInstrument(notes, rootSemi) {
+  const rankings = scoreSoloConcertPitchInstruments(notes, rootSemi, getInstrumentSpec);
+  const gp = rankings.find((r) => r.instrument === 'GrandPiano') || rankings[0];
+  const best = rankings[0];
+  if (best && gp && (gp.octaveShiftPct - best.octaveShiftPct) >= 20) {
+    return best.instrument;
+  }
+  return 'GrandPiano';
+}
 
 /**
  * Rank tracks for 1-Pitch mode by musical salience (lead melody, bass, span coverage, user overrides)
@@ -2465,6 +2537,315 @@ function rankAndFilterTracksFor1Pitch(grouped, trackMeta, overrides, primaryLead
   return [...kept, ...unisonDeferred].slice(0, maxLayers);
 }
 
+const CONSONANT_SOLO_INTERVALS = new Set([3, 4, 7, 8, 9, 12, 15, 16, 19]);
+const HARSH_SOLO_INTERVALS = new Set([1, 2, 11, 13]);
+
+function solveSoloUpperZoneShifts(melNotes, resolvedMap, spec, rootSemi, phraseGapMs = 380) {
+  if (!melNotes || melNotes.length === 0) return { shiftByNoteId: new Map(), shiftedPhrases: 0 };
+  const ordered = melNotes
+    .slice()
+    .sort((a, b) => ((a.quantMs ?? a.startMs) - (b.quantMs ?? b.startMs)) || (b.midi - a.midi));
+
+  const phrases = [];
+  let cur = [];
+  let prevEndMs = -1e9;
+  for (let i = 0; i < ordered.length; i++) {
+    const n = ordered[i];
+    const t = n.quantMs ?? n.startMs ?? 0;
+    if (cur.length > 0 && t - prevEndMs >= phraseGapMs) {
+      phrases.push(cur);
+      cur = [];
+    }
+    cur.push(n);
+    const endMs = t + Math.max(80, n.keyDurMs ?? n.durMs ?? 120);
+    if (endMs > prevEndMs) prevEndMs = endMs;
+  }
+  if (cur.length > 0) phrases.push(cur);
+
+  const instLow = spec.baseMidi + rootSemi + spec.keySemitones[0];
+  const instHigh = spec.baseMidi + rootSemi + spec.keySemitones[spec.keySemitones.length - 1];
+  const key5Midi = spec.baseMidi + rootSemi + spec.keySemitones[Math.min(5, spec.keySemitones.length - 1)];
+  const key7Midi = spec.baseMidi + rootSemi + spec.keySemitones[Math.min(7, spec.keySemitones.length - 1)];
+  const states = [-24, -12, 0, 12, 24];
+  const nPh = phrases.length;
+  const nSt = states.length;
+  const dp = Array.from({ length: nPh }, () => new Float64Array(nSt));
+  const back = Array.from({ length: nPh }, () => new Int8Array(nSt));
+
+  const phraseCost = (phrase, shift) => {
+    let cost = 2.0 * Math.abs(shift) / 12;
+    for (let i = 0; i < phrase.length; i++) {
+      const n = phrase[i];
+      const baseM = resolvedMap.get(n.noteId) ?? n.midi;
+      const m = baseM + shift;
+      if (m < instLow) cost += 85 + 10 * (instLow - m);
+      else if (m > instHigh) cost += 85 + 10 * (m - instHigh);
+      else if (m < key5Midi) cost += 4.0 + 1.8 * (key5Midi - m);
+      else if (m < key7Midi) cost += 0.45 * (key7Midi - m);
+    }
+    return cost;
+  };
+
+  for (let si = 0; si < nSt; si++) dp[0][si] = phraseCost(phrases[0], states[si]);
+  for (let pi = 1; pi < nPh; pi++) {
+    for (let si = 0; si < nSt; si++) {
+      const em = phraseCost(phrases[pi], states[si]);
+      let bestC = Infinity;
+      let bestP = 0;
+      for (let psi = 0; psi < nSt; psi++) {
+        const c = dp[pi - 1][psi] + 18.0 * Math.abs(states[si] - states[psi]) / 12;
+        if (c < bestC) {
+          bestC = c;
+          bestP = psi;
+        }
+      }
+      dp[pi][si] = em + bestC;
+      back[pi][si] = bestP;
+    }
+  }
+
+  let bestLast = 0;
+  for (let si = 1; si < nSt; si++) {
+    if (dp[nPh - 1][si] < dp[nPh - 1][bestLast]) bestLast = si;
+  }
+  const chosen = new Int8Array(nPh);
+  chosen[nPh - 1] = bestLast;
+  for (let pi = nPh - 1; pi > 0; pi--) chosen[pi - 1] = back[pi][chosen[pi]];
+
+  const shiftByNoteId = new Map();
+  let shiftedPhrases = 0;
+  for (let pi = 0; pi < nPh; pi++) {
+    const sh = states[chosen[pi]];
+    if (sh !== 0) shiftedPhrases++;
+    const ph = phrases[pi];
+    for (let j = 0; j < ph.length; j++) {
+      shiftByNoteId.set(ph[j].noteId, sh);
+    }
+  }
+  return { shiftByNoteId, shiftedPhrases };
+}
+
+function tracksCanMergeWithoutM2Clash(notesA, notesB) {
+  const byCol = new Map();
+  for (let i = 0; i < notesA.length; i++) {
+    const c = notesA[i][0];
+    if (!byCol.has(c)) byCol.set(c, []);
+    byCol.get(c).push(notesA[i][1]);
+  }
+  for (let i = 0; i < notesB.length; i++) {
+    const c = notesB[i][0];
+    const m = notesB[i][1];
+    const existing = byCol.get(c);
+    if (!existing) continue;
+    for (let j = 0; j < existing.length; j++) {
+      if (Math.abs(existing[j] - m) === 1) return false;
+    }
+  }
+  return true;
+}
+
+function consolidateIdenticalPitchLayers(builtTracks, onlyMultiTier = false) {
+  const result = [];
+  for (let i = 0; i < builtTracks.length; i++) {
+    const cand = builtTracks[i];
+    if (!cand.spec?.pitched) {
+      result.push(cand);
+      continue;
+    }
+    let merged = false;
+    for (let j = 0; j < result.length; j++) {
+      const dst = result[j];
+      if (!dst.spec?.pitched) continue;
+      if (dst.spec.id !== cand.spec.id) continue;
+      if ((dst.instrument.pitch || '') !== (cand.instrument.pitch || '')) continue;
+      if (onlyMultiTier && !dst._fromMultiTier && !cand._fromMultiTier) continue;
+      if (!tracksCanMergeWithoutM2Clash(dst.notes, cand.notes)) continue;
+
+      const combinedRaw = [
+        ...dst.notes.map((e) => [e[0], e[1], e.length >= 3 ? e[2] : 1, false]),
+        ...cand.notes.map((e) => [e[0], e[1], e.length >= 3 ? e[2] : 1, false])
+      ];
+      dst.notes = dedupAndTrimOverlaps(combinedRaw, dst.spec.sustain);
+      dst.instrument.volume = Math.max(dst.instrument.volume, cand.instrument.volume);
+      if (cand._noteRefs) {
+        dst._noteRefs = [...(dst._noteRefs || []), ...cand._noteRefs];
+      }
+      if (cand._fromMultiTier) dst._fromMultiTier = true;
+      if (dst.instrument.midiSource && cand.instrument.midiSource) {
+        if (!dst.instrument.midiSource.trackName && cand.instrument.midiSource.trackName) {
+          dst.instrument.midiSource.trackName = cand.instrument.midiSource.trackName;
+        }
+        if (dst.instrument.midiSource.split && cand.instrument.midiSource.split && dst.instrument.midiSource.split !== cand.instrument.midiSource.split) {
+          dst.instrument.midiSource.split = '';
+        }
+      }
+      merged = true;
+      break;
+    }
+    if (!merged) result.push(cand);
+  }
+  for (let i = 0; i < result.length; i++) {
+    result[i].instrument.icon = ICONS[i % 3];
+  }
+  return result;
+}
+
+function absorbRedundantFreeLayers(builtTracks, rootSemi) {
+  if (builtTracks.length <= 2) return builtTracks;
+
+  const exactSetFor = (bt) => {
+    const s = new Set();
+    if (!bt.spec?.pitched) return s;
+    const eff = bt.instrument.pitch ? (PITCH_OFFSETS[bt.instrument.pitch] ?? rootSemi) : rootSemi;
+    for (let k = 0; k < bt.spec.keySemitones.length; k++) {
+      s.add(bt.spec.baseMidi + eff + bt.spec.keySemitones[k]);
+    }
+    return s;
+  };
+
+  let tracks = builtTracks.slice();
+  let changed = true;
+  while (changed && tracks.length > 2) {
+    changed = false;
+    const order = tracks
+      .map((t, idx) => ({ idx, len: t.notes.length, pitched: Boolean(t.spec?.pitched) }))
+      .filter((x) => x.pitched)
+      .sort((a, b) => a.len - b.len);
+
+    for (let oi = 0; oi < order.length; oi++) {
+      const victimIdx = order[oi].idx;
+      const victim = tracks[victimIdx];
+      const otherSets = tracks.map((t, idx) => (idx === victimIdx ? null : exactSetFor(t)));
+      const colMaps = tracks.map((t, idx) => {
+        if (idx === victimIdx) return null;
+        const m = new Map();
+        for (let k = 0; k < t.notes.length; k++) {
+          const c = t.notes[k][0];
+          if (!m.has(c)) m.set(c, []);
+          m.get(c).push(t.notes[k][1]);
+        }
+        return m;
+      });
+
+      const plan = [];
+      let allFit = true;
+      for (let ni = 0; ni < victim.notes.length; ni++) {
+        const entry = victim.notes[ni];
+        const col = entry[0];
+        const midi = entry[1];
+        let dest = -1;
+        // Prefer same instrument family / spec.id first
+        for (let pass = 0; pass < 2 && dest < 0; pass++) {
+          for (let ti = 0; ti < tracks.length; ti++) {
+            if (ti === victimIdx || !otherSets[ti] || !otherSets[ti].has(midi)) continue;
+            if (pass === 0 && tracks[ti].spec.id !== victim.spec.id) continue;
+            const existing = colMaps[ti].get(col) || [];
+            if (existing.some((em) => em === midi || Math.abs(em - midi) === 1)) continue;
+            dest = ti;
+            break;
+          }
+        }
+        if (dest < 0) {
+          allFit = false;
+          break;
+        }
+        plan.push({ dest, entry });
+        if (!colMaps[dest].has(col)) colMaps[dest].set(col, []);
+        colMaps[dest].get(col).push(midi);
+      }
+
+      if (allFit) {
+        const additions = new Map();
+        for (let pi = 0; pi < plan.length; pi++) {
+          const { dest, entry } = plan[pi];
+          if (!additions.has(dest)) additions.set(dest, []);
+          additions.get(dest).push([entry[0], entry[1], entry.length >= 3 ? entry[2] : 1, false]);
+        }
+        for (const [dest, added] of additions.entries()) {
+          const curRaw = tracks[dest].notes.map((e) => [e[0], e[1], e.length >= 3 ? e[2] : 1, false]);
+          tracks[dest].notes = dedupAndTrimOverlaps([...curRaw, ...added], tracks[dest].spec.sustain);
+        }
+        // Preserve _noteRefs on the first destination so ornament verification keeps tracking every noteId
+        if (victim._noteRefs && victim._noteRefs.length > 0 && plan.length > 0) {
+          const firstDest = plan[0].dest;
+          tracks[firstDest]._noteRefs = [...(tracks[firstDest]._noteRefs || []), ...victim._noteRefs];
+        }
+        tracks.splice(victimIdx, 1);
+        changed = true;
+        break;
+      }
+    }
+  }
+
+  for (let i = 0; i < tracks.length; i++) {
+    tracks[i].instrument.icon = ICONS[i % 3];
+  }
+  return tracks;
+}
+
+function guardSameLayerSemitoneClashes(builtTracks, rootSemi) {
+  let dropped = 0;
+  const layerExactSets = builtTracks.map((bt) => {
+    const s = new Set();
+    if (!bt.spec?.pitched) return s;
+    const effSemi = bt.instrument.pitch ? (PITCH_OFFSETS[bt.instrument.pitch] ?? rootSemi) : rootSemi;
+    for (let k = 0; k < bt.spec.keySemitones.length; k++) {
+      s.add(bt.spec.baseMidi + effSemi + bt.spec.keySemitones[k]);
+    }
+    return s;
+  });
+
+  for (let li = 0; li < builtTracks.length; li++) {
+    const bt = builtTracks[li];
+    if (!bt.spec?.pitched || bt.notes.length < 2) continue;
+
+    const byCol = new Map();
+    for (let i = 0; i < bt.notes.length; i++) {
+      const e = bt.notes[i];
+      if (!byCol.has(e[0])) byCol.set(e[0], []);
+      byCol.get(e[0]).push(e);
+    }
+
+    const kept = [];
+    for (const [col, entries] of byCol.entries()) {
+      entries.sort((a, b) => b[1] - a[1]); // Keep highest MIDI (melody) first
+      const colAccepted = [];
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        const clashes = colAccepted.some((acc) => Math.abs(acc[1] - e[1]) === 1);
+        if (!clashes) {
+          colAccepted.push(e);
+          continue;
+        }
+        // Try rerouting colliding minor-2nd note to another existing pitched layer covering exact MIDI without clash
+        let rerouted = false;
+        for (let alt = 0; alt < builtTracks.length; alt++) {
+          if (alt === li || !layerExactSets[alt].has(e[1])) continue;
+          const altNotes = builtTracks[alt].notes;
+          let altClashes = false;
+          for (let k = 0; k < altNotes.length; k++) {
+            if (altNotes[k][0] === col && (altNotes[k][1] === e[1] || Math.abs(altNotes[k][1] - e[1]) === 1)) {
+              altClashes = true;
+              break;
+            }
+          }
+          if (!altClashes) {
+            altNotes.push(e);
+            altNotes.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]));
+            rerouted = true;
+            break;
+          }
+        }
+        if (!rerouted) dropped++;
+      }
+      for (let i = 0; i < colAccepted.length; i++) kept.push(colAccepted[i]);
+    }
+    kept.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]));
+    bt.notes = kept;
+  }
+  return dropped;
+}
+
 /**
  * Full professional MIDI -> Hybrid v3+v5 Skysheet conversion with quantitative audit report.
  */
@@ -2502,12 +2883,15 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
     throw new Error('Không còn nốt nhạc nào sau khi lọc track.');
   }
 
-  const grid = buildAdaptiveGrid(filteredNotes, parsed.dominantBpm, options.quantTolMs || 18.0, 45.0, {
+  // Stage 1: Bidirectional OMR / Notation Ornament Detection + Zero-Drift Precision Grid
+  const { adjustedNotes, ornamentLinks } = detectAndLinkOrnaments(filteredNotes, parsed.keySignatures);
+  const grid = buildPrecisionGrid(adjustedNotes, parsed.dominantBpm, ornamentLinks, {
     tempoTimeline: parsed.tempoTimeline,
-    timeSignatures: parsed.timeSignatures
+    timeSignatures: parsed.timeSignatures,
+    maxTolMs: options.quantTolMs || 5.0
   });
-  const { notes: graceCleanNotes, graceNotesResolved } = resolveGraceNoteCollisions(grid.quantizedNotes, grid.colTimesMs);
-  const { notes: qNotes, rollsAligned } = alignMicroRolledChords(graceCleanNotes, grid.colTimesMs, grid.columnTempos);
+  const graceNotesResolved = ornamentLinks.length;
+  const { notes: qNotes, rollsAligned } = alignMicroRolledChords(grid.quantizedNotes, grid.colTimesMs, grid.columnTempos);
   const trackMeta = new Map(parsed.tracks.map((tr) => [tr.id, tr]));
   const { chordPcsByCol, primaryLeadTrackId } = assignVoiceRoles(qNotes, trackMeta);
   const { pitch: autoRootPitch, semi: autoRootSemi, pct: rawInScalePct, pitchFitMap } = selectWeightedRootPitch(
@@ -2526,40 +2910,82 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
   let modulatedSections = 0;
   let inScalePct = pitchFitMap?.[rootPitch] ?? rawInScalePct;
   if ((mode === '1pitch' || mode === 'solo') && normalizeModulation) {
-    const modRes = normalizeModulatedSections(qNotes, rootSemi, grid.bpm, chordPcsByCol, true);
+    const modRes = normalizeModulatedSections(qNotes, rootSemi, parsed.dominantBpm, chordPcsByCol, true);
     modulatedSections = modRes.modulatedSections;
     if (Number.isFinite(modRes.inScalePctAfter)) {
       inScalePct = modRes.inScalePctAfter;
     }
   }
 
-  const builtTracks = [];
+  // Stage 2: Global Chord-Aware & Motif-Locked 1-Pitch Harmony Viterbi (for 1pitch & solo)
+  let harmonyRes = null;
+  if (mode === '1pitch' || mode === 'solo') {
+    harmonyRes = solve1PitchHarmonyViterbi(qNotes, rootSemi, ornamentLinks, parsed.timeSignatures, {
+      dominantBpm: parsed.dominantBpm,
+      allowInnerDrop: mode === '1pitch'
+    });
+  }
+  const resolvedMap = harmonyRes ? harmonyRes.resolvedMap : new Map();
+
+  let builtTracks = [];
   let phraseOctaveShifts = 0;
-  let accidentalsResolved = 0;
+  let octaveFolds = 0;
+  let accidentalsResolved = harmonyRes ? harmonyRes.accidentalsResolved : 0;
   let clashesAvoided = 0;
-  let droppedClashingInner = 0;
+  let droppedClashingInner = harmonyRes ? harmonyRes.shellDrops : 0;
   let bimanualSplits = 0;
   let registerAdaptations = 0;
+  let motifLocks = harmonyRes ? harmonyRes.motifLocks : 0;
+  let wideSubstitutions = harmonyRes ? harmonyRes.wideSubstitutions : 0;
+  let microStuttersMerged = 0;
+  let chosenSoloInstrument = null;
+  const graceCols = [];
+  const emittedNotePos = new Map(); // noteId -> { col, midi }
 
   if (mode === 'solo') {
-    let spec = getInstrumentSpec(soloInstName);
-    if (spec.keyCount < 15) spec = getInstrumentSpec('GrandPiano');
-    const instLow = spec.baseMidi + rootSemi + spec.keySemitones[0];
-    const instHigh = spec.baseMidi + rootSemi + spec.keySemitones[spec.keySemitones.length - 1];
-
     const pitched = qNotes.filter((n) => n.channel !== 9);
     if (pitched.length === 0) {
       throw new Error('Chế độ Solo 15 phím cần ít nhất 1 track giai điệu (không phải bộ gõ).');
     }
-    const melNotes = pitched.filter((n) => n.role === 'melody');
-    const { shiftByIdx, shiftedPhrases } = viterbiPhraseOctaveShifts(melNotes, instLow, instHigh);
-    phraseOctaveShifts = shiftedPhrases;
 
-    const melShiftAnchors = [];
-    for (let i = 0; i < melNotes.length; i++) {
-      melShiftAnchors.push({ col: melNotes[i].col, shift: shiftByIdx.get(i) || 0 });
+    let resolvedSoloInst = soloInstName;
+    if (String(soloInstName).toUpperCase() === 'AUTO') {
+      resolvedSoloInst = pickAutoSoloInstrument(pitched, rootSemi);
     }
-    melShiftAnchors.sort((a, b) => a.col - b.col);
+    let spec = getInstrumentSpec(resolvedSoloInst);
+    if (spec.keyCount < 15) spec = getInstrumentSpec('GrandPiano');
+    chosenSoloInstrument = spec.id;
+
+    const instLow = spec.baseMidi + rootSemi + spec.keySemitones[0];
+    const instHigh = spec.baseMidi + rootSemi + spec.keySemitones[spec.keySemitones.length - 1];
+    const keyMidi = (k) => spec.baseMidi + rootSemi + spec.keySemitones[Math.max(0, Math.min(spec.keySemitones.length - 1, k))];
+
+    const nonGraceMel = pitched.filter((n) => n.role === 'melody' && !n.isGrace);
+    const shiftByNoteId = new Map();
+    if (maxPolyphony === 1) {
+      const resolvedMelProxy = nonGraceMel.map((n) => ({
+        ...n,
+        midi: resolvedMap.get(n.noteId) ?? n.midi
+      }));
+      const { shiftByIdx, shiftedPhrases } = viterbiPhraseOctaveShifts(resolvedMelProxy, instLow, instHigh);
+      phraseOctaveShifts = shiftedPhrases;
+      for (let i = 0; i < nonGraceMel.length; i++) {
+        shiftByNoteId.set(nonGraceMel[i].noteId, shiftByIdx.get(i) || 0);
+      }
+    } else {
+      const { shiftByNoteId: upperShifts, shiftedPhrases } = solveSoloUpperZoneShifts(
+        nonGraceMel,
+        resolvedMap,
+        spec,
+        rootSemi
+      );
+      phraseOctaveShifts = shiftedPhrases;
+      for (const [nid, sh] of upperShifts.entries()) shiftByNoteId.set(nid, sh);
+    }
+
+    const melShiftAnchors = nonGraceMel
+      .map((n) => ({ col: n.col, shift: shiftByNoteId.get(n.noteId) || 0 }))
+      .sort((a, b) => a.col - b.col);
 
     const getNearestMelShift = (col) => {
       if (melShiftAnchors.length === 0) return 0;
@@ -2576,71 +3002,45 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
       return melShiftAnchors[lo].shift;
     };
 
+    // Group non-grace pitched notes by column
     const byCol = new Map();
+    const noteById = new Map();
     for (let i = 0; i < pitched.length; i++) {
       const n = pitched[i];
+      noteById.set(n.noteId, n);
+      if (n.isGrace) continue;
       if (!byCol.has(n.col)) byCol.set(n.col, []);
       byCol.get(n.col).push(n);
     }
 
     const colsSorted = [...byCol.keys()].sort((a, b) => a - b);
-
-    // Precompute next melody shifted MIDI for 1-note lookahead in resolveAccidental
-    const nextMelShiftedByCol = new Map();
-    let upcomingMelShifted = null;
-    for (let ci = colsSorted.length - 1; ci >= 0; ci--) {
-      const col = colsSorted[ci];
-      nextMelShiftedByCol.set(col, upcomingMelShifted);
-      const bucket = byCol.get(col);
-      let topMel = null;
-      for (let j = 0; j < bucket.length; j++) {
-        if (bucket[j].role === 'melody' && (!topMel || bucket[j].midi > topMel.midi)) {
-          topMel = bucket[j];
-        }
-      }
-      if (topMel) {
-        upcomingMelShifted = foldMidiIntoOctaveRange(topMel.midi + getNearestMelShift(col), instLow, instHigh);
-      }
-    }
-
-    const rawEntries = [];
-    const lastKeyTimeMs = new Map();
-    const beatMs = 60000 / Math.max(60, grid.bpm);
-    let lastBassMs = -1e9;
-    let prevBassPc = null;
-    let prevMelOrig = null;
-    let prevMelMapped = null;
+    const colEntries = new Map(); // col -> [{ midi, keyIdx, holdCols, pedalExtended, role, noteId }]
+    const rhColsSet = new Set();
+    const lastUpperKeyMs = new Map();
     let activeSoloMelEndCol = -1;
 
+    // Reserve columns belonging to linked RH grace notes so interlude inner promotion does not block them
+    const reservedGraceCols = new Set();
+    for (let i = 0; i < ornamentLinks.length; i++) {
+      const lk = ornamentLinks[i];
+      if (lk.active === false) continue;
+      const gN = noteById.get(lk.graceId);
+      const pN = noteById.get(lk.principalId);
+      if (gN && pN && pN.role === 'melody') reservedGraceCols.add(gN.col);
+    }
+
+    // Pass S1: Emit RH Melody (Upper Zone Key 7..14 for polyphonic, full contour for maxPolyphony === 1)
     for (let ci = 0; ci < colsSorted.length; ci++) {
       const col = colsSorted[ci];
       const bucket = byCol.get(col);
-      const colMs = grid.colTimesMs[col];
-      const tc = grid.columnTempos[col] || 0;
-
-      const stepToNextMs = (ci + 1 < colsSorted.length) ? (grid.colTimesMs[colsSorted[ci + 1]] - colMs) : 300;
-      const stepFromPrevMs = (ci > 0) ? (colMs - grid.colTimesMs[colsSorted[ci - 1]]) : 300;
-      const localFastStep = Math.min(stepToNextMs, stepFromPrevMs);
-      const effCap = maxPolyphony === 1
-        ? 1
-        : (localFastStep < 105
-            ? 1
-            : ((localFastStep < 175 || tc >= 2) ? Math.min(maxPolyphony, 2) : maxPolyphony));
-
-      const melList = bucket.filter((n) => n.role === 'melody').sort((a, b) => (b.midi - a.midi) || (b.velocity - a.velocity));
-      const bassList = bucket.filter((n) => n.role === 'bass').sort((a, b) => (a.midi - b.midi) || (b.velocity - a.velocity));
+      const colMs = grid.colTimesMs[col] || 0;
+      const melList = bucket
+        .filter((n) => n.role === 'melody')
+        .sort((a, b) => (b.midi - a.midi) || (b.velocity - a.velocity));
       const innerList = bucket.filter((n) => n.role === 'inner');
 
-      const chosenMidis = [];
-      const chosenKeys = new Set();
-      const chosenPcs = new Set();
-      const chordPcs = chordPcsByCol.get(col);
-      const colShift = getNearestMelShift(col);
       let leadNote = melList.length > 0 ? melList[0] : null;
-
-      // Interlude fill: when no melody starts and previous melody is no longer sustaining,
-      // promote the highest inner note using interpolated octave shift so bridges keep singing.
-      if (!leadNote && col >= activeSoloMelEndCol && innerList.length > 0) {
+      if (!leadNote && !reservedGraceCols.has(col) && col >= activeSoloMelEndCol && innerList.length > 0) {
         let bestIdx = 0;
         for (let ii = 1; ii < innerList.length; ii++) {
           if (
@@ -2650,143 +3050,328 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
             bestIdx = ii;
           }
         }
-        leadNote = innerList.splice(bestIdx, 1)[0];
+        leadNote = innerList[bestIdx];
       }
 
       if (leadNote) {
-        const shifted = foldMidiIntoOctaveRange(leadNote.midi + colShift, instLow, instHigh);
-        const nextMelOrig = nextMelShiftedByCol.get(col) ?? null;
-        const res = resolveAccidental(
-          shifted,
-          spec,
-          rootSemi,
-          'melody',
-          leadNote.durMs,
-          [],
-          chordPcs,
-          prevMelOrig,
-          prevMelMapped,
-          null,
-          nextMelOrig
-        );
-        if (res) {
-          if (colMs - (lastKeyTimeMs.get(res.keyIdx) ?? -1e9) >= 55) {
-            rawEntries.push([col, res.actualMidi, leadNote.holdCols, Boolean(leadNote.pedalExtended)]);
-            chosenMidis.push(res.actualMidi);
-            chosenKeys.add(res.keyIdx);
-            chosenPcs.add(((res.actualMidi % 12) + 12) % 12);
-            lastKeyTimeMs.set(res.keyIdx, colMs);
-            prevMelOrig = shifted;
-            prevMelMapped = res.actualMidi;
-            const physRatio = leadNote.pedalExtended
-              ? Math.min(1, (leadNote.keyDurMs || leadNote.durMs) / Math.max(1, leadNote.durMs))
-              : 1;
-            const physSpan = Math.max(1, Math.round((leadNote.holdCols || 1) * physRatio));
-            activeSoloMelEndCol = Math.max(activeSoloMelEndCol, col + physSpan);
-          }
-          if (res.wasAccidental) accidentalsResolved++;
-          if (res.clashAvoided) clashesAvoided++;
+        const baseM = resolvedMap.get(leadNote.noteId) ?? leadNote.midi;
+        const sh = shiftByNoteId.has(leadNote.noteId) ? shiftByNoteId.get(leadNote.noteId) : getNearestMelShift(col);
+        const shifted = foldMidiIntoOctaveRange(baseM + sh, instLow, instHigh);
+        const { keyIdx, actualMidi } = midiToSkyKeyWithError(shifted, spec, rootSemi);
+        if (colMs - (lastUpperKeyMs.get(keyIdx) ?? -1e9) >= 50) {
+          if (!colEntries.has(col)) colEntries.set(col, []);
+          colEntries.get(col).push({
+            midi: actualMidi,
+            keyIdx,
+            holdCols: leadNote.holdCols,
+            pedalExtended: Boolean(leadNote.pedalExtended),
+            role: 'melody',
+            noteId: leadNote.noteId
+          });
+          rhColsSet.add(col);
+          lastUpperKeyMs.set(keyIdx, colMs);
+          emittedNotePos.set(leadNote.noteId, { col, midi: actualMidi, keyIdx });
+          if (actualMidi !== baseM) octaveFolds++;
+          const physRatio = leadNote.pedalExtended
+            ? Math.min(1, (leadNote.keyDurMs || leadNote.durMs) / Math.max(1, leadNote.durMs))
+            : 1;
+          const physSpan = Math.max(1, Math.round((leadNote.holdCols || 1) * physRatio));
+          activeSoloMelEndCol = Math.max(activeSoloMelEndCol, col + physSpan);
         }
       }
+    }
 
-      if (bassList.length > 0 && chosenKeys.size < effCap) {
-        const bn = bassList[0];
-        const bassPc = ((bn.midi % 12) + 12) % 12;
-        const beatRem = colMs % beatMs;
-        const isBeatAligned = tc === 0 || beatRem <= 22 || (beatMs - beatRem) <= 22;
-        const bassRootChanged = prevBassPc !== null && bassPc !== prevBassPc;
-        const allowBass =
-          chosenKeys.size === 0 ||
-          (bassRootChanged && colMs - lastBassMs >= 140) ||
-          (isBeatAligned && colMs - lastBassMs >= 210) ||
-          (colMs - lastBassMs >= 320);
+    // Pass S2: Couple linked RH grace notes directly onto distinct preceding column `col_g < col_p`
+    const graceColSet = new Set();
+    for (let i = ornamentLinks.length - 1; i >= 0; i--) {
+      const lk = ornamentLinks[i];
+      if (lk.active === false) continue;
+      const pPos = emittedNotePos.get(lk.principalId);
+      const gNote = noteById.get(lk.graceId);
+      if (!pPos || !gNote || pPos.col === 0) continue;
+      const stepK = lk.directionSign > 0 ? -1 : 1;
+      const kG = pPos.keyIdx + stepK;
+      if (kG < 0 || kG >= spec.keyCount) continue;
+      const mG = keyMidi(kG);
 
-        if (allowBass) {
-          let bm = bn.midi;
-          const minChosen = chosenMidis.length > 0 ? Math.min(...chosenMidis) : instLow + 15;
-          const openCeiling = chosenMidis.length > 0 ? minChosen - 5 : instLow + 12;
-          const strictCeiling = chosenMidis.length > 0 ? minChosen - 3 : instHigh;
-          while (bm < instLow) bm += 12;
-          while (bm > Math.min(instHigh, openCeiling) && bm - 12 >= instLow) bm -= 12;
-          if (bm > strictCeiling && bm - 12 >= instLow) bm -= 12;
-          if (bm <= instHigh && (chosenMidis.length === 0 || bm <= strictCeiling)) {
-            const res = resolveAccidental(bm, spec, rootSemi, 'bass', bn.durMs, chosenMidis, chordPcs, null, null);
-            if (res) {
-              if (!chosenKeys.has(res.keyIdx) && colMs - (lastKeyTimeMs.get(res.keyIdx) ?? -1e9) >= 55) {
-                rawEntries.push([col, res.actualMidi, bn.holdCols, Boolean(bn.pedalExtended)]);
-                chosenMidis.push(res.actualMidi);
-                chosenKeys.add(res.keyIdx);
-                chosenPcs.add(((res.actualMidi % 12) + 12) % 12);
-                lastKeyTimeMs.set(res.keyIdx, colMs);
-                lastBassMs = colMs;
-                prevBassPc = bassPc;
+      const candCols = [];
+      if (gNote.col < pPos.col) candCols.push(gNote.col);
+      for (let c = pPos.col - 1; c >= Math.max(0, pPos.col - 3); c--) {
+        if (!candCols.includes(c)) candCols.push(c);
+      }
+
+      let chosenCol = -1;
+      for (let ci = 0; ci < candCols.length; ci++) {
+        const c = candCols[ci];
+        const existing = colEntries.get(c) || [];
+        if (maxPolyphony === 1 && existing.length > 0) continue;
+        const clashes = existing.some((e) =>
+          e.keyIdx === kG ||
+          Math.abs(e.keyIdx - kG) === 1 ||
+          HARSH_SOLO_INTERVALS.has(Math.abs(e.midi - mG))
+        );
+        if (!clashes) {
+          chosenCol = c;
+          break;
+        }
+      }
+      if (chosenCol < 0) continue;
+
+      if (!colEntries.has(chosenCol)) colEntries.set(chosenCol, []);
+      colEntries.get(chosenCol).push({
+        midi: mG,
+        keyIdx: kG,
+        holdCols: 1,
+        pedalExtended: false,
+        role: 'grace',
+        noteId: gNote.noteId
+      });
+      graceColSet.add(chosenCol);
+      graceCols.push(chosenCol);
+      emittedNotePos.set(gNote.noteId, { col: chosenCol, midi: mG, keyIdx: kG });
+    }
+
+    // Pass S3: Two-Zone Crystal Clean LH Accompaniment (when maxPolyphony >= 2)
+    if (maxPolyphony >= 2) {
+      const rhColsSorted = [...rhColsSet].sort((a, b) => a - b);
+      const findNearestRhCol = (col) => {
+        if (rhColsSorted.length === 0) return -1;
+        let lo = 0;
+        let hi = rhColsSorted.length - 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          if (rhColsSorted[mid] < col) lo = mid + 1;
+          else hi = mid;
+        }
+        let best = rhColsSorted[lo];
+        if (lo > 0 && Math.abs(grid.colTimesMs[col] - grid.colTimesMs[rhColsSorted[lo - 1]]) < Math.abs(grid.colTimesMs[best] - grid.colTimesMs[col])) {
+          best = rhColsSorted[lo - 1];
+        }
+        return best;
+      };
+
+      // Pre-collect LH bass & inner candidates per target column (applying <= 90ms micro-stutter merger)
+      const lhCandidatesByCol = new Map();
+      const beatMs = 60000 / Math.max(40, parsed.dominantBpm || grid.bpm);
+
+      for (let ci = 0; ci < colsSorted.length; ci++) {
+        const col = colsSorted[ci];
+        const bucket = byCol.get(col);
+        const colMs = grid.colTimesMs[col] || 0;
+        const bassList = bucket
+          .filter((n) => n.role === 'bass')
+          .sort((a, b) => (a.midi - b.midi) || (b.velocity - a.velocity));
+        const innerList = bucket
+          .filter((n) => n.role === 'inner')
+          .sort((a, b) => b.velocity - a.velocity);
+
+        let targetCol = col;
+        if (!rhColsSet.has(col) && !graceColSet.has(col) && bassList.length > 0) {
+          const nearRh = findNearestRhCol(col);
+          if (nearRh >= 0 && !graceColSet.has(nearRh)) {
+            const dt = Math.abs(colMs - (grid.colTimesMs[nearRh] || 0));
+            const beatRem = colMs % beatMs;
+            const onMainBeat = beatRem <= 18 || (beatMs - beatRem) <= 18;
+            if (dt > 0 && dt <= 90 && !onMainBeat) {
+              const targetHasBass = lhCandidatesByCol.get(nearRh)?.bass?.length > 0;
+              if (!targetHasBass) {
+                targetCol = nearRh;
+                microStuttersMerged++;
               }
-              if (res.wasAccidental) accidentalsResolved++;
-              if (res.clashAvoided) clashesAvoided++;
             }
           }
         }
+
+        if (!lhCandidatesByCol.has(targetCol)) lhCandidatesByCol.set(targetCol, { bass: [], inner: [] });
+        const slot = lhCandidatesByCol.get(targetCol);
+        for (let i = 0; i < bassList.length; i++) slot.bass.push(bassList[i]);
+        for (let i = 0; i < innerList.length; i++) slot.inner.push(innerList[i]);
       }
 
-      if (innerList.length > 0 && chosenKeys.size < effCap) {
-        const melActual = chosenMidis.length > 0 ? chosenMidis[0] : null;
-        const scoredInner = [];
-        for (let ii = 0; ii < innerList.length; ii++) {
-          const inn = innerList[ii];
-          const im = foldMidiIntoOctaveRange(inn.midi + colShift, instLow, instHigh);
-          const res = resolveAccidental(
-            im,
-            spec,
-            rootSemi,
-            'inner',
-            inn.durMs,
-            chosenMidis,
-            chordPcs,
-            null,
-            null,
-            melActual
-          );
-          if (!res) {
-            droppedClashingInner++;
-            continue;
-          }
-          const clashes = chosenMidis.some((cm) => Math.abs(res.actualMidi - cm) === 1 || Math.abs(res.actualMidi - cm) === 13);
-          if (clashes) {
-            droppedClashingInner++;
-            continue;
-          }
-          const intervalBelow = melActual !== null ? (melActual - res.actualMidi) : 0;
-          const consonanceBonus = (melActual !== null && CONSONANT_SOLO_INTERVALS.has(intervalBelow)) ? 25 : 0;
-          const pc = ((res.actualMidi % 12) + 12) % 12;
-          const diversityBonus = !chosenPcs.has(pc) ? 20 : 0;
-          const abovePenalty = (melActual !== null && res.actualMidi > melActual) ? -40 : 0;
-          const score = (inn.velocity ?? 80) * 0.4 + consonanceBonus + diversityBonus + abovePenalty;
-          scoredInner.push({ inn, res, pc, score });
-        }
-        scoredInner.sort((a, b) => b.score - a.score);
+      const allCols = [...new Set([...colsSorted, ...colEntries.keys()])].sort((a, b) => a - b);
+      const lastLhKeyMs = new Map();
+      let lastBassMs = -1e9;
+      let prevBassPc = null;
 
-        for (let si = 0; si < scoredInner.length && chosenKeys.size < effCap; si++) {
-          const { inn, res, pc } = scoredInner[si];
-          const tooCloseMuddy = chosenMidis.some((cm) => {
-            const d = Math.abs(res.actualMidi - cm);
-            if (d <= 2 || d === 13) return true;
-            if (res.actualMidi < instLow + 7 && d < 4) return true;
-            return false;
-          });
-          if (tooCloseMuddy) {
-            droppedClashingInner++;
-            continue;
+      for (let ci = 0; ci < allCols.length; ci++) {
+        const col = allCols[ci];
+        const colMs = grid.colTimesMs[col] || 0;
+        const tc = grid.columnTempos[col] || 0;
+        const stepToNextMs = (ci + 1 < allCols.length) ? ((grid.colTimesMs[allCols[ci + 1]] || 0) - colMs) : 300;
+        const stepFromPrevMs = (ci > 0) ? (colMs - (grid.colTimesMs[allCols[ci - 1]] || 0)) : 300;
+        const localFastStep = Math.min(stepToNextMs, stepFromPrevMs);
+        const effCap = localFastStep < 95
+          ? 1
+          : ((localFastStep < 165 || tc >= 2) ? Math.min(maxPolyphony, 2) : maxPolyphony);
+
+        const existing = colEntries.get(col) || [];
+        if (existing.length >= effCap) continue;
+
+        const cand = lhCandidatesByCol.get(col);
+        if (!cand) continue;
+
+        const upperEntries = existing.filter((e) => e.role === 'melody' || e.role === 'grace');
+        const minUpperKey = upperEntries.length > 0 ? Math.min(...upperEntries.map((e) => e.keyIdx)) : 8;
+        const lhMaxKey = Math.min(6, minUpperKey - 2);
+        if (lhMaxKey < 0) continue;
+
+        const chosenMidis = existing.map((e) => e.midi);
+        const chosenKeys = new Set(existing.map((e) => e.keyIdx));
+        const chosenPcs = new Set(existing.map((e) => ((e.midi % 12) + 12) % 12));
+
+        const isCleanSoloAdd = (kIdx, midiVal) => {
+          if (chosenKeys.has(kIdx)) return false;
+          for (let i = 0; i < existing.length; i++) {
+            const dk = Math.abs(kIdx - existing[i].keyIdx);
+            const dm = Math.abs(midiVal - existing[i].midi);
+            if (dk === 1 || HARSH_SOLO_INTERVALS.has(dm)) return false;
           }
-          if (!chosenKeys.has(res.keyIdx) && colMs - (lastKeyTimeMs.get(res.keyIdx) ?? -1e9) >= 55) {
-            rawEntries.push([col, res.actualMidi, inn.holdCols, Boolean(inn.pedalExtended)]);
-            chosenMidis.push(res.actualMidi);
-            chosenKeys.add(res.keyIdx);
-            chosenPcs.add(pc);
-            lastKeyTimeMs.set(res.keyIdx, colMs);
+          return true;
+        };
+
+        // Bass into lower zone Key 0..lhMaxKey with >= 145 ms per-key repeat cooldown
+        if (cand.bass.length > 0 && existing.length < effCap) {
+          const bn = cand.bass[0];
+          const baseM = resolvedMap.get(bn.noteId) ?? bn.midi;
+          const bassPc = ((baseM % 12) + 12) % 12;
+          const beatRem = colMs % beatMs;
+          const isBeatAligned = tc === 0 || beatRem <= 22 || (beatMs - beatRem) <= 22;
+          const bassRootChanged = prevBassPc !== null && bassPc !== prevBassPc;
+          const allowBass =
+            existing.length === 0 ||
+            (bassRootChanged && colMs - lastBassMs >= 145) ||
+            (isBeatAligned && colMs - lastBassMs >= 200) ||
+            (colMs - lastBassMs >= 300);
+
+          if (allowBass) {
+            const lhCeilMidi = keyMidi(lhMaxKey);
+            let bm = baseM;
+            while (bm < instLow) bm += 12;
+            while (bm > lhCeilMidi && bm - 12 >= instLow) bm -= 12;
+            if (bm <= lhCeilMidi) {
+              const { keyIdx, actualMidi } = midiToSkyKeyWithError(bm, spec, rootSemi);
+              if (
+                keyIdx <= lhMaxKey &&
+                isCleanSoloAdd(keyIdx, actualMidi) &&
+                colMs - (lastLhKeyMs.get(keyIdx) ?? -1e9) >= 145
+              ) {
+                if (!colEntries.has(col)) colEntries.set(col, []);
+                const arr = colEntries.get(col);
+                arr.push({
+                  midi: actualMidi,
+                  keyIdx,
+                  holdCols: bn.holdCols,
+                  pedalExtended: Boolean(bn.pedalExtended),
+                  role: 'bass',
+                  noteId: bn.noteId
+                });
+                chosenMidis.push(actualMidi);
+                chosenKeys.add(keyIdx);
+                chosenPcs.add(((actualMidi % 12) + 12) % 12);
+                lastLhKeyMs.set(keyIdx, colMs);
+                lastBassMs = colMs;
+                prevBassPc = bassPc;
+              }
+            }
           }
-          if (res.wasAccidental) accidentalsResolved++;
-          if (res.clashAvoided) clashesAvoided++;
         }
+
+        // Consonant inner harmony strictly obeying Two-Zone separation & INV-14
+        if (!graceColSet.has(col) && cand.inner.length > 0 && (colEntries.get(col)?.length || 0) < effCap) {
+          const curArr = colEntries.get(col) || [];
+          const melActual = upperEntries.length > 0 ? upperEntries[0].midi : null;
+          const colShift = getNearestMelShift(col);
+          const scoredInner = [];
+          for (let ii = 0; ii < cand.inner.length; ii++) {
+            const inn = cand.inner[ii];
+            const baseM = resolvedMap.get(inn.noteId);
+            if (baseM === null) {
+              droppedClashingInner++;
+              continue;
+            }
+            const rawM = baseM ?? inn.midi;
+            const im = foldMidiIntoOctaveRange(rawM + colShift, instLow, keyMidi(Math.max(0, minUpperKey - 2)));
+            const { keyIdx, actualMidi } = midiToSkyKeyWithError(im, spec, rootSemi);
+            if (keyIdx > minUpperKey - 2) continue;
+            const cooldown = keyIdx <= 6 ? 145 : 55;
+            const lastT = keyIdx <= 6 ? (lastLhKeyMs.get(keyIdx) ?? -1e9) : (lastUpperKeyMs.get(keyIdx) ?? -1e9);
+            if (colMs - lastT < cooldown) continue;
+            if (!isCleanSoloAdd(keyIdx, actualMidi)) {
+              droppedClashingInner++;
+              continue;
+            }
+            const intervalBelow = melActual !== null ? (melActual - actualMidi) : 0;
+            const consonanceBonus = (melActual !== null && CONSONANT_SOLO_INTERVALS.has(intervalBelow)) ? 28 : 0;
+            const pc = ((actualMidi % 12) + 12) % 12;
+            const diversityBonus = !chosenPcs.has(pc) ? 18 : 0;
+            const score = (inn.velocity ?? 80) * 0.4 + consonanceBonus + diversityBonus;
+            scoredInner.push({ inn, keyIdx, actualMidi, pc, score });
+          }
+          scoredInner.sort((a, b) => b.score - a.score);
+          for (let si = 0; si < scoredInner.length && curArr.length < effCap; si++) {
+            const item = scoredInner[si];
+            if (!isCleanSoloAdd(item.keyIdx, item.actualMidi)) {
+              droppedClashingInner++;
+              continue;
+            }
+            if (!colEntries.has(col)) colEntries.set(col, []);
+            colEntries.get(col).push({
+              midi: item.actualMidi,
+              keyIdx: item.keyIdx,
+              holdCols: item.inn.holdCols,
+              pedalExtended: Boolean(item.inn.pedalExtended),
+              role: 'inner',
+              noteId: item.inn.noteId
+            });
+            chosenKeys.add(item.keyIdx);
+            chosenPcs.add(item.pc);
+            if (item.keyIdx <= 6) lastLhKeyMs.set(item.keyIdx, colMs);
+            else lastUpperKeyMs.set(item.keyIdx, colMs);
+          }
+        }
+      }
+
+      // Pass S4: Final column tonic / consonance cleanse
+      const finalCols = [...colEntries.keys()].sort((a, b) => a - b);
+      if (finalCols.length > 0) {
+        const lastCol = finalCols[finalCols.length - 1];
+        const lastArr = colEntries.get(lastCol);
+        if (lastArr && lastArr.length >= 2) {
+          lastArr.sort((a, b) => b.midi - a.midi);
+          const topM = lastArr[0].midi;
+          const cleanedLast = [lastArr[0]];
+          for (let i = 1; i < lastArr.length; i++) {
+            const iv = ((topM - lastArr[i].midi) % 12 + 12) % 12;
+            if (iv === 0 || iv === 3 || iv === 4 || iv === 5 || iv === 7 || iv === 8 || iv === 9) {
+              cleanedLast.push(lastArr[i]);
+            }
+          }
+          colEntries.set(lastCol, cleanedLast);
+        }
+      }
+    }
+
+    // Pass S5: Flatten with absolute INV-14 guard (0 adjacent keys, 0 harsh {1, 2, 11, 13} clashes)
+    const rawEntries = [];
+    const rolePrio = { melody: 4, grace: 3, bass: 2, inner: 1 };
+    const finalSortedCols = [...colEntries.keys()].sort((a, b) => a - b);
+    for (let ci = 0; ci < finalSortedCols.length; ci++) {
+      const col = finalSortedCols[ci];
+      const arr = colEntries.get(col).slice().sort((a, b) => ((rolePrio[b.role] || 0) - (rolePrio[a.role] || 0)) || (b.midi - a.midi));
+      const kept = [];
+      for (let i = 0; i < arr.length; i++) {
+        const cur = arr[i];
+        const clashes = kept.some((k) =>
+          k.keyIdx === cur.keyIdx ||
+          Math.abs(k.keyIdx - cur.keyIdx) === 1 ||
+          HARSH_SOLO_INTERVALS.has(Math.abs(k.midi - cur.midi))
+        );
+        if (clashes) {
+          clashesAvoided++;
+          continue;
+        }
+        kept.push(cur);
+        rawEntries.push([col, cur.midi, cur.holdCols, cur.pedalExtended]);
       }
     }
 
@@ -2816,14 +3401,39 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
     if (mode === 'free') {
       let budget = isUnlimitedLayers ? Infinity : Math.max(2, maxLayers);
       let bimanualSlack = isUnlimitedLayers ? Infinity : Math.max(0, maxLayers - orderedTids.length);
-      for (let ti = 0; ti < orderedTids.length && budget > 0; ti++) {
+      const openedLayerKeys = new Set();
+
+      // When !softForte, pool un-overridden tracks sharing identical pitched spec.id (e.g. Piano RH+LH staves)
+      // so greedy multi-pitch set-cover finds the globally minimal layer count with 0 note loss.
+      const freeUnits = [];
+      const pooledBySpec = new Map();
+      for (let ti = 0; ti < orderedTids.length; ti++) {
         const tid = orderedTids[ti];
         const tnotes = grouped.get(tid);
         const meta = trackMeta.get(tid) || {};
+        const hasOvr = Boolean(overrides[tid]);
         const instId = overrides[tid] || meta.suggestedInstrument || 'GrandPiano';
         const spec = getInstrumentSpec(instId);
 
         if (!spec.pitched || meta.channel === 9) {
+          freeUnits.push({ tid, tnotes, meta, spec, hasOvr, isPerc: true });
+          continue;
+        }
+        if (!softForte && !hasOvr && pooledBySpec.has(spec.id)) {
+          const existing = pooledBySpec.get(spec.id);
+          for (let k = 0; k < tnotes.length; k++) existing.tnotes.push(tnotes[k]);
+          existing.pooled = true;
+        } else {
+          const unit = { tid, tnotes: tnotes.slice(), meta, spec, hasOvr, isPerc: false, pooled: false };
+          freeUnits.push(unit);
+          if (!softForte && !hasOvr) pooledBySpec.set(spec.id, unit);
+        }
+      }
+
+      for (let ui = 0; ui < freeUnits.length && budget > 0; ui++) {
+        const { tid, tnotes, meta, spec, hasOvr, isPerc, pooled } = freeUnits[ui];
+
+        if (isPerc) {
           const instAlias = getInstrumentDisplayName(spec.id);
           const baseSource = {
             trackName: meta.name || '',
@@ -2846,15 +3456,31 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
           continue;
         }
 
-        const hands = splitBimanualTrackIfNeeded(
-          tid,
-          tnotes,
-          spec,
-          meta,
-          Boolean(overrides[tid]),
-          bimanualSlack,
-          isUnlimitedLayers
-        );
+        const hands = pooled
+          ? [{
+              tid,
+              instId: spec.id,
+              spec,
+              notes: tnotes,
+              source: {
+                trackName: meta.name || '',
+                program: meta.program ?? 0,
+                channel: (meta.channel ?? 0) + 1,
+                role: summarizeTrackRole(tnotes, meta.channel),
+                split: ''
+              },
+              isBimanualSplit: false
+            }]
+          : splitBimanualTrackIfNeeded(
+              tid,
+              tnotes,
+              spec,
+              meta,
+              hasOvr,
+              bimanualSlack,
+              isUnlimitedLayers,
+              autoRootSemi
+            );
         if (hands.length > 1) {
           bimanualSplits++;
           bimanualSlack = Math.max(0, bimanualSlack - 1);
@@ -2886,11 +3512,30 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
               b.scale,
               autoBalance,
               budget,
-              isUnlimitedLayers
+              isUnlimitedLayers,
+              autoRootSemi,
+              openedLayerKeys
             );
+            for (let k = 0; k < built.length; k++) {
+              openedLayerKeys.add(`${built[k].spec.id}:${built[k].pitchSemi}`);
+            }
             builtTracks.push(...built);
             budget -= built.length;
           }
+        }
+      }
+
+      if (!softForte) {
+        builtTracks = consolidateIdenticalPitchLayers(builtTracks, false);
+        builtTracks = absorbRedundantFreeLayers(builtTracks, autoRootSemi);
+      }
+      droppedClashingInner += guardSameLayerSemitoneClashes(builtTracks, autoRootSemi);
+
+      for (let li = 0; li < builtTracks.length; li++) {
+        const refs = builtTracks[li]._noteRefs;
+        if (!refs) continue;
+        for (let ri = 0; ri < refs.length; ri++) {
+          emittedNotePos.set(refs[ri].noteId, { col: refs[ri].col, midi: refs[ri].midi });
         }
       }
 
@@ -2900,7 +3545,7 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
         rootSemi = PITCH_OFFSETS[rootPitch] ?? 0;
       }
     } else {
-      // mode === '1pitch' (salience ranking, broken-arpeggio bimanual split, pitch-aware register match, two-pass anti-clash)
+      // mode === '1pitch': Salience Ranking + Global Harmony Viterbi + Phrase-Coherent Multi-Tier 0-Fold Router
       const selectedTids = rankAndFilterTracksFor1Pitch(
         grouped,
         trackMeta,
@@ -2910,8 +3555,7 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
         isUnlimitedLayers
       );
       let bimanualSlack = isUnlimitedLayers ? Infinity : Math.max(0, maxLayers - selectedTids.length);
-      const pitchedJobs = [];
-      const percussionBuilt = [];
+      const mergedOrdered = [];
 
       for (let ti = 0; ti < selectedTids.length; ti++) {
         const tid = selectedTids[ti];
@@ -2920,23 +3564,23 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
         const hasOverride = Boolean(overrides[tid]);
         const instId = overrides[tid] || meta.suggestedInstrument || 'GrandPiano';
         const spec = getInstrumentSpec(instId);
+        const baseSource = {
+          trackName: meta.name || '',
+          program: meta.program ?? 0,
+          channel: (meta.channel ?? 0) + 1,
+          role: summarizeTrackRole(tnotes, meta.channel),
+          split: ''
+        };
 
         if (!spec.pitched || meta.channel === 9) {
           const instAlias = getInstrumentDisplayName(spec.id);
-          const baseSource = {
-            trackName: meta.name || '',
-            program: meta.program ?? 0,
-            channel: (meta.channel ?? 0) + 1,
-            role: 'percussion',
-            split: ''
-          };
           const cleanNotes = buildPercussionEntries(tnotes, spec);
           if (cleanNotes.length > 0) {
             const vol = autoBalance ? recommendInstrumentVolume(spec.id) : 85;
-            percussionBuilt.push({
+            mergedOrdered.push({
               orderIdx: ti,
               track: {
-                instrument: makeInstrumentEntry(spec.id, '', instAlias, ICONS[0], vol, baseSource),
+                instrument: makeInstrumentEntry(spec.id, '', instAlias, ICONS[0], vol, { ...baseSource, role: 'percussion' }),
                 spec,
                 pitchSemi: 0,
                 notes: cleanNotes
@@ -2946,212 +3590,144 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
           continue;
         }
 
-        const hands = splitBimanualTrackIfNeeded(
-          tid,
+        const tierBudget = isUnlimitedLayers ? 4 : Math.max(1, 1 + bimanualSlack);
+        const tierRes = routeTrackAcrossRegisterTiers(
           tnotes,
+          resolvedMap,
           spec,
-          meta,
-          hasOverride,
-          bimanualSlack,
-          isUnlimitedLayers,
-          rootSemi
+          rootSemi,
+          ornamentLinks,
+          getInstrumentSpec,
+          { hasOverride, tierBudget }
         );
-        if (hands.length > 1) {
-          bimanualSplits++;
-          bimanualSlack = Math.max(0, bimanualSlack - 1);
-        }
 
-        for (let hi = 0; hi < hands.length; hi++) {
-          const hand = hands[hi];
-          const adaptedRes = adaptInstrumentToRootPitch(hand.spec, hand.notes, rootSemi, hasOverride);
-          const hSpec = adaptedRes.spec;
-          if (adaptedRes.adapted) registerAdaptations++;
-          const instLow = hSpec.baseMidi + rootSemi + hSpec.keySemitones[0];
-          const instHigh = hSpec.baseMidi + rootSemi + hSpec.keySemitones[hSpec.keySemitones.length - 1];
-          const { shiftByIdx, shiftedPhrases } = viterbiPhraseOctaveShifts(hand.notes, instLow, instHigh);
-          phraseOctaveShifts += shiftedPhrases;
+        if (tierRes.multiTierUsed && tierRes.tierBuckets && tierRes.tierBuckets.length > 0) {
+          octaveFolds += tierRes.octaveFolds;
+          if (tierRes.tierBuckets.length > 1) {
+            bimanualSplits++;
+            bimanualSlack = Math.max(0, bimanualSlack - (tierRes.tierBuckets.length - 1));
+          } else {
+            registerAdaptations++;
+          }
 
-          const indexedAll = hand.notes.map((n, i) => ({
-            i,
-            n,
-            shifted: foldMidiIntoOctaveRange(n.midi + (shiftByIdx.get(i) || 0), instLow, instHigh)
-          }));
+          for (let bi = 0; bi < tierRes.tierBuckets.length; bi++) {
+            const tb = tierRes.tierBuckets[bi];
+            const tSpec = tb.spec;
+            const subBuckets = (softForte && isUnlimitedLayers)
+              ? [
+                  { source: { ...baseSource, split: 'Forte' }, items: tb.items.filter((x) => x.n.velocity >= velocitySplit), scale: 1.0 },
+                  { source: { ...baseSource, split: 'Soft' }, items: tb.items.filter((x) => x.n.velocity < velocitySplit), scale: 0.72 }
+                ].filter((b) => b.items.length > 0)
+              : [{ source: baseSource, items: tb.items, scale: 1.0 }];
 
-          const canSoftForte = softForte && (
-            isUnlimitedLayers ||
-            (pitchedJobs.length + percussionBuilt.length + (selectedTids.length - ti) + 1 <= maxLayers)
-          );
-          const subBuckets = canSoftForte
-            ? [
-                {
-                  source: { ...hand.source, split: hand.source.split ? `${hand.source.split} · Forte` : 'Forte' },
-                  items: indexedAll.filter((x) => x.n.velocity >= velocitySplit),
-                  scale: 1.0
-                },
-                {
-                  source: { ...hand.source, split: hand.source.split ? `${hand.source.split} · Soft` : 'Soft' },
-                  items: indexedAll.filter((x) => x.n.velocity < velocitySplit),
-                  scale: 0.72
+            for (let si = 0; si < subBuckets.length; si++) {
+              const sb = subBuckets[si];
+              const rawEntries = [];
+              const noteRefs = [];
+              let hasMel = false;
+              for (let k = 0; k < sb.items.length; k++) {
+                const { n, midi } = sb.items[k];
+                if (n.role === 'melody') hasMel = true;
+                rawEntries.push([n.col, midi, n.holdCols, Boolean(n.pedalExtended)]);
+                noteRefs.push({ noteId: n.noteId, col: n.col, midi });
+                emittedNotePos.set(n.noteId, { col: n.col, midi });
+              }
+              const cleanNotes = dedupAndTrimOverlaps(rawEntries, tSpec.sustain);
+              if (cleanNotes.length === 0) continue;
+              const baseVol = autoBalance ? recommendInstrumentVolume(tSpec.id) : 90;
+              const vol = Math.round((baseVol + (hasMel ? 6 : 0)) * sb.scale);
+              mergedOrdered.push({
+                orderIdx: ti,
+                track: {
+                  instrument: makeInstrumentEntry(tSpec.id, '', getInstrumentDisplayName(tSpec.id), ICONS[0], vol, sb.source),
+                  spec: tSpec,
+                  pitchSemi: rootSemi,
+                  notes: cleanNotes,
+                  _noteRefs: noteRefs,
+                  _fromMultiTier: true
                 }
-              ].filter((b) => b.items.length > 0)
-            : [{ source: hand.source, items: indexedAll, scale: 1.0 }];
-
-          for (let bi = 0; bi < subBuckets.length; bi++) {
-            const sb = subBuckets[bi];
-            pitchedJobs.push({
-              orderIdx: ti,
-              spec: hSpec,
-              instAlias: getInstrumentDisplayName(hSpec.id),
-              source: sb.source,
-              scale: sb.scale,
-              items: sb.items,
-              rawEntries: [],
-              hasMel: sb.items.some((x) => x.n.role === 'melody')
-            });
+              });
+            }
           }
+          continue;
         }
-      }
 
-      // Pass 1a: Resolve all MELODY notes first -> build actual post-shift anchor & ceiling map
-      // Pass 1b: Resolve all BASS notes against mapped melody anchors
-      // Pass 2:  Resolve all INNER notes against actual mapped anchors & melody ceiling
-      const numCols = grid.columnTempos.length;
-      const mappedAnchorsByCol = new Map();
-      const mappedMelodyByCol = new Map();
+        // Single-tier path (preserves user overrides, maxLayers budgets, and naturally-fitting instruments)
+        const adaptedRes = adaptInstrumentToRootPitch(spec, tnotes, rootSemi, hasOverride);
+        const hSpec = adaptedRes.spec;
+        if (adaptedRes.adapted) registerAdaptations++;
+        const instLow = hSpec.baseMidi + rootSemi + hSpec.keySemitones[0];
+        const instHigh = hSpec.baseMidi + rootSemi + hSpec.keySemitones[hSpec.keySemitones.length - 1];
 
-      const recordAnchor = (col, actualMidi, holdCols, isSustain, isMelody) => {
-        const span = Math.min(isSustain ? 6 : 2, Math.max(1, holdCols));
-        const endC = Math.min(numCols - 1, col + span - 1);
-        for (let c = col; c <= endC; c++) {
-          if (!mappedAnchorsByCol.has(c)) mappedAnchorsByCol.set(c, []);
-          mappedAnchorsByCol.get(c).push(actualMidi);
-          if (isMelody) {
-            const prev = mappedMelodyByCol.get(c);
-            if (prev === undefined || actualMidi > prev) mappedMelodyByCol.set(c, actualMidi);
-          }
+        const activeItems = [];
+        for (let i = 0; i < tnotes.length; i++) {
+          const n = tnotes[i];
+          const rm = resolvedMap.get(n.noteId);
+          if (rm === null) continue;
+          activeItems.push({ n, resolvedMidi: rm ?? n.midi });
         }
-      };
+        const proxyNotes = activeItems.map((it) => ({ ...it.n, midi: it.resolvedMidi }));
+        const { shiftByIdx, shiftedPhrases } = viterbiPhraseOctaveShifts(proxyNotes, instLow, instHigh);
+        phraseOctaveShifts += shiftedPhrases;
 
-      // Pass 1a: Melody (with 1-note lookahead)
-      for (let ji = 0; ji < pitchedJobs.length; ji++) {
-        const job = pitchedJobs[ji];
-        const melItems = [];
-        for (let j = 0; j < job.items.length; j++) {
-          if (job.items[j].n.role === 'melody') melItems.push(job.items[j]);
-        }
-        let prevMelOrig = null;
-        let prevMelMapped = null;
-        for (let mi = 0; mi < melItems.length; mi++) {
-          const { n, shifted } = melItems[mi];
-          const nextMelOrig = mi + 1 < melItems.length ? melItems[mi + 1].shifted : null;
-          const res = resolveAccidental(
-            shifted,
-            job.spec,
-            rootSemi,
-            'melody',
-            n.durMs,
-            mappedAnchorsByCol.get(n.col) || [],
-            chordPcsByCol.get(n.col),
-            prevMelOrig,
-            prevMelMapped,
-            null,
-            nextMelOrig
-          );
-          if (!res) continue;
-          job.rawEntries.push([n.col, res.actualMidi, n.holdCols, Boolean(n.pedalExtended)]);
-          recordAnchor(n.col, res.actualMidi, n.holdCols, job.spec.sustain, true);
-          prevMelOrig = shifted;
-          prevMelMapped = res.actualMidi;
-          if (res.wasAccidental) accidentalsResolved++;
-          if (res.clashAvoided) clashesAvoided++;
-        }
-      }
-
-      // Pass 1b: Bass
-      for (let ji = 0; ji < pitchedJobs.length; ji++) {
-        const job = pitchedJobs[ji];
-        for (let j = 0; j < job.items.length; j++) {
-          const { n, shifted } = job.items[j];
-          if (n.role !== 'bass') continue;
-          const res = resolveAccidental(
-            shifted,
-            job.spec,
-            rootSemi,
-            'bass',
-            n.durMs,
-            mappedAnchorsByCol.get(n.col) || [],
-            chordPcsByCol.get(n.col),
-            null,
-            null,
-            null
-          );
-          if (!res) continue;
-          job.rawEntries.push([n.col, res.actualMidi, n.holdCols, Boolean(n.pedalExtended)]);
-          recordAnchor(n.col, res.actualMidi, n.holdCols, job.spec.sustain, false);
-          if (res.wasAccidental) accidentalsResolved++;
-          if (res.clashAvoided) clashesAvoided++;
-        }
-      }
-
-      // Pass 2: Inner voices scored strictly against actual mapped anchors & melody ceiling
-      for (let ji = 0; ji < pitchedJobs.length; ji++) {
-        const job = pitchedJobs[ji];
-        for (let j = 0; j < job.items.length; j++) {
-          const { n, shifted } = job.items[j];
-          if (n.role === 'melody' || n.role === 'bass') continue;
-          const melCeil = mappedMelodyByCol.has(n.col) ? mappedMelodyByCol.get(n.col) : null;
-          const res = resolveAccidental(
-            shifted,
-            job.spec,
-            rootSemi,
-            'inner',
-            n.durMs,
-            mappedAnchorsByCol.get(n.col) || [],
-            chordPcsByCol.get(n.col),
-            null,
-            null,
-            melCeil
-          );
-          if (!res) {
-            droppedClashingInner++;
-            continue;
-          }
-          job.rawEntries.push([n.col, res.actualMidi, n.holdCols, Boolean(n.pedalExtended)]);
-          recordAnchor(n.col, res.actualMidi, Math.min(2, n.holdCols), job.spec.sustain, false);
-          if (res.wasAccidental) accidentalsResolved++;
-          if (res.clashAvoided) clashesAvoided++;
-        }
-      }
-
-      // Merge pitched and percussion in original track importance order
-      const mergedOrdered = [];
-      for (let ji = 0; ji < pitchedJobs.length; ji++) {
-        const job = pitchedJobs[ji];
-        const cleanNotes = dedupAndTrimOverlaps(job.rawEntries, job.spec.sustain);
-        if (cleanNotes.length === 0) continue;
-        const baseVol = autoBalance ? recommendInstrumentVolume(job.spec.id) : 90;
-        const vol = Math.round((baseVol + (job.hasMel ? 6 : 0)) * job.scale);
-        mergedOrdered.push({
-          orderIdx: job.orderIdx,
-          track: {
-            instrument: makeInstrumentEntry(job.spec.id, '', job.instAlias, ICONS[0], vol, job.source),
-            spec: job.spec,
-            pitchSemi: rootSemi,
-            notes: cleanNotes
-          }
+        const mappedItems = activeItems.map((it, idx) => {
+          const shifted = foldMidiIntoOctaveRange(it.resolvedMidi + (shiftByIdx.get(idx) || 0), instLow, instHigh);
+          const { actualMidi } = midiToSkyKeyWithError(shifted, hSpec, rootSemi);
+          if (actualMidi !== it.resolvedMidi) octaveFolds++;
+          return { n: it.n, midi: actualMidi };
         });
+
+        const canSoftForte = softForte && (isUnlimitedLayers || (mergedOrdered.length + (selectedTids.length - ti) + 1 <= maxLayers));
+        const subBuckets = canSoftForte
+          ? [
+              { source: { ...baseSource, split: 'Forte' }, items: mappedItems.filter((x) => x.n.velocity >= velocitySplit), scale: 1.0 },
+              { source: { ...baseSource, split: 'Soft' }, items: mappedItems.filter((x) => x.n.velocity < velocitySplit), scale: 0.72 }
+            ].filter((b) => b.items.length > 0)
+          : [{ source: baseSource, items: mappedItems, scale: 1.0 }];
+
+        for (let si = 0; si < subBuckets.length; si++) {
+          const sb = subBuckets[si];
+          const rawEntries = [];
+          const noteRefs = [];
+          let hasMel = false;
+          for (let k = 0; k < sb.items.length; k++) {
+            const { n, midi } = sb.items[k];
+            if (n.role === 'melody') hasMel = true;
+            rawEntries.push([n.col, midi, n.holdCols, Boolean(n.pedalExtended)]);
+            noteRefs.push({ noteId: n.noteId, col: n.col, midi });
+            emittedNotePos.set(n.noteId, { col: n.col, midi });
+          }
+          const cleanNotes = dedupAndTrimOverlaps(rawEntries, hSpec.sustain);
+          if (cleanNotes.length === 0) continue;
+          const baseVol = autoBalance ? recommendInstrumentVolume(hSpec.id) : 90;
+          const vol = Math.round((baseVol + (hasMel ? 6 : 0)) * sb.scale);
+          mergedOrdered.push({
+            orderIdx: ti,
+            track: {
+              instrument: makeInstrumentEntry(hSpec.id, '', getInstrumentDisplayName(hSpec.id), ICONS[0], vol, sb.source),
+              spec: hSpec,
+              pitchSemi: rootSemi,
+              notes: cleanNotes,
+              _noteRefs: noteRefs,
+              _fromMultiTier: false
+            }
+          });
+        }
       }
-      for (let pi = 0; pi < percussionBuilt.length; pi++) {
-        mergedOrdered.push(percussionBuilt[pi]);
-      }
+
       mergedOrdered.sort((a, b) => a.orderIdx - b.orderIdx);
-      for (let i = 0; i < mergedOrdered.length; i++) {
-        const tr = mergedOrdered[i].track;
-        tr.instrument.icon = ICONS[builtTracks.length % 3];
-        builtTracks.push(tr);
+      builtTracks = mergedOrdered.map((item) => item.track);
+      if (!softForte) {
+        builtTracks = consolidateIdenticalPitchLayers(builtTracks, true);
+      } else {
+        for (let i = 0; i < builtTracks.length; i++) builtTracks[i].instrument.icon = ICONS[i % 3];
       }
+      droppedClashingInner += guardSameLayerSemitoneClashes(builtTracks, rootSemi);
     }
   }
+
+  // Stage 3: Enforce 4 Native v5 Anti-Sticky Sustain Laws before hybrid export
+  enforceV5SustainLaws(builtTracks, grid.columnTempos, rootSemi);
 
   const skysheetJson = finalizeHybridSkysheet(
     parsed.songName,
@@ -3162,6 +3738,39 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
     grid.colTimesMs,
     builtTracks
   );
+
+  // Stage 4: Hard 14-Invariant Verification (`INV-1..INV-14`)
+  const verifiedOrnaments = [];
+  let ornamentsPreserved = 0;
+  for (let i = 0; i < ornamentLinks.length; i++) {
+    const lk = ornamentLinks[i];
+    if (lk.active === false) continue;
+    const pPos = emittedNotePos.get(lk.principalId);
+    if (!pPos) continue;
+    const gPos = emittedNotePos.get(lk.graceId);
+    const rec = {
+      ...lk,
+      colGrace: gPos ? gPos.col : null,
+      colPrincipal: pPos.col,
+      midiGraceOut: gPos ? gPos.midi : null,
+      midiPrincipalOut: pPos.midi
+    };
+    verifiedOrnaments.push(rec);
+    if (gPos && gPos.col < pPos.col) {
+      const outDir = pPos.midi > gPos.midi ? 1 : (pPos.midi < gPos.midi ? -1 : 0);
+      if (outDir !== 0 && (!lk.directionSign || outDir === lk.directionSign)) {
+        ornamentsPreserved++;
+      }
+    }
+  }
+
+  const invReport = validate14Invariants(skysheetJson, {
+    isSolo: mode === 'solo',
+    strictHybrid: true,
+    ornamentLinks: verifiedOrnaments,
+    maxErrorMs: grid.maxErrorMs,
+    maxTolMs: Math.max(6.5, (options.quantTolMs || 5.0) + 1.5)
+  });
 
   const song = skysheetJson[0];
   let noteCount = 0;
@@ -3187,13 +3796,24 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
     columnCount: song.columnTempos.length,
     inScalePct,
     pitchFitMap,
+    maxErrorMs: grid.maxErrorMs,
     medianErrorMs: grid.medianErrorMs,
     p95ErrorMs: grid.p95ErrorMs,
+    tcZeroPct: grid.tcZeroPct,
+    gridMode: grid.gridMode,
     phraseOctaveShifts,
+    octaveFolds,
     accidentalsResolved,
     clashesAvoided,
     droppedClashingInner,
     graceNotesResolved,
+    ornamentsPreserved,
+    ornamentsTotal: verifiedOrnaments.length,
+    motifLocks,
+    wideSubstitutions,
+    microStuttersMerged,
+    chosenSoloInstrument,
+    graceCols,
     rollsAligned,
     modulatedSections,
     registerAdaptations,
@@ -3201,7 +3821,13 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
     isTripletGrid: Boolean(grid.isTripletGrid),
     ghostNotesRemoved: options.auditStats?.ghostNotesRemoved || 0,
     pedalTailsTrimmed: options.auditStats?.pedalTailsTrimmed || 0,
-    invariantOk: song.songNotes.length === noteCount && song.columns.length === song.columnTempos.length
+    echoNotesRemoved: options.auditStats?.echoNotesRemoved || 0,
+    sustainRetriggersMerged: options.auditStats?.sustainRetriggersMerged || 0,
+    missedMelodyRecovered: options.auditStats?.missedMelodyRecovered || 0,
+    invariantsPassed: invReport.invariantsPassed,
+    invariantsTotal: invReport.invariantsTotal,
+    invariantErrors: invReport.errors,
+    invariantOk: invReport.ok
   };
 
   return { skysheetJson, report };

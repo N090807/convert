@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 import { WaterfallFxPool } from '../src/renderer/waterfallFx.js';
 import { renderSkyBoardToContext } from '../src/renderer/skyBoardRenderer.js';
@@ -24,7 +26,15 @@ import {
   resolveStageStripLayerIndex
 } from '../src/ui/stageNoteStripController.js';
 import { TransportDock } from '../src/ui/transportDock.js';
-import { convertMidiBufferWithReport, convertMidiDualStyles } from '../src/parser/midiParser.js';
+import {
+  convertMidiBufferWithReport,
+  convertMidiDualStyles,
+  detectAndLinkOrnaments,
+  enforceV5SustainLaws,
+  formatHumanTabsMarkdown,
+  validate14Invariants
+} from '../src/parser/midiParser.js';
+import { auditNotesWithMonoPcm } from '../src/audio/midiWavAudit.js';
 import { parseSkysheet } from '../src/parser/skysheetParser.js';
 import {
   ComposerHistory,
@@ -1043,4 +1053,176 @@ test('TransportDock speedPopoverCloseBtn closes open speed popover cleanly', () 
     if (prevDoc === undefined) delete globalThis.document;
     else globalThis.document = prevDoc;
   }
+});
+
+test('Noir.mid real benchmark achieves 0 octave folds, 22/22 ornaments, Bar 2 Bb5 blue-note, <=5 free layers, and 14/14 invariants', () => {
+  const noirPath = fileURLToPath(new URL('../../../midi2skysheet/songs/Noir/Noir.mid', import.meta.url));
+  assert.equal(fs.existsSync(noirPath), true, `Expected Noir.mid fixture at ${noirPath}`);
+  const buf = fs.readFileSync(noirPath);
+  const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+
+  // 1-Pitch: 0 octave folds, 22/22 ornaments, <= 0.5ms drift, Bar 2 A5->Bb5->G5 (no A5->A5 stutter), 14/14 invariants
+  const res1p = convertMidiBufferWithReport(ab, 'Noir.mid', { mode: '1pitch' });
+  assert.equal(res1p.report.invariantOk, true, `1pitch errors: ${JSON.stringify(res1p.report.invariantErrors)}`);
+  assert.equal(res1p.report.invariantsPassed, 14);
+  assert.equal(res1p.report.octaveFolds, 0);
+  assert.equal(res1p.report.ornamentsPreserved, 22);
+  assert.equal(res1p.report.ornamentsTotal, 22);
+  assert.ok(res1p.report.maxErrorMs <= 0.5, `expected maxErrorMs <= 0.5, got ${res1p.report.maxErrorMs}`);
+  assert.equal(res1p.report.layerCount, 3);
+  const gpNotes = res1p.skysheetJson[0].tracks[0].notes;
+  const bar2Mel = gpNotes.filter((e) => e[0] >= 25 && e[0] <= 29 && e[1] >= 78).map((e) => e[1]);
+  assert.ok(bar2Mel.includes(82), `expected Bar 2 blue-note Bb5 (82) in ${JSON.stringify(bar2Mel)}`);
+  assert.ok(!(bar2Mel[0] === 81 && bar2Mel[1] === 81), `Bar 2 must not stutter A5->A5: ${JSON.stringify(bar2Mel)}`);
+
+  // Free Pitch: <= 5 clean layers, 0 folds, 22/22 ornaments, 14/14 invariants
+  const resFree = convertMidiBufferWithReport(ab, 'Noir.mid', { mode: 'free' });
+  assert.equal(resFree.report.invariantOk, true, `free errors: ${JSON.stringify(resFree.report.invariantErrors)}`);
+  assert.equal(resFree.report.invariantsPassed, 14);
+  assert.ok(resFree.report.layerCount <= 5, `expected <= 5 free layers, got ${resFree.report.layerCount}`);
+  assert.equal(resFree.report.ornamentsPreserved, 22);
+
+  // Solo AUTO: GrandPiano match, 16/16 RH ornaments, 0 clashes, 14/14 invariants, TAB markdown export
+  const resSolo = convertMidiBufferWithReport(ab, 'Noir.mid', { mode: 'solo', soloInstrument: 'AUTO' });
+  assert.equal(resSolo.report.invariantOk, true, `solo errors: ${JSON.stringify(resSolo.report.invariantErrors)}`);
+  assert.equal(resSolo.report.invariantsPassed, 14);
+  assert.equal(resSolo.report.chosenSoloInstrument, 'GrandPiano');
+  assert.equal(resSolo.report.ornamentsPreserved, 16);
+  const tabMd = formatHumanTabsMarkdown(resSolo.skysheetJson, 88, [], resSolo.report.graceCols);
+  assert.ok(tabMd.includes('Bar 1') && tabMd.includes('~'), 'TAB markdown should include bar markers and grace ~ markers');
+});
+
+test('Bidirectional OMR/Notation ornament linker preserves SmartScore 0ms crush and MuseScore 25ms CC64 pedal-held graces', () => {
+  // 1) SmartScore 0ms crush (Ab5=80 + A5=81 starting at identical tick 480)
+  // 2) MuseScore 25ms pre-principal grace (G5=79 at 25ms before A5=81, keyDurMs=25ms, pedal-extended durMs=900ms)
+  const rawNotes = [
+    { noteId: 0, startMs: 0, endMs: 450, durMs: 450, keyDurMs: 450, midi: 74, velocity: 90, channel: 0, trackId: '1:0' },
+    { noteId: 1, startMs: 500, endMs: 560, durMs: 60, keyDurMs: 60, midi: 80, velocity: 76, channel: 0, trackId: '1:0' },
+    { noteId: 2, startMs: 500, endMs: 1000, durMs: 500, keyDurMs: 500, midi: 81, velocity: 92, channel: 0, trackId: '1:0' },
+    { noteId: 3, startMs: 1475, endMs: 2375, durMs: 900, keyDurMs: 25, midi: 79, velocity: 78, channel: 0, trackId: '1:0', pedalExtended: true },
+    { noteId: 4, startMs: 1500, endMs: 2400, durMs: 900, keyDurMs: 480, midi: 81, velocity: 94, channel: 0, trackId: '1:0', pedalExtended: true }
+  ];
+  const { adjustedNotes, ornamentLinks } = detectAndLinkOrnaments(rawNotes, [{ tick: 0, majorSemi: 5 }]);
+  assert.equal(ornamentLinks.length, 2, `expected 2 ornaments, got ${ornamentLinks.length}`);
+  assert.equal(ornamentLinks[0].kind, 'smartscore_0ms_crush');
+  assert.equal(ornamentLinks[1].kind, 'musescore_short');
+
+  const g0 = adjustedNotes.find((n) => n.noteId === ornamentLinks[0].graceId);
+  const p0 = adjustedNotes.find((n) => n.noteId === ornamentLinks[0].principalId);
+  assert.ok(g0.startMs < p0.startMs, 'SmartScore 0ms crush must be separated before principal');
+
+  const g1 = adjustedNotes.find((n) => n.noteId === ornamentLinks[1].graceId);
+  const p1 = adjustedNotes.find((n) => n.noteId === ornamentLinks[1].principalId);
+  assert.ok(g1.startMs < p1.startMs && p1.startMs - g1.startMs >= 35, 'MuseScore 25ms grace under CC64 must widen cleanly');
+});
+
+test('enforceV5SustainLaws enforces all 4 Native v5 Anti-Sticky Sustain Laws and passes 14/14 invariants', () => {
+  const violinSpec = {
+    id: 'Violin',
+    baseMidi: 60,
+    keyCount: 15,
+    pitched: true,
+    sustain: true,
+    keySemitones: [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24]
+  };
+  const columnTempos = [0, 0, 1, 1, 0, 0, 0, 0, 0, 0];
+  const builtTracks = [
+    {
+      instrument: { name: 'Violin', pitch: '', volume: 90, visible: true, icon: 'border', alias: 'Violin', muted: false, solo: false },
+      spec: violinSpec,
+      pitchSemi: 0,
+      // Deliberate violations:
+      // col 0: two simultaneous holds (mono_hold), spanning tc=1 at col 2 (span_nz_tc), touching col 4 (zero_gap)
+      // col 5: long hold overlapping layer 1's staggered C5 at col 7 (cross_stagger)
+      notes: [
+        [0, 60, 4],
+        [0, 67, 4],
+        [4, 64, 1],
+        [5, 72, 4]
+      ]
+    },
+    {
+      instrument: { name: 'Violin', pitch: '', volume: 85, visible: true, icon: 'line', alias: 'Violin 2', muted: false, solo: false },
+      spec: violinSpec,
+      pitchSemi: 0,
+      notes: [
+        [7, 72, 2]
+      ]
+    }
+  ];
+
+  const stats = enforceV5SustainLaws(builtTracks, columnTempos, 0);
+  assert.ok(stats.monoHoldDemoted >= 1);
+  assert.ok(stats.spanNzTcClamped >= 1);
+  assert.ok(stats.crossStaggerClamped >= 1);
+
+  const song = {
+    name: 'SustainLawTest',
+    bpm: 120,
+    pitch: 'C',
+    pitchLevel: 0,
+    columnTempos,
+    instruments: builtTracks.map((t) => t.instrument),
+    tracks: builtTracks.map((t) => ({ instrument: t.instrument, notes: t.notes }))
+  };
+  const val = validate14Invariants([song], { isSolo: false, strictHybrid: false });
+  assert.equal(val.ok, true, `Sustain law validation failed: ${JSON.stringify(val.errors)}`);
+  assert.equal(val.invariantsPassed, 14);
+  assert.equal(val.metrics.spanNzTcViolations, 0);
+  assert.equal(val.metrics.zeroGapViolations, 0);
+  assert.equal(val.metrics.monoHoldViolations, 0);
+  assert.equal(val.metrics.crossStaggerViolations, 0);
+});
+
+test('Dual-Window Radix-2 FFT external audio audit removes ghosts, merges sustain retriggers, masks bass partials, and recovers missed D5', () => {
+  const sr = 22050;
+  const durSec = 3.0;
+  const mono = new Float32Array(Math.floor(sr * durSec));
+  const addPianoTone = (startSec, lenSec, midi, amp, withHammer = true) => {
+    const f0 = 440 * Math.pow(2, (midi - 69) / 12);
+    const i0 = Math.floor(startSec * sr);
+    const n = Math.min(mono.length - i0, Math.floor(lenSec * sr));
+    for (let s = 0; s < n; s++) {
+      const t = s / sr;
+      const env = Math.min(1, t / 0.008) * Math.exp(-t * 1.1);
+      let sample = 0;
+      for (let k = 1; k <= 5; k++) {
+        const fk = f0 * k * Math.sqrt(1 + 0.00025 * k * k);
+        if (fk < sr * 0.45) sample += (1 / (k * k)) * Math.sin(2 * Math.PI * fk * t);
+      }
+      if (withHammer && t < 0.025) {
+        sample += 0.35 * Math.sin(2 * Math.PI * 3600 * t) * Math.exp(-t * 140);
+      }
+      mono[i0 + s] += sample * env * amp;
+    }
+  };
+
+  // Real bass C3 (48) at t=0.20s with strong inharmonic partials (k=2..8 reaches C4, G4, C5, E5, G5...)
+  addPianoTone(0.20, 1.3, 48, 0.32, true);
+  // Real sustained A4 (69) at t=0.60s (MIDI will also carry a fake sustain-tail retrigger at t=1.10s!)
+  addPianoTone(0.60, 1.1, 69, 0.30, true);
+  // Real missed melody D5 (74) at t=1.90s — present in audio, completely missing from MIDI!
+  addPianoTone(1.90, 0.65, 74, 0.34, true);
+
+  const midiNotes = [
+    { startMs: 200, endMs: 1400, durMs: 1200, keyDurMs: 1200, midi: 48, velocity: 95, channel: 0, trackId: '2:0' },
+    { startMs: 600, endMs: 1050, durMs: 450, keyDurMs: 450, midi: 69, velocity: 92, channel: 0, trackId: '1:0' },
+    // Fake sustain-tail retrigger of A4 (69) at 1100ms (no new hammer strike, decaying tail)
+    { startMs: 1100, endMs: 1550, durMs: 450, keyDurMs: 450, midi: 69, velocity: 48, channel: 0, trackId: '1:0' },
+    // Silent low-velocity ghost F#5 (78) at 1500ms (zero energy in audio)
+    { startMs: 1500, endMs: 1800, durMs: 300, keyDurMs: 300, midi: 78, velocity: 28, channel: 0, trackId: '1:0' }
+  ];
+
+  const { auditedNotes, stats } = auditNotesWithMonoPcm(midiNotes, mono, sr, {
+    isExternalAudio: true,
+    recoverMissedMelody: true
+  });
+
+  assert.ok(stats.ghostNotesRemoved >= 1, `expected ghost removed, got ${JSON.stringify(stats)}`);
+  assert.ok(stats.sustainRetriggersMerged >= 1, `expected sustain retrigger merged, got ${JSON.stringify(stats)}`);
+  assert.ok(stats.missedMelodyRecovered >= 1, `expected D5 recovered, got ${JSON.stringify(stats)}`);
+  assert.equal(auditedNotes.some((n) => n.midi === 78), false, 'silent ghost F#5 must be removed');
+  assert.equal(auditedNotes.filter((n) => n.midi === 69).length, 1, 'duplicate sustain retrigger A4 must be merged');
+  const recD5 = auditedNotes.find((n) => n.midi === 74 && n.recoveredByDsp);
+  assert.ok(recD5 && Math.abs(recD5.startMs - 1900) <= 100, `expected D5 near 1900ms, got ${JSON.stringify(recD5)}`);
 });

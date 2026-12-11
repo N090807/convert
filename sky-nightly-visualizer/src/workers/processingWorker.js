@@ -19,7 +19,8 @@ import {
 } from '../parser/skysheetExporter.js';
 import {
   synthesizeMidiToMonoPcm,
-  autoSynthesizeAndAuditMidi
+  autoSynthesizeAndAuditMidi,
+  auditNotesWithMonoPcm
 } from '../audio/midiWavAudit.js';
 import { encodeWavChannels16Bit } from '../audio/wavExporter.js';
 import { encodeFlacChannels16Bit, encodeMp3Channels } from '../audio/audioFormatEncoders.js';
@@ -37,7 +38,8 @@ const studioSession = {
   summary: null,
   auditedNotes: null,
   auditStats: null,
-  synthesizedWav: null
+  synthesizedWav: null,
+  externalWav: null
 };
 
 function stripParsedSummary(summary) {
@@ -104,6 +106,7 @@ async function handleOperation(op, payload, reportProgress) {
     studioSession.auditedNotes = null;
     studioSession.auditStats = null;
     studioSession.synthesizedWav = null;
+    studioSession.externalWav = null;
 
     const summary = inspectMidiSummary(buffer, studioSession.fileName, {
       usePedal: studioSession.usePedal
@@ -172,7 +175,25 @@ async function handleOperation(op, payload, reportProgress) {
       studioSession.summary = summary;
       summaryOut = stripParsedSummary(summary);
 
-      if (autoWavEnabled && summary._parsed) {
+      if (studioSession.externalWav && summary._parsed) {
+        const audited = auditNotesWithMonoPcm(
+          summary._parsed.notes,
+          studioSession.externalWav.mono,
+          studioSession.externalWav.sampleRate,
+          {
+            isExternalAudio: true,
+            recoverMissedMelody: true,
+            onProgress: (p, stage) => {
+              reportProgress(25 + Math.round(p * 0.50), stage);
+            }
+          }
+        );
+        studioSession.auditedNotes = audited.auditedNotes;
+        studioSession.auditStats = {
+          ...audited.stats,
+          audioFileName: studioSession.externalWav.fileName
+        };
+      } else if (autoWavEnabled && summary._parsed) {
         const audited = autoSynthesizeAndAuditMidi(summary._parsed, {
           onProgress: (p, stage) => {
             reportProgress(25 + Math.round(p * 0.50), stage);
@@ -208,8 +229,42 @@ async function handleOperation(op, payload, reportProgress) {
     };
   }
 
+  if (op === 'midi:studioExternalWav') {
+    const { mono, sampleRate, audioFileName = 'Audio.wav', options = {} } = payload;
+    if (!studioSession.summary || !studioSession.summary._parsed) {
+      throw new Error('Chưa nạp tệp MIDI trước khi gắn âm thanh đối chiếu.');
+    }
+    studioSession.externalWav = { mono, sampleRate, fileName: audioFileName };
+    const audited = auditNotesWithMonoPcm(studioSession.summary._parsed.notes, mono, sampleRate, {
+      isExternalAudio: true,
+      recoverMissedMelody: true,
+      onProgress: (p, stage) => {
+        reportProgress(6 + Math.round(p * 0.74), stage);
+      }
+    });
+    studioSession.auditedNotes = audited.auditedNotes;
+    studioSession.auditStats = { ...audited.stats, audioFileName };
+
+    reportProgress(84, 'Đang cập nhật lưới phím Sky');
+    const result = runConvertFromSession({
+      ...options,
+      preserveEmptyTracks: true
+    });
+    reportProgress(100, 'Hoàn tất đối chiếu audio gốc');
+
+    return {
+      data: {
+        auditStats: studioSession.auditStats,
+        skysheetJson: result.skysheetJson,
+        report: result.report,
+        variants: result.variants
+      },
+      transfer
+    };
+  }
+
   if (op === 'midi:studioWavAudit') {
-    const { enabled = false, options = {} } = payload;
+    const { enabled = false, clearExternal = false, options = {} } = payload;
     if (!studioSession.summary || !studioSession.summary._parsed) {
       return {
         data: {
@@ -223,10 +278,37 @@ async function handleOperation(op, payload, reportProgress) {
       };
     }
 
+    if (clearExternal) {
+      studioSession.externalWav = null;
+      studioSession.auditedNotes = null;
+      studioSession.auditStats = null;
+    }
+
     let wavMonoCopy = null;
     let wavSampleRate = 0;
 
-    if (enabled) {
+    if (studioSession.externalWav) {
+      if (enabled) {
+        if (!studioSession.auditedNotes) {
+          const audited = auditNotesWithMonoPcm(
+            studioSession.summary._parsed.notes,
+            studioSession.externalWav.mono,
+            studioSession.externalWav.sampleRate,
+            {
+              isExternalAudio: true,
+              recoverMissedMelody: true,
+              onProgress: (p, stage) => reportProgress(4 + Math.round(p * 0.76), stage)
+            }
+          );
+          studioSession.auditedNotes = audited.auditedNotes;
+          studioSession.auditStats = { ...audited.stats, audioFileName: studioSession.externalWav.fileName };
+        }
+      } else {
+        studioSession.auditedNotes = null;
+        studioSession.auditStats = null;
+        reportProgress(35, 'Đang tính lại bản chuyển đổi');
+      }
+    } else if (enabled) {
       const audited = autoSynthesizeAndAuditMidi(studioSession.summary._parsed, {
         onProgress: (p, stage) => {
           reportProgress(4 + Math.round(p * 0.76), stage);
@@ -267,6 +349,18 @@ async function handleOperation(op, payload, reportProgress) {
   if (op === 'midi:studioEnsureWav') {
     if (!studioSession.summary || !studioSession.summary._parsed) {
       return { data: { mono: null, sampleRate: 0 }, transfer };
+    }
+    if (studioSession.externalWav) {
+      reportProgress(100, 'Audio gốc đã sẵn sàng');
+      const copy = studioSession.externalWav.mono.slice(0);
+      transfer.push(copy.buffer);
+      return {
+        data: {
+          mono: copy,
+          sampleRate: studioSession.externalWav.sampleRate
+        },
+        transfer
+      };
     }
     if (!studioSession.synthesizedWav) {
       const synth = synthesizeMidiToMonoPcm(studioSession.summary._parsed, {

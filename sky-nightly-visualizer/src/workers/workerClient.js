@@ -45,7 +45,8 @@ const fallbackSession = {
   summary: null,
   auditedNotes: null,
   auditStats: null,
-  synthesizedWav: null
+  synthesizedWav: null,
+  externalWav: null
 };
 
 function canSpawnWorker() {
@@ -246,7 +247,10 @@ async function runFallbackOperation(op, payload, onProgress) {
   }
 
   if (op.startsWith('midi:studio')) {
-    const [{ inspectMidiSummary, convertMidiDualStyles }, { autoSynthesizeAndAuditMidi, synthesizeMidiToMonoPcm }] = await Promise.all([
+    const [
+      { inspectMidiSummary, convertMidiDualStyles },
+      { autoSynthesizeAndAuditMidi, synthesizeMidiToMonoPcm, auditNotesWithMonoPcm }
+    ] = await Promise.all([
       getMidiParserMod(),
       import('../audio/midiWavAudit.js')
     ]);
@@ -299,6 +303,7 @@ async function runFallbackOperation(op, payload, onProgress) {
       fallbackSession.auditedNotes = null;
       fallbackSession.auditStats = null;
       fallbackSession.synthesizedWav = null;
+      fallbackSession.externalWav = null;
 
       const summary = inspectMidiSummary(buffer, fallbackSession.fileName, {
         usePedal: fallbackSession.usePedal
@@ -351,7 +356,24 @@ async function runFallbackOperation(op, payload, onProgress) {
         fallbackSession.summary = summary;
         summaryOut = stripSummary(summary);
         await yieldToMain();
-        if (autoWavEnabled && summary._parsed) {
+        if (fallbackSession.externalWav && summary._parsed) {
+          const audited = auditNotesWithMonoPcm(
+            summary._parsed.notes,
+            fallbackSession.externalWav.mono,
+            fallbackSession.externalWav.sampleRate,
+            {
+              isExternalAudio: true,
+              recoverMissedMelody: true,
+              onProgress: (p, st) => report(25 + Math.round(p * 0.50), st)
+            }
+          );
+          fallbackSession.auditedNotes = audited.auditedNotes;
+          fallbackSession.auditStats = {
+            ...audited.stats,
+            audioFileName: fallbackSession.externalWav.fileName
+          };
+          await yieldToMain();
+        } else if (autoWavEnabled && summary._parsed) {
           const audited = autoSynthesizeAndAuditMidi(summary._parsed, {
             onProgress: (p, st) => report(25 + Math.round(p * 0.50), st)
           });
@@ -377,14 +399,65 @@ async function runFallbackOperation(op, payload, onProgress) {
       };
     }
 
+    if (op === 'midi:studioExternalWav') {
+      const { mono, sampleRate, audioFileName = 'Audio.wav', options = {} } = payload;
+      if (!fallbackSession.summary?._parsed) {
+        throw new Error('Chưa nạp tệp MIDI trước khi gắn âm thanh đối chiếu.');
+      }
+      fallbackSession.externalWav = { mono, sampleRate, fileName: audioFileName };
+      const audited = auditNotesWithMonoPcm(fallbackSession.summary._parsed.notes, mono, sampleRate, {
+        isExternalAudio: true,
+        recoverMissedMelody: true,
+        onProgress: (p, st) => report(6 + Math.round(p * 0.74), st)
+      });
+      fallbackSession.auditedNotes = audited.auditedNotes;
+      fallbackSession.auditStats = { ...audited.stats, audioFileName };
+      await yieldToMain();
+      report(84, 'Đang cập nhật lưới phím Sky');
+      const res = runConvert(options, true);
+      report(100, 'Hoàn tất đối chiếu audio gốc');
+      return {
+        auditStats: fallbackSession.auditStats,
+        skysheetJson: res.skysheetJson,
+        report: res.report,
+        variants: res.variants
+      };
+    }
+
     if (op === 'midi:studioWavAudit') {
-      const { enabled = false, options = {} } = payload;
+      const { enabled = false, clearExternal = false, options = {} } = payload;
       if (!fallbackSession.summary?._parsed) {
         return { auditStats: null, skysheetJson: null, report: null, wavMonoCopy: null, wavSampleRate: 0 };
       }
+      if (clearExternal) {
+        fallbackSession.externalWav = null;
+        fallbackSession.auditedNotes = null;
+        fallbackSession.auditStats = null;
+      }
       let wavMonoCopy = null;
       let wavSampleRate = 0;
-      if (enabled) {
+      if (fallbackSession.externalWav) {
+        if (enabled) {
+          if (!fallbackSession.auditedNotes) {
+            const audited = auditNotesWithMonoPcm(
+              fallbackSession.summary._parsed.notes,
+              fallbackSession.externalWav.mono,
+              fallbackSession.externalWav.sampleRate,
+              {
+                isExternalAudio: true,
+                recoverMissedMelody: true,
+                onProgress: (p, st) => report(4 + Math.round(p * 0.76), st)
+              }
+            );
+            fallbackSession.auditedNotes = audited.auditedNotes;
+            fallbackSession.auditStats = { ...audited.stats, audioFileName: fallbackSession.externalWav.fileName };
+            await yieldToMain();
+          }
+        } else {
+          fallbackSession.auditedNotes = null;
+          fallbackSession.auditStats = null;
+        }
+      } else if (enabled) {
         const audited = autoSynthesizeAndAuditMidi(fallbackSession.summary._parsed, {
           onProgress: (p, st) => report(4 + Math.round(p * 0.76), st)
         });
@@ -413,6 +486,13 @@ async function runFallbackOperation(op, payload, onProgress) {
 
     if (op === 'midi:studioEnsureWav') {
       if (!fallbackSession.summary?._parsed) return { mono: null, sampleRate: 0 };
+      if (fallbackSession.externalWav) {
+        report(100, 'Audio gốc đã sẵn sàng');
+        return {
+          mono: fallbackSession.externalWav.mono.slice(0),
+          sampleRate: fallbackSession.externalWav.sampleRate
+        };
+      }
       if (!fallbackSession.synthesizedWav) {
         const synth = synthesizeMidiToMonoPcm(fallbackSession.summary._parsed, {
           onProgress: (p, st) => report(p, st)
@@ -506,6 +586,42 @@ export const workerClient = {
       'midi:studioWavAudit',
       {
         enabled: Boolean(enabled),
+        options: {
+          ...options,
+          enabledTrackIds: options.enabledTrackIds instanceof Set
+            ? [...options.enabledTrackIds]
+            : (options.enabledTrackIds || [])
+        }
+      },
+      { onProgress }
+    );
+  },
+
+  midiStudioExternalWav(monoFloat32, sampleRate, audioFileName, options, onProgress = null) {
+    const monoCopy = monoFloat32 instanceof Float32Array ? monoFloat32.slice(0) : new Float32Array(monoFloat32);
+    return runWorkerTask(
+      'midi:studioExternalWav',
+      {
+        mono: monoCopy,
+        sampleRate,
+        audioFileName: audioFileName || 'Audio.wav',
+        options: {
+          ...options,
+          enabledTrackIds: options.enabledTrackIds instanceof Set
+            ? [...options.enabledTrackIds]
+            : (options.enabledTrackIds || [])
+        }
+      },
+      { transfer: [monoCopy.buffer], onProgress }
+    );
+  },
+
+  midiStudioClearExternalWav(autoWavEnabled, options, onProgress = null) {
+    return runWorkerTask(
+      'midi:studioWavAudit',
+      {
+        enabled: Boolean(autoWavEnabled),
+        clearExternal: true,
         options: {
           ...options,
           enabledTrackIds: options.enabledTrackIds instanceof Set
