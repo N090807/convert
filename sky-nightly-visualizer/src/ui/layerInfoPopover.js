@@ -13,7 +13,7 @@ import {
   resolveBuiltinInstrument
 } from '../config/instruments.js';
 import { isSongMultiPitch, recommendInstrumentsForLayer } from '../audio/instrumentRecommender.js';
-import { svgIcon } from './icons.js';
+import { setIcon } from './icons.js';
 import { openAnimated, closeAnimated, isElementOpen } from './motion.js';
 import { t } from '../i18n/index.js';
 
@@ -128,7 +128,7 @@ export function openLayerInfoPopover(anchorEl, payload, opts = {}) {
   const rangeLabel = getLayerPitchRangeLabel(layer.name, effPitch);
   const canSustain = isInstrumentSustainable(layer.name);
 
-  el.innerHTML = '';
+  el.replaceChildren();
 
   const head = document.createElement('div');
   head.className = 'layer-info-head';
@@ -146,7 +146,7 @@ export function openLayerInfoPopover(anchorEl, payload, opts = {}) {
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'mini-btn';
-  closeBtn.innerHTML = svgIcon('close', 13);
+  setIcon(closeBtn, 'close', 13);
   closeBtn.title = t('common.close');
   closeBtn.setAttribute('aria-label', t('common.close'));
   closeBtn.addEventListener('click', () => closeLayerInfoPopover());

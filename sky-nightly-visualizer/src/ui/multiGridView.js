@@ -8,10 +8,10 @@ import { LAYER_VOL_MAX } from '../config/skyConstants.js';
 import { resolveBuiltinInstrument } from '../config/instruments.js';
 import { isSongMultiPitch, recommendInstrumentsForLayer } from '../audio/instrumentRecommender.js';
 import { canvasManager } from '../renderer/canvasManager.js';
-import { drawLayerIconBadgeSVG } from '../renderer/skyBoardRenderer.js';
+import { createLayerIconBadgeElement } from '../renderer/skyBoardRenderer.js';
 import { store, getEffectiveViewMode } from '../state/store.js';
 import { saveSettings } from '../state/persistence.js';
-import { svgIcon, setButtonIconText } from './icons.js';
+import { setIcon, setButtonIconText } from './icons.js';
 import { openLayerInfoPopover } from './layerInfoPopover.js';
 import { t } from '../i18n/index.js';
 
@@ -88,7 +88,7 @@ export function computeMultiGridLayout({
 export const PITCH_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
 export function populatePitchSelect(selectEl, selectedPitch = 'C') {
-  selectEl.innerHTML = '';
+  selectEl.replaceChildren();
   for (const p of PITCH_NAMES) {
     const opt = document.createElement('option');
     opt.value = p;
@@ -124,7 +124,7 @@ export function findMatchingSelectValue(selectEl, targetName) {
 
 export function populateInstrumentSelect(selectEl, catalog, selectedName, recContext = null) {
   const { builtin = [], custom = [], synth = [] } = catalog;
-  selectEl.innerHTML = '';
+  selectEl.replaceChildren();
 
   const makeOpt = (item, prefix) => {
     const opt = document.createElement('option');
@@ -303,7 +303,7 @@ export class MultiGridView {
     const sel = this.el.layerQuickJumpSelect;
     if (!sel) return;
     const song = store.getState().song;
-    sel.innerHTML = '';
+    sel.replaceChildren();
     const ph = document.createElement('option');
     ph.value = '';
     ph.textContent = t('grid.quickJumpPlaceholder');
@@ -446,7 +446,7 @@ export class MultiGridView {
       canvasManager.unregister(c.canvas);
     }
     this.cards = [];
-    this.containerEl.innerHTML = '';
+    this.containerEl.replaceChildren();
   }
 
   build(song) {
@@ -476,7 +476,7 @@ export class MultiGridView {
       const iconBadge = document.createElement('span');
       iconBadge.className = 'layer-icon-badge';
       iconBadge.title = `Icon: ${layer.icon}`;
-      iconBadge.innerHTML = drawLayerIconBadgeSVG(layer.icon);
+      iconBadge.replaceChildren(createLayerIconBadgeElement(layer.icon));
 
       const titleWrap = document.createElement('div');
       titleWrap.className = 'layer-title-wrap';
@@ -515,7 +515,7 @@ export class MultiGridView {
       const muteBtn = document.createElement('button');
       muteBtn.type = 'button';
       muteBtn.className = 'mini-btn mute-btn';
-      muteBtn.innerHTML = svgIcon('volumeOn', 14);
+      setIcon(muteBtn, 'volumeOn', 14);
       muteBtn.title = 'Tắt / Bật tiếng đàn này';
       muteBtn.setAttribute('aria-label', `Tắt hoặc bật tiếng đàn #${idx + 1}`);
 
@@ -530,28 +530,28 @@ export class MultiGridView {
       const infoBtn = document.createElement('button');
       infoBtn.type = 'button';
       infoBtn.className = 'mini-btn info-btn';
-      infoBtn.innerHTML = svgIcon('info', 14);
+      setIcon(infoBtn, 'info', 14);
       infoBtn.title = 'Thông tin layer';
       infoBtn.setAttribute('aria-label', `Thông tin tầng #${idx + 1}`);
 
       const mixerBtn = document.createElement('button');
       mixerBtn.type = 'button';
       mixerBtn.className = 'mini-btn mixer-btn';
-      mixerBtn.innerHTML = svgIcon('sliders', 14);
+      setIcon(mixerBtn, 'sliders', 14);
       mixerBtn.title = 'Mix & Sustain';
       mixerBtn.setAttribute('aria-label', `Mở bộ trộn âm lượng và ngân cho tầng #${idx + 1}`);
 
       const focusBtn = document.createElement('button');
       focusBtn.type = 'button';
       focusBtn.className = `mini-btn focus-btn${song.layers.length === 1 ? ' hidden' : ''}`;
-      focusBtn.innerHTML = svgIcon('expand', 14);
+      setIcon(focusBtn, 'expand', 14);
       focusBtn.title = `Xem riêng (${idx < 9 ? idx + 1 : 'số'})`;
       focusBtn.setAttribute('aria-label', `Xem riêng đàn #${idx + 1}`);
 
       const practiceBtn = document.createElement('button');
       practiceBtn.type = 'button';
       practiceBtn.className = `mini-btn practice-btn${song.isFreePlay ? ' hidden' : ''}`;
-      practiceBtn.innerHTML = svgIcon('target', 14);
+      setIcon(practiceBtn, 'target', 14);
       practiceBtn.title = 'Luyện tập';
       practiceBtn.setAttribute('aria-label', `Luyện tập đàn #${idx + 1}`);
 
@@ -609,7 +609,7 @@ export class MultiGridView {
       const volResetBtn = document.createElement('button');
       volResetBtn.type = 'button';
       volResetBtn.className = 'mini-btn layer-vol-reset';
-      volResetBtn.innerHTML = svgIcon('reset', 13);
+      setIcon(volResetBtn, 'reset', 13);
       volResetBtn.title = `Đặt lại đàn này về gốc (${layer.defaultName} · ${layer.defaultVolume}%)`;
       volResetBtn.setAttribute('aria-label', `Đặt lại đàn #${idx + 1} về mặc định`);
 
@@ -770,7 +770,7 @@ export class MultiGridView {
       cardObj.cardEl.classList.toggle('focus-hidden', f >= 0 && !isFocused);
       if (cardObj.focusBtn) {
         cardObj.focusBtn.classList.toggle('active', isFocused);
-        cardObj.focusBtn.innerHTML = svgIcon(isFocused ? 'collapse' : 'expand', 14);
+        setIcon(cardObj.focusBtn, isFocused ? 'collapse' : 'expand', 14);
         cardObj.focusBtn.title = isFocused
           ? 'Quay lại xem tất cả các đàn (Esc / 0)'
           : `Xem riêng đàn này (phím ${i < 9 ? i + 1 : 'số'})`;
@@ -817,7 +817,7 @@ export class MultiGridView {
 
     const audible = this.engine.isLayerAudible(idx);
     cardObj.muteBtn.classList.toggle('m-on', layer.muted);
-    cardObj.muteBtn.innerHTML = svgIcon(layer.muted ? 'volumeOff' : 'volumeOn', 14);
+    setIcon(cardObj.muteBtn, layer.muted ? 'volumeOff' : 'volumeOn', 14);
     cardObj.muteBtn.title = layer.muted ? 'Đang tắt tiếng — Bấm để mở lại' : 'Tắt tiếng đàn này';
     cardObj.soloBtn.classList.toggle('s-on', layer.solo);
     cardObj.cardEl.classList.toggle('muted-layer', !audible);

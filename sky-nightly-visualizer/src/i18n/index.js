@@ -1,11 +1,28 @@
 /**
- * Lightweight i18n runtime with browser language auto-detection.
+ * Lightweight on-demand i18n runtime with browser language auto-detection.
+ * Dynamically imports ONLY the active locale chunk (~6 KB gzip) at runtime.
  * Pure leaf module (does not import store or UI controllers to avoid circular chunks).
  */
 
-import { LOCALES, LOCALE_NATIVE_NAMES, SUPPORTED_LOCALES } from './locales.js';
+export const SUPPORTED_LOCALES = ['vi', 'en', 'ja', 'ko', 'zh'];
 
-export { LOCALES, LOCALE_NATIVE_NAMES, SUPPORTED_LOCALES };
+export const LOCALE_NATIVE_NAMES = {
+  vi: 'Tiếng Việt',
+  en: 'English',
+  ja: '日本語',
+  ko: '한국어',
+  zh: '中文'
+};
+
+const LOCALE_LOADERS = {
+  vi: () => import('./locales/vi.js'),
+  en: () => import('./locales/en.js'),
+  ja: () => import('./locales/ja.js'),
+  ko: () => import('./locales/ko.js'),
+  zh: () => import('./locales/zh.js')
+};
+
+const loadedDicts = Object.create(null);
 
 let currentSetting = 'auto';
 let activeLocale = 'en';
@@ -85,14 +102,29 @@ export function getLanguageSetting() {
 }
 
 /**
+ * Lazily load and cache a single locale dictionary chunk.
+ * @param {string} code
+ * @returns {Promise<Record<string, string>>}
+ */
+export async function loadLocale(code) {
+  const safeCode = SUPPORTED_LOCALES.includes(code) ? code : 'en';
+  if (loadedDicts[safeCode]) return loadedDicts[safeCode];
+  const loader = LOCALE_LOADERS[safeCode] || LOCALE_LOADERS.en;
+  const mod = await loader();
+  const dict = mod?.default || {};
+  loadedDicts[safeCode] = dict;
+  return dict;
+}
+
+/**
  * Translate a key with optional {param} interpolation.
  * @param {string} key
  * @param {Record<string, string | number>} [params]
  * @returns {string}
  */
 export function t(key, params) {
-  const dict = LOCALES[activeLocale] || LOCALES.en;
-  let template = dict[key] ?? LOCALES.en[key] ?? LOCALES.vi[key] ?? key;
+  const activeDict = loadedDicts[activeLocale];
+  let template = activeDict?.[key] ?? loadedDicts.en?.[key] ?? loadedDicts.vi?.[key] ?? key;
   if (params && typeof params === 'object') {
     for (const [k, v] of Object.entries(params)) {
       template = template.replaceAll(`{${k}}`, String(v));
@@ -138,25 +170,27 @@ export function applyI18nToDom(root = typeof document !== 'undefined' ? document
 }
 
 /**
- * Initialize i18n from saved setting (defaulting to 'auto' -> browser language).
+ * Initialize i18n from saved setting (loads ONLY the active locale chunk).
  * @param {string} [langSetting='auto']
- * @returns {{ setting: string, locale: string }}
+ * @returns {Promise<{ setting: string, locale: string }>}
  */
-export function initI18n(langSetting = 'auto') {
+export async function initI18n(langSetting = 'auto') {
   currentSetting = normalizeLanguageSetting(langSetting);
   activeLocale = resolveEffectiveLocale(currentSetting);
+  await loadLocale(activeLocale);
   applyI18nToDom();
   return { setting: currentSetting, locale: activeLocale };
 }
 
 /**
- * Switch language setting at runtime and re-apply DOM translations.
+ * Switch language setting at runtime (lazily loads target chunk if needed) and re-apply DOM translations.
  * @param {string} langSetting
- * @returns {{ setting: string, locale: string }}
+ * @returns {Promise<{ setting: string, locale: string }>}
  */
-export function setLanguage(langSetting) {
+export async function setLanguage(langSetting) {
   currentSetting = normalizeLanguageSetting(langSetting);
   activeLocale = resolveEffectiveLocale(currentSetting);
+  await loadLocale(activeLocale);
   applyI18nToDom();
   return { setting: currentSetting, locale: activeLocale };
 }

@@ -4,7 +4,7 @@
 
 import { isSongMultiPitch } from '../audio/instrumentRecommender.js';
 import { canvasManager } from '../renderer/canvasManager.js';
-import { drawLayerIconBadgeSVG } from '../renderer/skyBoardRenderer.js';
+import { createLayerIconBadgeElement } from '../renderer/skyBoardRenderer.js';
 import { store, getEffectiveViewMode } from '../state/store.js';
 import {
   PITCH_NAMES,
@@ -13,7 +13,7 @@ import {
   populatePitchSelect,
   findMatchingSelectValue
 } from './multiGridView.js';
-import { svgIcon } from './icons.js';
+import { setIcon } from './icons.js';
 import { openLayerInfoPopover } from './layerInfoPopover.js';
 
 export class MergedBoardView {
@@ -49,7 +49,7 @@ export class MergedBoardView {
   }
 
   build(song) {
-    this.legendEl.innerHTML = '';
+    this.legendEl.replaceChildren();
     this.chips = [];
     if (!song) return;
 
@@ -65,7 +65,7 @@ export class MergedBoardView {
       badge.className = 'layer-icon-badge';
       badge.style.width = '18px';
       badge.style.height = '18px';
-      badge.innerHTML = drawLayerIconBadgeSVG(layer.icon);
+      badge.replaceChildren(createLayerIconBadgeElement(layer.icon));
 
       const nameEl = document.createElement('span');
       nameEl.className = 'chip-name';
@@ -92,7 +92,7 @@ export class MergedBoardView {
       muteBtn.className = 'mini-btn mute-btn';
       muteBtn.style.width = '22px';
       muteBtn.style.height = '19px';
-      muteBtn.innerHTML = svgIcon('volumeOn', 13);
+      setIcon(muteBtn, 'volumeOn', 13);
       muteBtn.title = 'Tắt / Bật tiếng đàn này';
       muteBtn.setAttribute('aria-label', `Tắt hoặc bật tiếng đàn #${idx + 1}`);
 
@@ -110,7 +110,7 @@ export class MergedBoardView {
       infoBtn.className = 'mini-btn info-btn';
       infoBtn.style.width = '22px';
       infoBtn.style.height = '19px';
-      infoBtn.innerHTML = svgIcon('info', 13);
+      setIcon(infoBtn, 'info', 13);
       infoBtn.title = 'Thông tin layer';
       infoBtn.setAttribute('aria-label', `Thông tin tầng #${idx + 1}`);
 
@@ -120,7 +120,7 @@ export class MergedBoardView {
       mixerBtn.className = `mini-btn mixer-btn${startExpanded ? ' active' : ''}`;
       mixerBtn.style.width = '22px';
       mixerBtn.style.height = '19px';
-      mixerBtn.innerHTML = svgIcon('sliders', 13);
+      setIcon(mixerBtn, 'sliders', 13);
       mixerBtn.title = 'Mix & Sustain';
       mixerBtn.setAttribute('aria-label', `Mở bộ trộn tầng #${idx + 1}`);
 
@@ -132,7 +132,7 @@ export class MergedBoardView {
       sustainBtn.className = 'mini-btn h-btn sustain-btn';
       sustainBtn.style.width = '22px';
       sustainBtn.style.height = '19px';
-      sustainBtn.innerHTML = svgIcon('sustain', 13);
+      setIcon(sustainBtn, 'sustain', 13);
       sustainBtn.title = 'Bật/tắt ngân dài nốt';
       sustainBtn.setAttribute('aria-label', `Bật hoặc tắt ngân dài tầng #${idx + 1}`);
 
@@ -250,7 +250,7 @@ export class MergedBoardView {
 
     const audible = this.engine.isLayerAudible(idx);
     chipObj.muteBtn.classList.toggle('m-on', layer.muted);
-    chipObj.muteBtn.innerHTML = svgIcon(layer.muted ? 'volumeOff' : 'volumeOn', 13);
+    setIcon(chipObj.muteBtn, layer.muted ? 'volumeOff' : 'volumeOn', 13);
     chipObj.muteBtn.title = layer.muted ? 'Đang tắt tiếng — Bấm để mở lại' : 'Tắt tiếng đàn này';
     chipObj.soloBtn.classList.toggle('s-on', layer.solo);
     chipObj.chipEl.classList.toggle('muted-layer', !audible);

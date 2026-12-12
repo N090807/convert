@@ -8,7 +8,7 @@
  */
 
 import { store } from '../state/store.js';
-import { svgIcon } from './icons.js';
+import { setIcon } from './icons.js';
 import { showToast } from './toast.js';
 
 const SUGGEST_DISMISS_KEY = 'sky_composer_landscape_suggest_dismissed';
@@ -220,7 +220,7 @@ export class MobileOrientationController {
     btn.title = label;
     btn.setAttribute('aria-label', label);
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    btn.innerHTML = svgIcon('rotatePhone', 15);
+    setIcon(btn, 'rotatePhone', 15);
   }
 
   syncSuggestBar() {

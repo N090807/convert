@@ -578,7 +578,7 @@ function applyThemeToDocument(themeId, starfield) {
   starfield.setTheme(theme.id);
 }
 
-function bootstrap() {
+async function bootstrap() {
   const el = gatherElements();
   initToast(el.toast);
   initGlobalErrorBoundary({
@@ -621,7 +621,7 @@ function bootstrap() {
   document.documentElement.classList.toggle('mobile-lite', initialLiteActive);
   canvasManager.setMobileLiteMode(initialLiteActive);
 
-  initI18n(initialLang);
+  await initI18n(initialLang);
   const initialReverbEnabled = initReverbRaw !== false && saved.reverbPreset !== 'off' && (saved.reverbWet ?? 30) > 0;
   store.setState({
     viewMode: saved.viewMode,
@@ -774,8 +774,8 @@ function bootstrap() {
   };
 
   const actions = {
-    setLanguage(langSetting) {
-      const { setting, locale } = applyI18nLanguage(langSetting);
+    async setLanguage(langSetting) {
+      const { setting, locale } = await applyI18nLanguage(langSetting);
       store.setState({ language: setting }, 'lang:changed', { language: setting, locale });
       saveSettings({ language: setting });
       const cur = store.getState();
@@ -1919,7 +1919,7 @@ function bootstrap() {
         targetSong = s.song;
       }
       if (btnEl) btnEl.disabled = true;
-      const prevHtml = btnEl ? btnEl.innerHTML : '';
+      const prevNodes = btnEl ? Array.from(btnEl.childNodes, (n) => n.cloneNode(true)) : null;
       if (btnEl) btnEl.textContent = `Đang xuất ${fmtUpper}...`;
 
       try {
@@ -1951,7 +1951,7 @@ function bootstrap() {
       } finally {
         if (btnEl) {
           btnEl.disabled = false;
-          btnEl.innerHTML = prevHtml;
+          if (prevNodes) btnEl.replaceChildren(...prevNodes);
         }
       }
     },

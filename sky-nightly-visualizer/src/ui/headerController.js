@@ -80,7 +80,7 @@ export class HeaderController {
         typeof navigator !== 'undefined' ? navigator.languages : undefined,
         typeof navigator !== 'undefined' ? navigator.language : undefined
       );
-      this.el.languageSelect.innerHTML = '';
+      this.el.languageSelect.replaceChildren();
       const autoOpt = document.createElement('option');
       autoOpt.value = 'auto';
       autoOpt.textContent = t('lang.auto', { name: LOCALE_NATIVE_NAMES[detected] || 'English' });
@@ -94,7 +94,7 @@ export class HeaderController {
       this.el.languageSelect.value = store.getState().language || 'auto';
     }
     if (this.el.reverbPresetSelect) {
-      this.el.reverbPresetSelect.innerHTML = '';
+      this.el.reverbPresetSelect.replaceChildren();
       for (const preset of Object.values(REVERB_PRESETS)) {
         const opt = document.createElement('option');
         opt.value = preset.id;
@@ -103,7 +103,7 @@ export class HeaderController {
       }
     }
     if (this.el.themeSelect) {
-      this.el.themeSelect.innerHTML = '';
+      this.el.themeSelect.replaceChildren();
       for (const theme of Object.values(SKY_THEMES)) {
         const opt = document.createElement('option');
         opt.value = theme.id;
@@ -112,7 +112,7 @@ export class HeaderController {
       }
     }
     if (this.el.keyboardLayoutSelect) {
-      this.el.keyboardLayoutSelect.innerHTML = '';
+      this.el.keyboardLayoutSelect.replaceChildren();
       for (const layout of Object.values(KEYBOARD_LAYOUTS)) {
         const opt = document.createElement('option');
         opt.value = layout.id;
@@ -625,7 +625,7 @@ export class HeaderController {
 
     const sel = this.el.qwertyLayerSelect;
     const prevTarget = String(store.getState().qwertyTargetLayer ?? -1);
-    sel.innerHTML = '';
+    sel.replaceChildren();
     const autoOpt = document.createElement('option');
     autoOpt.value = '-1';
     autoOpt.textContent = t('settings.autoFirstLayer');

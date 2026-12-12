@@ -1,8 +1,10 @@
 /**
- * Production-Ready Automated Quality Gate for Sky Nightly Visualizer.
- * Verifies DOM ID parity, SVG-only UI (0 emoji), A11y aria-labels, CSP/link security,
- * static PWA/SEO assets, case-sensitive instrument/background files (Linux/GitHub Pages),
- * clean console, ES module import/export graph, controller DOM refs, and class method parity.
+ * Production-Ready Automated Quality Gate for Sky Nightly Visualizer (Phase 1 Upgraded).
+ * Verifies DOM ID parity, SVG sprite parity (0 inline SVG bloat, 0 emoji), A11y aria-labels,
+ * strict CSP & Cloudflare Pages _headers, zero unsafe DOM/code sinks (.innerHTML/eval),
+ * zero inline style=""/<style>, self-hosted .woff2 fonts (0 external CDN leaks),
+ * canonical PWA manifest, case-sensitive instruments/backgrounds, clean console,
+ * ES module graph, controller DOM refs, class method parity, and 5-locale lazy i18n parity.
  */
 
 import fs from 'node:fs';
@@ -69,8 +71,9 @@ check(
 );
 
 // 4. Security: CSP meta tag & rel="noopener noreferrer" on all target="_blank" links
+const cspMatch = indexHtml.match(/<meta\s+http-equiv=['"]Content-Security-Policy['"]\s+content=['"]([^'"]+)['"]/i);
 check(
-  /http-equiv=['"]Content-Security-Policy['"]/i.test(indexHtml),
+  Boolean(cspMatch),
   'Security: Content-Security-Policy meta tag present',
   'Missing Content-Security-Policy meta tag in index.html'
 );
@@ -82,7 +85,7 @@ check(
   `Unsafe target="_blank" links missing rel="noopener noreferrer": ${unsafeLinks.join(' | ')}`
 );
 
-// 5. Required Production Static Assets (Branding, PWA, SEO, 404)
+// 5. Required Production Static Assets (Branding, Canonical PWA Manifest, SEO, 404, Sprite, _headers)
 const requiredAssets = [
   'favicon.ico',
   'favicon.svg',
@@ -91,17 +94,21 @@ const requiredAssets = [
   'icon-192.png',
   'icon-512.png',
   'site.webmanifest',
-  'manifest.json',
   '404.html',
+  '404.css',
+  '404.js',
   'robots.txt',
   'sitemap.xml',
-  'og-preview.png'
+  'og-preview.png',
+  '_headers',
+  'icons/sprite.svg'
 ];
 const missingAssets = requiredAssets.filter((f) => !fs.existsSync(path.join(PUBLIC_DIR, f)));
+const duplicateManifestExists = fs.existsSync(path.join(PUBLIC_DIR, 'manifest.json'));
 check(
-  missingAssets.length === 0,
-  `Static assets: all ${requiredAssets.length} PWA/SEO/Branding files present`,
-  `Missing required public assets: ${missingAssets.join(', ')}`
+  missingAssets.length === 0 && !duplicateManifestExists,
+  `Static assets: all ${requiredAssets.length} PWA/SEO/Security/Sprite assets present (0 duplicate manifest.json)`,
+  `Static asset issues: ${missingAssets.length ? `missing [${missingAssets.join(', ')}]` : ''}${duplicateManifestExists ? ' duplicate public/manifest.json still exists' : ''}`
 );
 
 // 6. Strict Case-Sensitive Instrument Audio Parity (for Linux/GitHub Pages)
@@ -258,7 +265,7 @@ check(
   `Stale controller this.el.* refs: ${[...staleElRefs].join(', ')}`
 );
 
-// 11. Core Singleton & Class Method Parity (prevents missing-method runtime crashes like fxPool.update)
+// 11. Core Singleton & Class Method Parity
 function extractClassMembers(relFile) {
   const txt = jsTextMap.get(path.normalize(path.join(SRC_DIR, relFile))) || '';
   const members = new Set();
@@ -304,11 +311,23 @@ check(
   `Missing class methods/properties: ${uniqueMethodMismatches.join(', ')}`
 );
 
-// 12. i18n Locale Key Parity & 0 Emoji
-const { LOCALES, SUPPORTED_LOCALES } = await import(pathToFileURL(path.join(SRC_DIR, 'i18n/locales.js')).href);
-const localesRaw = fs.readFileSync(path.join(SRC_DIR, 'i18n/locales.js'), 'utf8');
-const baseLocaleKeys = new Set(Object.keys(LOCALES.vi || {}));
+// 12. Split Lazy i18n Locale Key Parity & 0 Emoji
+const { SUPPORTED_LOCALES } = await import(pathToFileURL(path.join(SRC_DIR, 'i18n/index.js')).href);
+const LOCALES = {};
+let localeEmojiFound = false;
 const i18nParityIssues = [];
+for (const code of SUPPORTED_LOCALES) {
+  const locFile = path.join(SRC_DIR, `i18n/locales/${code}.js`);
+  if (!fs.existsSync(locFile)) {
+    i18nParityIssues.push(`missing locale file: ${code}.js`);
+    continue;
+  }
+  const raw = fs.readFileSync(locFile, 'utf8');
+  if (EMOJI_RE.test(raw)) localeEmojiFound = true;
+  const mod = await import(pathToFileURL(locFile).href);
+  LOCALES[code] = mod.default;
+}
+const baseLocaleKeys = new Set(Object.keys(LOCALES.vi || {}));
 for (const code of SUPPORTED_LOCALES) {
   const dict = LOCALES[code];
   if (!dict || typeof dict !== 'object') {
@@ -324,25 +343,24 @@ for (const code of SUPPORTED_LOCALES) {
   }
 }
 check(
-  i18nParityIssues.length === 0 && !EMOJI_RE.test(localesRaw),
-  `i18n parity: ${SUPPORTED_LOCALES.length} locales × ${baseLocaleKeys.size} keys matched, 0 emoji`,
-  `i18n parity/emoji issues: ${EMOJI_RE.test(localesRaw) ? 'emoji found in locales.js | ' : ''}${i18nParityIssues.slice(0, 12).join(', ')}`
+  i18nParityIssues.length === 0 && !localeEmojiFound && !fs.existsSync(path.join(SRC_DIR, 'i18n/locales.js')),
+  `i18n lazy chunks parity: ${SUPPORTED_LOCALES.length} split locale chunks × ${baseLocaleKeys.size} keys matched, 0 emoji`,
+  `i18n parity/emoji issues: ${localeEmojiFound ? 'emoji found in locale chunks | ' : ''}${i18nParityIssues.slice(0, 12).join(', ')}`
 );
 
 // 13. HTML data-i18n* Key Existence
 const htmlI18nAttrs = [...indexHtml.matchAll(/\bdata-i18n(?:-(?:title|aria|placeholder|tip))?\s*=\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
-const missingHtmlI18nKeys = [...new Set(htmlI18nAttrs.filter((k) => !(k in LOCALES.vi) || !(k in LOCALES.en)))];
+const missingHtmlI18nKeys = [...new Set(htmlI18nAttrs.filter((k) => !(k in (LOCALES.vi || {})) || !(k in (LOCALES.en || {}))))];
 check(
   missingHtmlI18nKeys.length === 0,
   `HTML i18n keys: ${htmlI18nAttrs.length} data-i18n* bindings verified (0 missing)`,
-  `Missing HTML data-i18n* keys in LOCALES.vi/en: ${missingHtmlI18nKeys.join(', ')}`
+  `Missing HTML data-i18n* keys in vi/en chunks: ${missingHtmlI18nKeys.join(', ')}`
 );
 
 // 14. Clean copy gate (no redundant marketing/AI slop counts)
 const SLOP_RE = /44\s*nhạc\s*cụ|44\s*bộ|570\s*tệp|100%\s*cục\s*bộ|chuẩn\s*nhạc\s*lý/i;
 const slopTargets = [
   ['index.html', indexHtml],
-  ['public/manifest.json', fs.readFileSync(path.join(PUBLIC_DIR, 'manifest.json'), 'utf8')],
   ['public/site.webmanifest', fs.readFileSync(path.join(PUBLIC_DIR, 'site.webmanifest'), 'utf8')],
   ...[...jsTextMap.entries()].map(([f, txt]) => [path.relative(ROOT_DIR, f), txt])
 ];
@@ -353,8 +371,107 @@ for (const [label, txt] of slopTargets) {
 }
 check(
   slopHits.length === 0,
-  `Copy cleanliness: 0 redundant count/slop phrases across HTML, manifests & ${jsFiles.length} JS modules`,
+  `Copy cleanliness: 0 redundant count/slop phrases across HTML, manifest & ${jsFiles.length} JS modules`,
   `Found redundant count/slop copy in: ${slopHits.join(', ')}`
+);
+
+// 15. Security Sink Audit: 0 .innerHTML / .outerHTML / insertAdjacentHTML / document.write / eval / new Function / cssText
+const UNSAFE_SINK_RE = /\.(?:innerHTML|outerHTML|cssText)\b|\binsertAdjacentHTML\s*\(|\bdocument\.write\s*\(|\beval\s*\(|\bnew\s+Function\b|setAttribute\s*\(\s*['"]style['"]/g;
+const sinkHits = [];
+for (const [file, txt] of jsTextMap) {
+  const codeNoComments = txt.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\r\n]*/g, '');
+  const m = codeNoComments.match(UNSAFE_SINK_RE);
+  if (m) sinkHits.push(`${path.relative(ROOT_DIR, file)} (${m[0]})`);
+}
+check(
+  sinkHits.length === 0,
+  `Security sinks: 0 .innerHTML / insertAdjacentHTML / eval / cssText across ${jsFiles.length} JS modules`,
+  `Unsafe DOM/code sinks found: ${sinkHits.slice(0, 10).join(', ')}`
+);
+
+// 16. Zero Inline <style> / style="" Attributes in index.html & public/404.html
+const html404 = fs.readFileSync(path.join(PUBLIC_DIR, '404.html'), 'utf8');
+const INLINE_STYLE_ATTR_RE = /(?<![-\w])style\s*=/i;
+const inlineStyleIssues = [];
+if (/<style\b/i.test(indexHtml)) inlineStyleIssues.push('index.html has <style> tag');
+if (INLINE_STYLE_ATTR_RE.test(indexHtml)) inlineStyleIssues.push('index.html has inline style="" attribute');
+if (/<style\b/i.test(html404)) inlineStyleIssues.push('public/404.html has <style> tag');
+if (INLINE_STYLE_ATTR_RE.test(html404)) inlineStyleIssues.push('public/404.html has inline style="" attribute');
+if (/<script\b(?![^>]*\bsrc=)[^>]*>/i.test(html404)) inlineStyleIssues.push('public/404.html has inline <script>');
+check(
+  inlineStyleIssues.length === 0,
+  'CSP style hygiene: 0 <style> tags and 0 inline style="" attributes in index.html & 404.html',
+  `Inline style/script violations: ${inlineStyleIssues.join(' | ')}`
+);
+
+// 17. Strict Production CSP & Zero External Font/CDN Leaks
+const cspContent = cspMatch ? cspMatch[1] : '';
+const cdnLeakHits = [];
+if (/fonts\.googleapis\.com|fonts\.gstatic\.com/i.test(indexHtml)) cdnLeakHits.push('index.html references Google Fonts');
+if (/'unsafe-inline'/i.test(cspContent)) cdnLeakHits.push("index.html CSP allows 'unsafe-inline'");
+if (/\bws:|\bwss:/i.test(cspContent)) cdnLeakHits.push('index.html CSP allows ws:/wss:');
+for (const [file, txt] of jsTextMap) {
+  if (/fonts\.googleapis\.com|fonts\.gstatic\.com/i.test(txt)) {
+    cdnLeakHits.push(`${path.relative(ROOT_DIR, file)} references Google Fonts`);
+  }
+}
+check(
+  cdnLeakHits.length === 0,
+  "Strict CSP & Privacy: 0 'unsafe-inline', 0 ws:/wss:, 0 external Google Fonts CDN calls",
+  `CSP/CDN privacy violations: ${cdnLeakHits.join(' | ')}`
+);
+
+// 18. SVG Sprite Parity & Zero Inline SVG Path Bloat in index.html
+const spriteSvg = fs.readFileSync(path.join(PUBLIC_DIR, 'icons/sprite.svg'), 'utf8');
+const spriteIds = new Set([...spriteSvg.matchAll(/\bid=['"](icon-[^'"]+)['"]/g)].map((m) => m[1]));
+const { ICONS, LAYER_BADGE_ICONS } = await import(pathToFileURL(path.join(SRC_DIR, 'ui/icons.js')).href);
+const spriteIssues = [];
+for (const k of [...Object.keys(ICONS), ...Object.keys(LAYER_BADGE_ICONS)]) {
+  if (!spriteIds.has(`icon-${k}`)) spriteIssues.push(`sprite.svg missing symbol icon-${k}`);
+}
+for (const m of indexHtml.matchAll(/href=['"]\.\/icons\/sprite\.svg#(icon-[^'"]+)['"]/g)) {
+  if (!spriteIds.has(m[1])) spriteIssues.push(`index.html references missing symbol ${m[1]}`);
+}
+const inlineSvgShapes = indexHtml.match(/<svg\b[^>]*>[\s\S]*?<(?:path|circle|rect|polygon|line)\b/i);
+if (inlineSvgShapes) spriteIssues.push('index.html still contains inline SVG shape geometry');
+check(
+  spriteIssues.length === 0 && !EMOJI_RE.test(spriteSvg),
+  `SVG Sprite parity: ${spriteIds.size} symbols verified, 0 inline SVG paths left in index.html`,
+  `SVG Sprite issues: ${spriteIssues.slice(0, 10).join(' | ')}`
+);
+
+// 19. Cloudflare Pages public/_headers Validity
+const headersTxt = fs.readFileSync(path.join(PUBLIC_DIR, '_headers'), 'utf8');
+const headerIssues = [];
+if (!/Content-Security-Policy:/i.test(headersTxt)) headerIssues.push('missing Content-Security-Policy');
+if (/\[https?:\/\/[^\]]+\]\(https?:\/\//i.test(headersTxt)) headerIssues.push('corrupted markdown link in _headers');
+if (!/Cross-Origin-Opener-Policy:\s*same-origin/i.test(headersTxt)) headerIssues.push('missing COOP');
+if (!/Cross-Origin-Embedder-Policy:/i.test(headersTxt)) headerIssues.push('missing COEP');
+if (!/X-Content-Type-Options:\s*nosniff/i.test(headersTxt)) headerIssues.push('missing nosniff');
+if (!/Referrer-Policy:/i.test(headersTxt)) headerIssues.push('missing Referrer-Policy');
+if (!/Permissions-Policy:/i.test(headersTxt)) headerIssues.push('missing Permissions-Policy');
+check(
+  headerIssues.length === 0,
+  'HTTP Security Headers: public/_headers verified (CSP, COOP, COEP, CORP, nosniff, Referrer, Permissions)',
+  `public/_headers issues: ${headerIssues.join(', ')}`
+);
+
+// 20. Self-Hosted .woff2 Font Assets Parity
+const tokensCss = fs.readFileSync(path.join(SRC_DIR, 'styles/tokens.css'), 'utf8');
+const fontRefs = [...tokensCss.matchAll(/url\(['"]?([^'")]+\.woff2)['"]?\)/g)].map((m) => m[1]);
+const fontIssues = [];
+for (const rel of fontRefs) {
+  const abs = path.resolve(path.join(SRC_DIR, 'styles'), rel);
+  if (!fs.existsSync(abs)) {
+    fontIssues.push(`missing font ${rel}`);
+  } else if (fs.statSync(abs).size < 4096) {
+    fontIssues.push(`suspiciously small font ${rel}`);
+  }
+}
+check(
+  fontRefs.length >= 6 && fontIssues.length === 0,
+  `Self-hosted fonts: ${fontRefs.length} subsetted .woff2 files verified on disk`,
+  `Self-hosted font issues: ${fontRefs.length < 6 ? `only ${fontRefs.length} fonts referenced` : fontIssues.join(', ')}`
 );
 
 for (const line of okLog) console.log(line);

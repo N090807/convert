@@ -1,7 +1,11 @@
 // ============================================================================
-// UI ICONS — Unified minimalist SVG icon set (20×20 viewBox, stroke 1.65)
-// Harmonious Sky: Children of the Light aesthetic — zero emojis across UI
+// UI ICONS — Unified minimalist SVG icon registry (20×20 viewBox, stroke 1.65)
+// Backed by external sprite (public/icons/sprite.svg) — zero innerHTML, zero emojis
 // ============================================================================
+
+import { svgUse, setIcon } from './dom.js';
+
+export { setIcon };
 
 export const ICONS = {
   midi: `<path d="M4 5v10M10 5v10M16 5v10"/><circle cx="4" cy="8.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="10" cy="12.5" r="1.75" fill="currentColor" stroke="none"/><circle cx="16" cy="7.5" r="1.75" fill="currentColor" stroke="none"/>`,
@@ -95,31 +99,56 @@ export const ICONS = {
   search: `<circle cx="9" cy="9" r="5.25"/><path d="M13 13l3.75 3.75"/>`,
   shuffle: `<path d="M14.5 4.5h2.5v2.5"/><path d="M3 5.5h3.2c1.4 0 2.5.7 3.5 2.2l2.6 4.1c1 1.5 2.1 2.2 3.5 2.2H17"/><path d="M14.5 15.5H17V13"/><path d="M17 5.5h-1.2c-1.4 0-2.5.7-3.5 2.2l-.6.9M7.3 11.4l-.6.9c-1 1.5-2.1 2.2-3.5 2.2H3"/>`,
   folderPlus: `<path d="M2.75 6.25A1.75 1.75 0 0 1 4.5 4.5h3.3l1.6 1.75h6.1A1.75 1.75 0 0 1 17.25 8v6.25A1.75 1.75 0 0 1 15.5 16h-11a1.75 1.75 0 0 1-1.75-1.75z"/><path d="M10 9v4M8 11h4"/>`,
+  upload: `<path d="M10 13.5v-9M6.5 8L10 4.5 13.5 8"/><path d="M3.5 13v2a1.75 1.75 0 0 0 1.75 1.75h9.5A1.75 1.75 0 0 0 16.5 15v-2"/>`,
+  uploadLine: `<path d="M10 13.5V4.5M6.5 8L10 4.5 13.5 8"/><path d="M4 15.5h12"/>`,
+  spinner: `<circle cx="10" cy="10" r="7.25" stroke="currentColor" stroke-opacity="0.22" stroke-width="2"/><path d="M10 2.75a7.25 7.25 0 0 1 7.25 7.25" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`,
+  check: `<path d="M4.5 10.5l3.75 3.75L15.5 6.5"/>`,
+  globe: `<circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3a11 11 0 0 1 0 14M10 3a11 11 0 0 0 0 14"/>`,
+  bolt: `<path d="M11 2.75L4.75 11h4.75l-.5 6.25L15.25 9H10.5z"/>`,
+  shieldCheck: `<path d="M10 2.75l6 2.5v4.5c0 3.75-2.55 6.45-6 7.5-3.45-1.05-6-3.75-6-7.5v-4.5z"/><path d="M7.5 10.25l1.75 1.75 3.5-3.75"/>`,
+  tuneToggle: `<path d="M3.5 6h13M3.5 14h13"/><circle cx="7.5" cy="6" r="1.9" fill="currentColor" stroke="none"/><circle cx="12.5" cy="14" r="1.9" fill="currentColor" stroke="none"/>`,
+  sliderSingle: `<path d="M3.5 10h13"/><circle cx="11" cy="10" r="2" fill="currentColor" stroke="none"/>`,
+  frame: `<rect x="3" y="4" width="14" height="12" rx="2"/>`,
+  contrast: `<circle cx="10" cy="10" r="6.5"/><path d="M10 3.5v13" opacity="0.5"/>`,
+  dotsFx: `<circle cx="6" cy="7" r="1.4" fill="currentColor" stroke="none"/><circle cx="13.5" cy="6.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="9.5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="14.5" cy="14" r="1.2" fill="currentColor" stroke="none"/>`,
+  circleDots: `<circle cx="10" cy="10" r="7"/><circle cx="10" cy="7" r="1.1" fill="currentColor" stroke="none"/><circle cx="10" cy="13" r="1.1" fill="currentColor" stroke="none"/>`,
+  skyEmblem: `<polygon points="10,2 18,10 10,18 2,10"/><circle cx="10" cy="10" r="5.65"/>`,
+  sparkleSingle: `<path d="M10 3l1.45 4.2L15.75 8.7l-4.3 1.45L10 14.45l-1.45-4.3L4.25 8.7l4.3-1.5z"/>`,
+  shuffleAlt: `<path d="M14.5 4.5h3v3"/><path d="M3 15.5l14.5-11"/><path d="M17.5 12.5v3h-3"/><path d="M12.5 12.5l5 3"/><path d="M3 4.5l4.5 3.5"/>`
+};
+
+export const LAYER_BADGE_ICONS = {
+  layerLine: `<line x1="2.5" y1="5.5" x2="13.5" y2="5.5"/><line x1="2.5" y1="10.5" x2="13.5" y2="10.5"/>`,
+  layerCircle: `<circle cx="8" cy="8" r="5"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/>`,
+  layerSquare: `<rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/>`
 };
 
 /**
- * Return an inline SVG icon string with unified styling.
+ * Create a sprite-backed <svg><use href="./icons/sprite.svg#icon-..." /></svg> element.
  */
-export function svgIcon(name, size = 15, extraClass = '') {
-  const body = ICONS[name] || '';
-  const cls = extraClass ? `ui-icon ${extraClass}` : 'ui-icon';
-  return `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+export function createIconElement(name, size = 15, extraClass = '') {
+  return svgUse(name, size, extraClass);
 }
 
 /**
- * Safely update a button's icon + plain text label (no unescaped HTML in label).
+ * Safely update a button's icon + plain text label using DOM nodes (zero innerHTML).
  */
 export function setButtonIconText(btn, iconName, label = '', trailingIcon = null, size = 15) {
   if (!btn) return;
-  const parts = [];
-  if (iconName) parts.push(svgIcon(iconName, size));
-  if (label) {
-    const escaped = String(label)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
-    parts.push(`<span class="btn-text">${escaped}</span>`);
+  if (typeof document === 'undefined' || typeof btn.replaceChildren !== 'function') {
+    btn.textContent = label ? String(label) : '';
+    return;
   }
-  if (trailingIcon) parts.push(svgIcon(trailingIcon, Math.max(12, size - 2), 'ui-icon-trailing'));
-  btn.innerHTML = parts.join('');
+  const nodes = [];
+  if (iconName) nodes.push(createIconElement(iconName, size));
+  if (label) {
+    const span = document.createElement('span');
+    span.className = 'btn-text';
+    span.textContent = String(label);
+    nodes.push(span);
+  }
+  if (trailingIcon) {
+    nodes.push(createIconElement(trailingIcon, Math.max(12, size - 2), 'ui-icon-trailing'));
+  }
+  btn.replaceChildren(...nodes);
 }

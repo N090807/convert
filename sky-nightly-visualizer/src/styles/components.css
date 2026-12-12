@@ -2523,3 +2523,106 @@ body.phone-studio .appearance-drawer {
     animation: none !important;
   }
 }
+
+/* CSP-Clean Utility & Component Layout Rules (replaces all HTML inline style="" attributes) */
+#playPauseBtn {
+  min-width: 96px;
+}
+.mini-btn-auto {
+  width: auto;
+  padding: 0 8px;
+}
+.mini-btn-auto-sm {
+  width: auto;
+  padding: 0 6px;
+}
+.mini-btn-auto-lg {
+  width: auto;
+  padding: 0 10px;
+}
+.seg-w-142 {
+  width: 142px;
+}
+.seg-w-176 {
+  width: 176px;
+}
+.btn-full {
+  width: 100%;
+}
+.btn-full-center {
+  width: 100%;
+  justify-content: center;
+}
+.hidden-file-input {
+  display: none;
+}
+.settings-tabs,
+.phone-tabs,
+.midi-style-tabs,
+.help-edition-tabs {
+  --tab-idx: 0;
+}
+.bg-mode-tabs {
+  --tab-idx: 1;
+}
+#phoneThemeSelect {
+  max-width: 100%;
+  width: 100%;
+  padding: 5px 7px;
+}
+.phone-lrc-upload-label {
+  width: 100%;
+  padding: 6px 9px;
+  font-size: 11.5px;
+}
+#midiLoadVisualizerBtn {
+  padding: 8px 16px;
+}
+#midiStudioMobileCloseBtn {
+  width: 100%;
+  justify-content: center;
+  padding: 8px 14px;
+}
+#styleChoiceModal {
+  z-index: 112;
+}
+.modal-footer-end {
+  justify-content: flex-end;
+}
+.help-card-full {
+  grid-column: 1 / -1;
+}
+.help-shortcut-grid {
+  margin-top: 8px;
+}
+.help-footer-note {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 4px 2px 0;
+}
+#helpModalOkBtn {
+  padding: 8px 18px;
+}
+#bgBuiltinSelect {
+  flex: 1;
+  max-width: none;
+}
+.bg-wallpaper-label {
+  flex: 1;
+  justify-content: center;
+}
+.appearance-autosave-note {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+#appearanceMobileDoneBtn {
+  padding: 0 12px;
+  min-height: 32px;
+}
+.accent-swatch[data-accent="#7dd3fc"] { background: #7dd3fc; }
+.accent-swatch[data-accent="#f472b6"] { background: #f472b6; }
+.accent-swatch[data-accent="#a78bfa"] { background: #a78bfa; }
+.accent-swatch[data-accent="#34d399"] { background: #34d399; }
+.accent-swatch[data-accent="#fbbf24"] { background: #fbbf24; }
+.accent-swatch[data-accent="#fb7185"] { background: #fb7185; }

@@ -8,6 +8,7 @@
 import { DEFAULT_LIVE_HOLD_MS, KEY_SHAPES, QWERTY_LABELS } from '../config/skyConstants.js';
 import { DEFAULT_ACCENT_RGB, rgba } from '../config/palette.js';
 import { canvasManager } from './canvasManager.js';
+import { svgUse } from '../ui/dom.js';
 
 const POP_DURATION_MS = 220;
 const MAX_APPROACH_RINGS_PER_KEY = 2;
@@ -86,14 +87,15 @@ export function hitTestSkyKey(canvas, clientX, clientY) {
   return -1;
 }
 
-export function drawLayerIconBadgeSVG(iconType) {
-  if (iconType === 'line') {
-    return `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="2.5" y1="5.5" x2="13.5" y2="5.5"/><line x1="2.5" y1="10.5" x2="13.5" y2="10.5"/></svg>`;
-  }
-  if (iconType === 'circle') {
-    return `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="5"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/></svg>`;
-  }
-  return `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/></svg>`;
+export function createLayerIconBadgeElement(iconType) {
+  const iconName = iconType === 'line'
+    ? 'layerLine'
+    : (iconType === 'circle' ? 'layerCircle' : 'layerSquare');
+  return svgUse(iconName, 13, '', {
+    viewBox: '0 0 16 16',
+    strokeWidth: iconType === 'line' ? 2.2 : 2,
+    rawClass: ''
+  });
 }
 
 function roundRectPath(ctx, x, y, w, h, r) {

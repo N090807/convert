@@ -71,7 +71,7 @@ export class PhoneStudioController {
   populateThemes() {
     if (!this.el.phoneThemeSelect) return;
     const prev = this.el.phoneThemeSelect.value || store.getState().themeId;
-    this.el.phoneThemeSelect.innerHTML = '';
+    this.el.phoneThemeSelect.replaceChildren();
     for (const theme of Object.values(SKY_THEMES)) {
       const opt = document.createElement('option');
       opt.value = theme.id;
@@ -298,7 +298,7 @@ export class PhoneStudioController {
   renderQuickSoloChips() {
     if (!this.el.phoneQuickSolo) return;
     const container = this.el.phoneQuickSolo;
-    container.innerHTML = '';
+    container.replaceChildren();
     const song = store.getState().song;
     if (!song) return;
 

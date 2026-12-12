@@ -16,7 +16,7 @@ import {
   saveSettings
 } from '../state/persistence.js';
 import { showToast } from './toast.js';
-import { svgIcon, setButtonIconText } from './icons.js';
+import { setIcon, setButtonIconText } from './icons.js';
 import { positionSidebarFlyout } from './sidebarController.js';
 import { openAnimated, closeAnimated, isElementOpen } from './motion.js';
 import { t } from '../i18n/index.js';
@@ -547,7 +547,7 @@ export class PlaylistController {
     const favBtn = document.createElement('button');
     favBtn.type = 'button';
     favBtn.className = `mini-btn playlist-fav-btn${item.favorite ? ' active' : ''}`;
-    favBtn.innerHTML = svgIcon(item.favorite ? 'starFilled' : 'star', 13);
+    setIcon(favBtn, item.favorite ? 'starFilled' : 'star', 13);
     favBtn.title = t('playlist.favToggle');
     favBtn.setAttribute('aria-label', `${t('playlist.favToggle')} ${item.name}`);
     favBtn.setAttribute('aria-pressed', String(Boolean(item.favorite)));
@@ -559,7 +559,7 @@ export class PlaylistController {
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'mini-btn playlist-del-btn';
-    delBtn.innerHTML = svgIcon('close', 12);
+    setIcon(delBtn, 'close', 12);
     delBtn.title = t('common.remove');
     delBtn.setAttribute('aria-label', `${t('common.remove')} ${item.name}`);
     delBtn.addEventListener('click', (e) => {
@@ -613,7 +613,7 @@ export class PlaylistController {
     this.syncHeaderControls();
 
     if (!this.el.playlistList) return;
-    this.el.playlistList.innerHTML = '';
+    this.el.playlistList.replaceChildren();
 
     if (allItems.length === 0) {
       const empty = document.createElement('div');

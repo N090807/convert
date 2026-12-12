@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { WaterfallFxPool } from '../src/renderer/waterfallFx.js';
-import { renderSkyBoardToContext, computeGridMetrics } from '../src/renderer/skyBoardRenderer.js';
+import { renderSkyBoardToContext, computeGridMetrics, createLayerIconBadgeElement } from '../src/renderer/skyBoardRenderer.js';
+import { clearChildren, svgUse, setIcon } from '../src/ui/dom.js';
+import { setButtonIconText } from '../src/ui/icons.js';
 import {
   extractSongLibraryMeta,
   normalizeLibraryMetaRecord,
@@ -22,6 +24,9 @@ import {
 } from '../src/utils/mobileLoadGovernor.js';
 import { SkyAudioEngine, computeEnsembleGainScale } from '../src/audio/audioEngine.js';
 import {
+  initI18n,
+  setLanguage,
+  t,
   normalizeLanguageSetting,
   resolveBrowserLanguage,
   resolveEffectiveLocale
@@ -706,7 +711,7 @@ test('TransportDock setLoopA/setLoopB execute without i18n t() shadowing and syn
       value: '100',
       min: '0',
       max: '200',
-      innerHTML: '',
+      replaceChildren: () => {},
       addEventListener: () => {},
       setAttribute: (k, v) => attrs.set(k, String(v)),
       getAttribute: (k) => attrs.get(k) ?? null,
@@ -1062,7 +1067,7 @@ test('TransportDock speedPopoverCloseBtn closes open speed popover cleanly', () 
 });
 
 test('Noir.mid real benchmark achieves 0 octave folds, 22/22 ornaments, Bar 2 Bb5 blue-note, <=5 free layers, and 14/14 invariants', () => {
-  const noirPath = fileURLToPath(new URL('../../../midi2skysheet/songs/Noir/Noir.mid', import.meta.url));
+  const noirPath = fileURLToPath(new URL('./fixtures/Noir.mid', import.meta.url));
   assert.equal(fs.existsSync(noirPath), true, `Expected Noir.mid fixture at ${noirPath}`);
   const buf = fs.readFileSync(noirPath);
   const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
@@ -1361,4 +1366,46 @@ test('Multi-layer grid layout paginates 24 layers cleanly, handles active/muted 
   const gridH = tiny.cell * 3 + tiny.gap * 2;
   assert.ok(gridW <= 140.01, `gridW ${gridW} must fit inside 140px`);
   assert.ok(gridH <= 36.01, `gridH ${gridH} must fit inside 36px`);
+});
+
+test('On-demand lazy i18n loads individual locale chunks and translates with interpolation', async () => {
+  const viRes = await initI18n('vi');
+  assert.equal(viRes.locale, 'vi');
+  assert.equal(t('playlist.title'), 'Danh sách bài hát');
+  assert.equal(t('playlist.countTotal', { count: 42 }), '42 bài');
+
+  const jaRes = await setLanguage('ja');
+  assert.equal(jaRes.locale, 'ja');
+  assert.equal(t('playlist.title'), 'プレイリスト');
+  assert.equal(t('playlist.countTotal', { count: 7 }), '7 曲');
+
+  const enRes = await setLanguage('en');
+  assert.equal(enRes.locale, 'en');
+  assert.equal(t('playlist.title'), 'Playlist');
+  assert.equal(t('grid.showingCount', { shown: 8, total: 24 }), '8/24 layers');
+});
+
+test('Safe zero-innerHTML DOM & SVG sprite helpers work cleanly in headless environments', () => {
+  const iconDesc = svgUse('play', 16);
+  assert.equal(iconDesc.tagName, 'svg');
+  assert.equal(iconDesc.iconName, 'play');
+  assert.equal(iconDesc.size, 16);
+
+  const badgeDesc = createLayerIconBadgeElement('circle');
+  assert.equal(badgeDesc.tagName, 'svg');
+  assert.equal(badgeDesc.iconName, 'layerCircle');
+
+  let replaced = false;
+  const mockBtn = {
+    textContent: 'old',
+    replaceChildren: () => { replaced = true; }
+  };
+  clearChildren(mockBtn);
+  assert.equal(replaced, true);
+
+  setButtonIconText(mockBtn, 'play', 'Play Song');
+  assert.equal(mockBtn.textContent, 'Play Song');
+
+  setIcon(mockBtn, 'close', 13);
+  assert.equal(mockBtn.textContent, '');
 });

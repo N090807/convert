@@ -4,7 +4,7 @@
 
 import { formatTime } from '../config/skyConstants.js';
 import { store } from '../state/store.js';
-import { svgIcon, setButtonIconText } from '../ui/icons.js';
+import { createIconElement, setIcon, setButtonIconText } from '../ui/icons.js';
 
 export class YoutubeHudController {
   constructor(el, engine, actions) {
@@ -38,7 +38,7 @@ export class YoutubeHudController {
   flashCenterIcon(symbol) {
     if (!this.isImmersiveMode() || !this.el.ytCenterFlash) return;
     if (symbol === 'play' || symbol === 'pause' || symbol === 'restart') {
-      this.el.ytCenterFlash.innerHTML = svgIcon(symbol, 28);
+      setIcon(this.el.ytCenterFlash, symbol, 28);
     } else {
       this.el.ytCenterFlash.textContent = symbol;
     }
@@ -105,10 +105,17 @@ export class YoutubeHudController {
       const tipText = isMobile ? navLabel : `${navLabel} (F)`;
       this.el.fullscreenBtn.dataset.tip = tipText;
       this.el.fullscreenBtn.setAttribute('aria-label', tipText);
-      this.el.fullscreenBtn.innerHTML =
-        `${svgIcon(isFs ? 'exitFullscreen' : 'fullscreen', 16)}` +
-        `<span class="sidebar-nav-label">${navLabel}</span>` +
-        `<span class="sidebar-nav-kbd">F</span>`;
+      const labelSpan = document.createElement('span');
+      labelSpan.className = 'sidebar-nav-label';
+      labelSpan.textContent = navLabel;
+      const kbdSpan = document.createElement('span');
+      kbdSpan.className = 'sidebar-nav-kbd';
+      kbdSpan.textContent = 'F';
+      this.el.fullscreenBtn.replaceChildren(
+        createIconElement(isFs ? 'exitFullscreen' : 'fullscreen', 16),
+        labelSpan,
+        kbdSpan
+      );
       if (typeof document !== 'undefined' && document.activeElement === this.el.fullscreenBtn) {
         this.el.fullscreenBtn.blur();
       }

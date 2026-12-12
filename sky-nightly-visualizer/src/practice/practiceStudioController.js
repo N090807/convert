@@ -670,7 +670,7 @@ export class PracticeStudioController {
     if (!sel || !song) return;
     const counts = this.getLayerFrameCounts(song);
 
-    sel.innerHTML = '';
+    sel.replaceChildren();
     song.layers.forEach((layer, i) => {
       const count = counts[i] || 0;
       const opt = document.createElement('option');
@@ -691,13 +691,13 @@ export class PracticeStudioController {
 
     if (song.layers.length <= 1) {
       container.classList.add('hidden');
-      container.innerHTML = '';
+      container.replaceChildren();
       return;
     }
 
     container.classList.remove('hidden');
     const counts = this.getLayerFrameCounts(song);
-    container.innerHTML = '';
+    container.replaceChildren();
     song.layers.forEach((layer, i) => {
       const btn = document.createElement('button');
       btn.type = 'button';

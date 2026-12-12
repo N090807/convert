@@ -7,7 +7,7 @@
 
 import { store } from '../state/store.js';
 import { saveSettings } from '../state/persistence.js';
-import { svgIcon } from './icons.js';
+import { setIcon } from './icons.js';
 
 /**
  * Detect whether the current viewport should use the slide-over mobile drawer
@@ -86,7 +86,7 @@ export class SidebarController {
     if (persist) saveSettings({ sidebarCollapsed: next });
 
     if (this.el.sidebarCollapseBtn) {
-      this.el.sidebarCollapseBtn.innerHTML = svgIcon(next ? 'sidebar' : 'sidebarClose', 16);
+      setIcon(this.el.sidebarCollapseBtn, next ? 'sidebar' : 'sidebarClose', 16);
       this.el.sidebarCollapseBtn.title = next ? 'Mở rộng thanh bên (Ctrl+B)' : 'Thu gọn thanh bên (Ctrl+B)';
       this.el.sidebarCollapseBtn.setAttribute('aria-expanded', next ? 'false' : 'true');
     }

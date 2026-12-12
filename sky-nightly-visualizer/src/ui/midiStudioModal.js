@@ -190,7 +190,7 @@ export class MidiStudioModal {
     const fitMap = this.state.lastResult?.report?.pitchFitMap || this.state.summary?.pitchFitMap || null;
     const autoPitch = this.state.lastResult?.report?.autoRootPitch || this.state.summary?.autoRootPitch || null;
 
-    sel.innerHTML = '';
+    sel.replaceChildren();
     const autoOpt = document.createElement('option');
     autoOpt.value = 'AUTO';
     if (fitMap && autoPitch && Number.isFinite(fitMap[autoPitch])) {
@@ -221,7 +221,7 @@ export class MidiStudioModal {
     const prevVal = this.state.soloInstrument || sel.value || 'AUTO';
     const pickedId = this.state.lastResult?.report?.chosenSoloInstrument || this.state.summary?.soloRecommendedInst || '';
 
-    sel.innerHTML = '';
+    sel.replaceChildren();
     const autoOpt = document.createElement('option');
     autoOpt.value = 'AUTO';
     autoOpt.textContent = pickedId
@@ -1108,11 +1108,14 @@ export class MidiStudioModal {
     if (!container) return;
     const summary = this.state.summary;
     if (!summary) {
-      container.innerHTML = '<div class="playlist-empty">Chọn một tệp .mid để xem và phối nhạc cụ cho từng track.</div>';
+      const emptyEl = document.createElement('div');
+      emptyEl.className = 'playlist-empty';
+      emptyEl.textContent = 'Chọn một tệp .mid để xem và phối nhạc cụ cho từng track.';
+      container.replaceChildren(emptyEl);
       return;
     }
 
-    container.innerHTML = '';
+    container.replaceChildren();
     for (const tr of summary.sourceTracks) {
       const enabled = this.state.enabledTrackIds.has(tr.id);
       const row = document.createElement('div');

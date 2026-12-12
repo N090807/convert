@@ -19,7 +19,7 @@ import { canvasManager } from '../renderer/canvasManager.js';
 import { hitTestSkyKey, renderSkyBoard } from '../renderer/skyBoardRenderer.js';
 import { WaterfallFxPool, dampScroll } from '../renderer/waterfallFx.js';
 import { populateInstrumentSelect } from '../ui/multiGridView.js';
-import { setButtonIconText, svgIcon } from '../ui/icons.js';
+import { setButtonIconText, setIcon } from '../ui/icons.js';
 import { openLayerInfoPopover } from '../ui/layerInfoPopover.js';
 import { taskProgress } from '../ui/taskProgress.js';
 import { showToast } from '../ui/toast.js';
@@ -102,7 +102,7 @@ export class ComposerStudioController {
   populateRootPitchSelect() {
     const sel = this.el.composerPitchSelect;
     if (!sel) return;
-    sel.innerHTML = '';
+    sel.replaceChildren();
     for (const p of COMPOSER_PITCH_NAMES) {
       const opt = document.createElement('option');
       opt.value = p;
@@ -1439,7 +1439,7 @@ export class ComposerStudioController {
     if (this.activeLayerIdx >= layers.length) this.activeLayerIdx = Math.max(0, layers.length - 1);
     const catalog = this.engine.sampleLoader.getInstrumentCatalog(layers);
 
-    container.innerHTML = '';
+    container.replaceChildren();
 
     layers.forEach((layer, idx) => {
       const color = getLayerColorEntry(idx);
@@ -1522,7 +1522,7 @@ export class ComposerStudioController {
       muteBtn.className = 'mini-btn' + (layer.muted ? ' muted' : '');
       muteBtn.title = layer.muted ? 'Bật tiếng tầng này' : 'Tắt tiếng tầng này';
       muteBtn.setAttribute('aria-label', muteBtn.title);
-      muteBtn.innerHTML = svgIcon(layer.muted ? 'volumeOff' : 'volumeOn', 13);
+      setIcon(muteBtn, layer.muted ? 'volumeOff' : 'volumeOn', 13);
       muteBtn.addEventListener('click', () => {
         this.stopPreview();
         this.history.updateLayer(idx, { muted: !layer.muted });
@@ -1551,7 +1551,7 @@ export class ComposerStudioController {
       visBtn.className = 'mini-btn' + (layer.visible === false ? ' muted' : '');
       visBtn.title = layer.visible === false ? 'Hiện nốt mờ tầng này' : 'Ẩn nốt mờ tầng này';
       visBtn.setAttribute('aria-label', visBtn.title);
-      visBtn.innerHTML = svgIcon(layer.visible === false ? 'eyeOff' : 'eye', 13);
+      setIcon(visBtn, layer.visible === false ? 'eyeOff' : 'eye', 13);
       visBtn.addEventListener('click', () => {
         this.history.updateLayer(idx, { visible: layer.visible === false });
         this.renderLayerList();
@@ -1562,7 +1562,7 @@ export class ComposerStudioController {
       infoBtn.className = 'mini-btn';
       infoBtn.title = 'Thông tin layer';
       infoBtn.setAttribute('aria-label', `Thông tin tầng ${idx + 1}`);
-      infoBtn.innerHTML = svgIcon('info', 13);
+      setIcon(infoBtn, 'info', 13);
       infoBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         let minC = Infinity;
@@ -1593,7 +1593,7 @@ export class ComposerStudioController {
         delBtn.className = 'mini-btn';
         delBtn.title = 'Xóa tầng này';
         delBtn.setAttribute('aria-label', `Xóa tầng ${idx + 1}`);
-        delBtn.innerHTML = svgIcon('trash', 13);
+        setIcon(delBtn, 'trash', 13);
         delBtn.addEventListener('click', () => {
           this.stopPreview();
           if (this.history.removeLayer(idx)) {

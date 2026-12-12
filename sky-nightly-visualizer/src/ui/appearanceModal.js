@@ -124,7 +124,7 @@ export class AppearanceController {
 
   populateSelects() {
     if (this.el.appThemeSelect) {
-      this.el.appThemeSelect.innerHTML = '';
+      this.el.appThemeSelect.replaceChildren();
       for (const theme of Object.values(SKY_THEMES)) {
         const opt = document.createElement('option');
         opt.value = theme.id;
@@ -133,7 +133,7 @@ export class AppearanceController {
       }
     }
     if (this.el.bgEffectSelect) {
-      this.el.bgEffectSelect.innerHTML = '';
+      this.el.bgEffectSelect.replaceChildren();
       for (const mode of Object.values(BG_EFFECT_MODES)) {
         const opt = document.createElement('option');
         opt.value = mode.id;
@@ -142,7 +142,7 @@ export class AppearanceController {
       }
     }
     if (this.el.bgBuiltinSelect) {
-      this.el.bgBuiltinSelect.innerHTML = '';
+      this.el.bgBuiltinSelect.replaceChildren();
       for (const bg of BUILTIN_BACKGROUNDS) {
         const opt = document.createElement('option');
         opt.value = bg.id;
