@@ -176,6 +176,8 @@ body.phone-studio.phone-hide-title .phone-top-banner {
 body.phone-studio .multi-grid {
   width: min(100%, calc(100% * var(--phone-board-scale, 1)));
   margin-inline: auto;
+  grid-auto-rows: minmax(126px, 1fr);
+  align-content: start;
   gap: calc(8px / var(--phone-board-scale, 1));
   padding: 0;
   overflow-y: auto;
@@ -193,9 +195,15 @@ body.phone-studio[data-phone-cols="2"] .multi-grid {
 body.phone-studio[data-phone-cols="3"] .multi-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
 }
+body.phone-studio[data-phone-cols="4"] .multi-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
 body.phone-studio[data-phone-ratio="16-9"][data-phone-cols="auto"] .multi-grid,
 body.phone-studio[data-phone-ratio="fill"][data-phone-cols="auto"] .multi-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+body.phone-studio .layer-card .canvas-wrap {
+  min-height: 86px;
 }
 
 body.phone-studio .layer-card {
@@ -463,8 +471,12 @@ body.phone-studio.phone-panel-collapsed .phone-studio-panel {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+  max-height: 116px;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 .quick-solo-chip {
+  flex-shrink: 0;
   padding: 3px 8px;
   font-size: 10.5px;
   font-family: var(--font-mono);

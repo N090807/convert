@@ -4,7 +4,13 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { WaterfallFxPool } from '../src/renderer/waterfallFx.js';
-import { renderSkyBoardToContext } from '../src/renderer/skyBoardRenderer.js';
+import { renderSkyBoardToContext, computeGridMetrics } from '../src/renderer/skyBoardRenderer.js';
+import {
+  extractSongLibraryMeta,
+  normalizeLibraryMetaRecord,
+  filterAndSortPlaylist
+} from '../src/state/persistence.js';
+import { computeMultiGridLayout } from '../src/ui/multiGridView.js';
 import { normalizeFpsLimit, shouldRenderFrame } from '../src/utils/framePacer.js';
 import {
   MobilePerformanceGovernor,
@@ -1225,4 +1231,134 @@ test('Dual-Window Radix-2 FFT external audio audit removes ghosts, merges sustai
   assert.equal(auditedNotes.filter((n) => n.midi === 69).length, 1, 'duplicate sustain retrigger A4 must be merged');
   const recD5 = auditedNotes.find((n) => n.midi === 74 && n.recoveredByDsp);
   assert.ok(recD5 && Math.abs(recD5.startMs - 1900) <= 100, `expected D5 near 1900ms, got ${JSON.stringify(recD5)}`);
+});
+
+test('Unlimited song library strips heavy payloads, extracts v3/v5 metadata, and filters/sorts 160+ songs without cap', () => {
+  const sampleV5 = [{
+    name: 'Orchestra Sky',
+    bpm: 132,
+    pitch: 'F',
+    tracks: [
+      { instrument: 'GrandPiano', notes: [{ time: 0, key: 0 }, { time: 45000, key: 4 }] },
+      { instrument: 'Harp', notes: [{ time: 500, key: 7 }] },
+      { instrument: 'Horn', notes: [{ time: 62500, key: 12 }] }
+    ]
+  }];
+  const sampleV3 = [{
+    name: 'Solo Harp',
+    bpm: 96,
+    pitchLevel: 7,
+    songNotes: [{ time: 0, key: '1Key0' }, { time: 18000, key: '1Key4' }]
+  }];
+
+  const metaV5 = extractSongLibraryMeta({ id: 'midi::orch', fileName: 'orch.mid', rawJson: sampleV5, midiVariants: { enhanced: sampleV5, classic: sampleV5 } });
+  assert.equal(metaV5.bpm, 132);
+  assert.equal(metaV5.pitch, 'F');
+  assert.equal(metaV5.layerCount, 3);
+  assert.equal(metaV5.noteCount, 4);
+  assert.equal(metaV5.durationMs, 62500);
+  assert.equal(metaV5.sourceType, 'midi');
+  assert.equal(metaV5.hasMidiVariants, true);
+
+  const leanV3 = normalizeLibraryMetaRecord({
+    id: 'sheet::solo',
+    name: 'Solo Harp',
+    fileName: 'solo.json',
+    rawJson: sampleV3,
+    lyrics: [{ timeMs: 1000, text: 'La' }],
+    favorite: true,
+    updatedAt: 1000
+  });
+  assert.equal('rawJson' in leanV3, false, 'normalized metadata must strip rawJson from RAM');
+  assert.equal('midiVariants' in leanV3, false, 'normalized metadata must strip midiVariants from RAM');
+  assert.equal(leanV3.pitch, 'G');
+  assert.equal(leanV3.layerCount, 1);
+  assert.equal(leanV3.durationMs, 18000);
+  assert.equal(leanV3.sourceType, 'sheet');
+  assert.equal(leanV3.hasLyrics, true);
+  assert.equal(leanV3.favorite, true);
+
+  // Build 160 songs (well beyond the old 25-song cap)
+  const manySongs = [];
+  for (let i = 0; i < 160; i++) {
+    manySongs.push({
+      id: `song_${i}`,
+      name: `Track ${String(i + 1).padStart(3, '0')}`,
+      fileName: i % 3 === 0 ? `midi_${i}.mid` : `sheet_${i}.json`,
+      sourceType: i % 3 === 0 ? 'midi' : 'sheet',
+      layerCount: i % 4 === 0 ? 1 : (i % 12) + 2,
+      bpm: 70 + (i % 100),
+      pitch: ['C', 'D', 'F', 'G'][i % 4],
+      durationMs: (i + 1) * 1000,
+      favorite: i % 10 === 0,
+      updatedAt: 10000 + i
+    });
+  }
+
+  const allSorted = filterAndSortPlaylist(manySongs, { category: 'all', sortBy: 'recent' });
+  assert.equal(allSorted.length, 160, 'must preserve all 160 songs with no 25-song cap');
+  assert.equal(allSorted[0].id, 'song_159');
+
+  const favOnly = filterAndSortPlaylist(manySongs, { category: 'fav', sortBy: 'nameAsc' });
+  assert.equal(favOnly.length, 16);
+  assert.equal(favOnly[0].id, 'song_0');
+
+  const soloOnly = filterAndSortPlaylist(manySongs, { category: 'solo' });
+  assert.equal(soloOnly.length, 40);
+  assert.ok(soloOnly.every((s) => s.layerCount === 1));
+
+  const ensembleOnly = filterAndSortPlaylist(manySongs, { category: 'ensemble', sortBy: 'layersDesc' });
+  assert.equal(ensembleOnly.length, 120);
+  assert.ok(ensembleOnly[0].layerCount >= ensembleOnly[ensembleOnly.length - 1].layerCount);
+
+  const midiSearch = filterAndSortPlaylist(manySongs, { category: 'midi', query: 'track 001' });
+  assert.equal(midiSearch.length, 1);
+  assert.equal(midiSearch[0].id, 'song_0');
+
+  const byDur = filterAndSortPlaylist(manySongs, { sortBy: 'durationDesc' });
+  assert.equal(byDur[0].durationMs, 160000);
+});
+
+test('Multi-layer grid layout paginates 24 layers cleanly, handles active/muted fallback, and computeGridMetrics never overflows small cards', () => {
+  // 24 layers in paged mode with 4 columns -> 8 per page -> 3 pages
+  const p0 = computeMultiGridLayout({ totalLayers: 24, mode: 'paged', colsSetting: '4', page: 0, viewportWidth: 1440 });
+  assert.equal(p0.effectiveCols, 4);
+  assert.equal(p0.pageSize, 8);
+  assert.equal(p0.totalPages, 3);
+  assert.deepEqual(p0.visibleIndices, [0, 1, 2, 3, 4, 5, 6, 7]);
+
+  const p2 = computeMultiGridLayout({ totalLayers: 24, mode: 'paged', colsSetting: '4', page: 99, viewportWidth: 1440 });
+  assert.equal(p2.currentPage, 2, 'out-of-range page must clamp to last page');
+  assert.deepEqual(p2.visibleIndices, [16, 17, 18, 19, 20, 21, 22, 23]);
+
+  // 24 layers with 3 columns -> 6 per page -> 4 pages
+  const p3col = computeMultiGridLayout({ totalLayers: 24, mode: 'paged', colsSetting: '3', page: 1, viewportWidth: 1440 });
+  assert.equal(p3col.pageSize, 6);
+  assert.equal(p3col.totalPages, 4);
+  assert.deepEqual(p3col.visibleIndices, [6, 7, 8, 9, 10, 11]);
+
+  // Active-only mode filters muted layers
+  const audibleMask = Array.from({ length: 16 }, (_, i) => i % 4 === 0);
+  const act = computeMultiGridLayout({ totalLayers: 16, mode: 'active', audibleMask, viewportWidth: 1440 });
+  assert.equal(act.allMutedFallback, false);
+  assert.deepEqual(act.visibleIndices, [0, 4, 8, 12]);
+
+  // Active-only fallback when all layers muted must never show blank stage
+  const allMuted = computeMultiGridLayout({
+    totalLayers: 10,
+    mode: 'active',
+    audibleMask: new Array(10).fill(false),
+    viewportWidth: 1440
+  });
+  assert.equal(allMuted.allMutedFallback, true);
+  assert.equal(allMuted.visibleIndices.length, 10);
+
+  // Small card canvas dimensions must never produce negative offsets or overflowing grids
+  const tiny = computeGridMetrics(140, 36, 5, 3);
+  assert.ok(tiny.offsetX >= 0, `offsetX must be >= 0, got ${tiny.offsetX}`);
+  assert.ok(tiny.offsetY >= 0, `offsetY must be >= 0, got ${tiny.offsetY}`);
+  const gridW = tiny.cell * 5 + tiny.gap * 4;
+  const gridH = tiny.cell * 3 + tiny.gap * 2;
+  assert.ok(gridW <= 140.01, `gridW ${gridW} must fit inside 140px`);
+  assert.ok(gridH <= 36.01, `gridH ${gridH} must fit inside 36px`);
 });

@@ -149,16 +149,19 @@ export class PhoneStudioController {
     if (s.phoneCols === '1' || s.phoneCols === '2' || s.phoneCols === '3') {
       return Number(s.phoneCols);
     }
+    const visibleCount = s.song
+      ? s.song.layers.filter((_, i) => (s.phoneHideMuted ? this.engine.isLayerAudible(i) : true)).length
+      : 0;
     if (s.phoneRatio === '16-9' || s.phoneRatio === 'fill') {
+      if (visibleCount <= 1) return 1;
+      if (visibleCount <= 2) return 2;
+      if (visibleCount >= 9) return 4;
       return 3;
     }
     if (!s.song) return 2;
-    const visibleCount = s.song.layers.filter((_, i) =>
-      s.phoneHideMuted ? this.engine.isLayerAudible(i) : true
-    ).length;
     if (s.phoneRatio === '1-1') {
       if (visibleCount <= 2) return 1;
-      if (visibleCount <= 6) return 2;
+      if (visibleCount <= 4) return 2;
       return 3;
     }
     return visibleCount <= 3 ? 1 : 2;
@@ -188,11 +191,8 @@ export class PhoneStudioController {
   }
 
   applyEffectiveCols() {
-    const s = store.getState();
     const effective = this.getEffectiveColumnCount();
-    document.body.dataset.phoneCols = s.phoneCols === 'auto' && (s.phoneRatio === '16-9' || s.phoneRatio === 'fill')
-      ? 'auto'
-      : String(effective);
+    document.body.dataset.phoneCols = String(effective);
   }
 
   syncScaleUI() {
@@ -378,7 +378,7 @@ export class PhoneStudioController {
     if (on) {
       this.actions.exitFocusAndPractice?.();
     }
-    store.setState({ phoneStudio: on }, null);
+    store.setState({ phoneStudio: on }, 'phoneStudio:changed', { phoneStudio: on });
     document.body.classList.toggle('phone-studio', on);
     if (this.el.phoneStudioBtn) this.el.phoneStudioBtn.classList.toggle('active', on);
     if (this.el.ytPhoneBtn) this.el.ytPhoneBtn.classList.toggle('active', on);

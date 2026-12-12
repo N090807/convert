@@ -247,6 +247,7 @@
     <div class="sidebar-backdrop hidden" id="sidebarBackdrop"></div>
 
     <input type="file" id="jsonInput" accept=".json,application/json,.txt,.skysheet,.mid,.midi,audio/midi" multiple />
+    <input type="file" id="playlistFolderInput" webkitdirectory directory multiple />
     <input type="file" id="lrcInput" accept=".lrc,.txt" />
     <input type="file" id="sampleDirInput" webkitdirectory directory multiple />
 
@@ -373,6 +374,11 @@
             <span data-i18n="welcome.composerLink">Tạo / Chỉnh sửa</span>
           </button>
           <span class="welcome-dot">·</span>
+          <button type="button" class="text-link-btn" id="emptyPlaylistBtn">
+            <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5.5h9M7.5 10h9M7.5 14.5h9"/><circle cx="4" cy="5.5" r="1" fill="currentColor" stroke="none"/><circle cx="4" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="4" cy="14.5" r="1" fill="currentColor" stroke="none"/></svg>
+            <span><span data-i18n="nav.playlist">Danh sách</span> (<span id="emptyPlaylistCount">0</span>)</span>
+          </button>
+          <span class="welcome-dot">·</span>
           <button type="button" class="text-link-btn" id="emptyHelpBtn">
             <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.25"/><path d="M8.1 7.9a2.1 2.1 0 0 1 3.9 1c0 1.4-2 1.65-2 2.85"/><circle cx="10" cy="14.2" r="0.85" fill="currentColor" stroke="none"/></svg>
             <span><span data-i18n="nav.help">Hướng dẫn</span><span class="pc-kbd-hint" data-i18n="welcome.helpShortcuts"> &amp; Phím tắt</span></span>
@@ -408,6 +414,35 @@
       <div class="stage-note-strip-wrap hidden" id="stageNoteStripWrap"
         title="Lướt ngang để xem khuôn nốt · Bấm để tua tới hợp âm" data-i18n-title="strip.title">
         <canvas id="stageNoteStripCanvas"></canvas>
+      </div>
+
+      <div class="layer-grid-toolbar hidden" id="layerGridToolbar" role="toolbar" aria-label="Điều khiển hiển thị tầng đàn" data-i18n-aria="grid.toolbarAria">
+        <div class="layer-grid-toolbar-left">
+          <div class="seg-group layer-grid-mode-group" id="layerGridModeGroup">
+            <button type="button" data-gmode="all" class="active" data-i18n="grid.modeAll">Tất cả</button>
+            <button type="button" data-gmode="paged" data-i18n="grid.modePaged">Theo trang</button>
+            <button type="button" data-gmode="active" data-i18n="grid.modeActive">Đang bật</button>
+          </div>
+          <div class="layer-grid-pager hidden" id="layerGridPager">
+            <button type="button" class="mini-btn" id="layerPagePrevBtn" title="Trang trước" data-i18n-title="grid.prevPage" aria-label="Trang trước" data-i18n-aria="grid.prevPage">
+              <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
+            </button>
+            <span class="layer-page-label" id="layerPageLabel">1 / 1</span>
+            <button type="button" class="mini-btn" id="layerPageNextBtn" title="Trang sau" data-i18n-title="grid.nextPage" aria-label="Trang sau" data-i18n-aria="grid.nextPage">
+              <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5l5 5-5 5"/></svg>
+            </button>
+          </div>
+          <span class="layer-grid-summary" id="layerGridSummary"></span>
+        </div>
+        <div class="layer-grid-toolbar-right">
+          <div class="seg-group layer-grid-cols-group" id="layerGridColsGroup" title="Số cột hiển thị" data-i18n-title="grid.colsTitle">
+            <button type="button" data-gcols="auto" class="active" data-i18n="common.auto">Tự động</button>
+            <button type="button" data-gcols="2">2</button>
+            <button type="button" data-gcols="3">3</button>
+            <button type="button" data-gcols="4">4</button>
+          </div>
+          <select id="layerQuickJumpSelect" class="popover-select layer-quick-jump" aria-label="Chuyển nhanh tới đàn" data-i18n-aria="grid.quickJumpAria"></select>
+        </div>
       </div>
 
       <section class="multi-grid hidden" id="multiGrid"></section>
@@ -995,22 +1030,67 @@
       <button type="button" class="mini-btn mobile-sheet-back-icon mobile-only-btn" id="playlistMobileBackBtn" title="Quay lại" data-i18n-title="common.back" aria-label="Quay lại" data-i18n-aria="common.back">
         <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 5l-5 5 5 5"/></svg>
       </button>
-      <span class="popover-title" data-i18n="playlist.title">Danh sách bài hát</span>
+      <div class="playlist-title-wrap">
+        <span class="popover-title" data-i18n="playlist.title">Danh sách bài hát</span>
+        <span class="playlist-summary-badge" id="playlistSummaryMeta">0</span>
+      </div>
       <div class="playlist-head-actions">
+        <button type="button" class="mini-btn playlist-shuffle-btn" id="playlistShuffleBtn" title="Phát ngẫu nhiên" data-i18n-title="playlist.shuffle" aria-label="Phát ngẫu nhiên" data-i18n-aria="playlist.shuffle" aria-pressed="false">
+          <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4.5h2.5v2.5"/><path d="M3 5.5h3.2c1.4 0 2.5.7 3.5 2.2l2.6 4.1c1 1.5 2.1 2.2 3.5 2.2H17"/><path d="M14.5 15.5H17V13"/><path d="M17 5.5h-1.2c-1.4 0-2.5.7-3.5 2.2l-.6.9M7.3 11.4l-.6.9c-1 1.5-2.1 2.2-3.5 2.2H3"/></svg>
+        </button>
         <button type="button" class="mini-btn" id="playlistClearBtn" style="width:auto;padding:0 6px;" data-i18n="common.clearAll">Xóa hết</button>
         <button type="button" class="mini-btn mobile-sheet-close-btn mobile-only-btn" id="playlistMobileCloseBtn" title="Đóng" data-i18n-title="common.close" aria-label="Đóng" data-i18n-aria="common.close">
           <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
         </button>
       </div>
     </div>
-    <label class="popover-toggle">
+
+    <div class="playlist-toolbar">
+      <div class="playlist-search-wrap">
+        <svg class="ui-icon playlist-search-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="5.25"/><path d="M13 13l3.75 3.75"/></svg>
+        <input type="text" id="playlistSearchInput" class="playlist-search-input" placeholder="Tìm tên bài, tệp, tông..." data-i18n-placeholder="playlist.searchPlaceholder" aria-label="Tìm tên bài, tệp, tông..." data-i18n-aria="playlist.searchPlaceholder" autocomplete="off" spellcheck="false" />
+        <button type="button" class="mini-btn playlist-search-clear hidden" id="playlistSearchClearBtn" title="Xóa tìm kiếm" data-i18n-title="playlist.clearSearch" aria-label="Xóa tìm kiếm" data-i18n-aria="playlist.clearSearch">
+          <svg class="ui-icon" width="11" height="11" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
+        </button>
+      </div>
+      <select id="playlistSortSelect" class="popover-select playlist-sort-select" aria-label="Sắp xếp danh sách" data-i18n-aria="playlist.sortAria">
+        <option value="recent" data-i18n="playlist.sortRecent">Mới mở gần đây</option>
+        <option value="nameAsc" data-i18n="playlist.sortNameAsc">Tên A - Z</option>
+        <option value="nameDesc" data-i18n="playlist.sortNameDesc">Tên Z - A</option>
+        <option value="layersAsc" data-i18n="playlist.sortLayersAsc">Ít đàn nhất</option>
+        <option value="layersDesc" data-i18n="playlist.sortLayersDesc">Nhiều đàn nhất</option>
+        <option value="bpmAsc" data-i18n="playlist.sortBpmAsc">BPM thấp - cao</option>
+        <option value="bpmDesc" data-i18n="playlist.sortBpmDesc">BPM cao - thấp</option>
+        <option value="durationDesc" data-i18n="playlist.sortDurationDesc">Thời lượng dài nhất</option>
+      </select>
+    </div>
+
+    <div class="playlist-cats" id="playlistCategoryTabs" role="tablist">
+      <button type="button" class="playlist-cat-btn active" role="tab" aria-selected="true" data-pcat="all" data-i18n="playlist.catAll">Tất cả</button>
+      <button type="button" class="playlist-cat-btn" role="tab" aria-selected="false" data-pcat="fav" data-i18n="playlist.catFav">Yêu thích</button>
+      <button type="button" class="playlist-cat-btn" role="tab" aria-selected="false" data-pcat="solo" data-i18n="playlist.catSolo">Solo</button>
+      <button type="button" class="playlist-cat-btn" role="tab" aria-selected="false" data-pcat="ensemble" data-i18n="playlist.catEnsemble">Hòa tấu</button>
+      <button type="button" class="playlist-cat-btn" role="tab" aria-selected="false" data-pcat="midi" data-i18n="playlist.catMidi">MIDI</button>
+      <button type="button" class="playlist-cat-btn" role="tab" aria-selected="false" data-pcat="sheet" data-i18n="playlist.catSheet">Skysheet</button>
+    </div>
+
+    <label class="popover-toggle playlist-autonext-row">
       <span data-i18n="playlist.autoNext">Tự động phát bài tiếp theo</span>
       <input type="checkbox" id="playlistAutoNextChk" checked />
     </label>
+
     <div class="playlist-list" id="playlistList"></div>
-    <label class="menu-item" for="jsonInput" style="justify-content:center;border:1px dashed var(--border-bright);">
-      <span data-i18n="playlist.addFiles">+ Thêm tệp .json / .mid</span>
-    </label>
+
+    <div class="playlist-footer-actions">
+      <label class="menu-item playlist-add-btn" for="jsonInput">
+        <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>
+        <span data-i18n="playlist.addFiles">+ Thêm tệp</span>
+      </label>
+      <label class="menu-item playlist-add-btn" for="playlistFolderInput">
+        <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.75 6.25A1.75 1.75 0 0 1 4.5 4.5h3.3l1.6 1.75h6.1A1.75 1.75 0 0 1 17.25 8v6.25A1.75 1.75 0 0 1 15.5 16h-11a1.75 1.75 0 0 1-1.75-1.75z"/><path d="M10 9v4M8 11h4"/></svg>
+        <span data-i18n="playlist.addFolder">+ Thêm thư mục</span>
+      </label>
+    </div>
   </div>
 
   <div class="dropdown-menu sidebar-flyout-panel hidden" id="fileMenuDropdown" role="menu">

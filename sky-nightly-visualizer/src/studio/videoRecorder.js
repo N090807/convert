@@ -439,15 +439,33 @@ export class VideoRecorder {
         );
       }
     } else {
-      const visibleIndices = [];
+      const allVisibleIndices = [];
       for (let i = 0; i < s.song.layers.length; i++) {
         if (!s.phoneHideMuted || this.engine.isLayerAudible(i)) {
-          visibleIndices.push(i);
+          allVisibleIndices.push(i);
         }
       }
-      const cols = visibleIndices.length === 1 ? 1 : Math.max(1, this.phoneStudio.getEffectiveColumnCount());
+      const cols = allVisibleIndices.length <= 1 ? 1 : Math.max(1, this.phoneStudio.getEffectiveColumnCount());
+      const maxRows = (s.phoneRatio === '9-16' || s.phoneRatio === '4-5') ? 4 : 3;
+      const maxCards = Math.max(1, cols * maxRows);
+
+      let visibleIndices = allVisibleIndices;
+      let hiddenOverflowCount = 0;
+      if (allVisibleIndices.length > maxCards) {
+        // Stable readable cap: prioritize currently active layers + layers with highest note counts, then preserve ascending order
+        const ranked = allVisibleIndices.map((lIdx) => {
+          const maps = frameData.interaction.getLayerMaps(lIdx);
+          const isAct = Boolean(frameData.layerIsActive[lIdx]) || maps.liveHolds.size > 0 || maps.manualFlashes.size > 0;
+          const noteScore = s.song.layers[lIdx]?.noteCount || 0;
+          return { lIdx, score: (isAct ? 1e7 : 0) + noteScore };
+        });
+        ranked.sort((a, b) => b.score - a.score || a.lIdx - b.lIdx);
+        visibleIndices = ranked.slice(0, maxCards).map((r) => r.lIdx).sort((a, b) => a - b);
+        hiddenOverflowCount = allVisibleIndices.length - visibleIndices.length;
+      }
+
       const rows = Math.max(1, Math.ceil(visibleIndices.length / cols));
-      const gap = Math.max(8, Math.round(minDim * 0.016 / boardScale));
+      const gap = Math.max(6, Math.round(minDim * (rows >= 4 ? 0.011 : 0.016) / boardScale));
       const cardW = (stageW - gap * (cols - 1)) / cols;
       const cardH = Math.min((stageH - gap * (rows - 1)) / rows, cardW * 0.84);
       const totalGridH = cardH * rows + gap * (rows - 1);
@@ -473,17 +491,21 @@ export class VideoRecorder {
 
         this.drawCardContainer(ctx, cx, cy, cardW, cardH, active ? layer.color : 'rgba(148, 163, 184, 0.24)', active, cardW);
 
-        const labelPad = Math.max(8, Math.round(cardW * 0.032));
-        const labelSize = Math.max(11, Math.min(Math.round(cardH * 0.14), Math.round(cardW * 0.044 * fontScale)));
+        const compactCard = cardH < 130;
+        const labelPad = Math.max(compactCard ? 5 : 8, Math.round(Math.min(cardW, cardH) * 0.045));
+        const labelSize = Math.max(
+          compactCard ? 9 : 11,
+          Math.min(Math.round(cardH * 0.14), Math.round(cardW * 0.044 * fontScale))
+        );
         const showPitchBadge = Boolean(layer.pitched !== false && (multiPitch || s.song.isFreePlay));
         let badgeReserve = 0;
 
         if (showPitchBadge) {
-          const pFont = Math.max(9, Math.round(labelSize * 0.72));
+          const pFont = Math.max(8, Math.round(labelSize * 0.72));
           ctx.font = `600 ${pFont}px ${CANVAS_FONT_MONO}`;
           const pText = layer.pitch || s.song.pitch || 'C';
           const pW = Math.ceil(ctx.measureText(pText).width) + Math.round(pFont * 1.15);
-          const pH = Math.round(pFont * 1.48);
+          const pH = Math.round(pFont * 1.45);
           const pX = cx + cardW - labelPad - pW;
           const pY = cy + Math.round(labelPad * 0.72) + Math.round((labelSize - pH) * 0.5);
           ctx.fillStyle = 'rgba(56, 189, 248, 0.2)';
@@ -502,23 +524,24 @@ export class VideoRecorder {
         ctx.fillStyle = '#f8fafc';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
-        const dotR = Math.max(3, Math.round(labelSize * 0.24));
-        const titleY = cy + Math.round(labelPad * 0.75);
+        const dotR = Math.max(2.5, Math.round(labelSize * 0.24));
+        const titleY = cy + Math.round(labelPad * 0.72);
         ctx.beginPath();
         ctx.arc(cx + labelPad + dotR, titleY + labelSize * 0.54, dotR, 0, Math.PI * 2);
         ctx.fillStyle = layer.color;
         ctx.fill();
 
         ctx.fillStyle = '#f8fafc';
-        const textStartX = cx + labelPad + dotR * 2 + Math.max(5, Math.round(dotR * 1.4));
+        const textStartX = cx + labelPad + dotR * 2 + Math.max(4, Math.round(dotR * 1.35));
         const maxLabelW = cardW - (textStartX - cx) - labelPad - badgeReserve;
         const cardTitle = fitTextWithEllipsis(ctx, layer.alias || layer.name, maxLabelW);
         ctx.fillText(cardTitle, textStartX, titleY);
 
-        const headH = Math.round(labelPad * 0.95) + labelSize + Math.max(5, Math.round(labelSize * 0.25));
-        const sideInset = Math.max(6, Math.round(cardW * 0.018));
+        const headH = Math.round(labelPad * 0.9) + labelSize + Math.max(4, Math.round(labelSize * 0.22));
+        const sideInset = Math.max(4, Math.round(cardW * 0.018));
+        const boardH = Math.max(18, cardH - headH - sideInset);
         ctx.translate(cx + sideInset, cy + headH);
-        renderSkyBoardToContext(ctx, cardW - sideInset * 2, Math.max(44, cardH - headH - sideInset), {
+        renderSkyBoardToContext(ctx, cardW - sideInset * 2, boardH, {
           notesWindow: frameData.perLayerNotes[lIdx],
           showApproach: s.showApproach,
           approachWindowMs: frameData.approachScaled,
@@ -537,6 +560,28 @@ export class VideoRecorder {
           particlesEnabled: s.particlesEnabled,
           nowPerf: perfNow
         });
+        ctx.restore();
+      }
+
+      if (hiddenOverflowCount > 0) {
+        const pillText = `+${hiddenOverflowCount} layers`;
+        const pillFont = Math.max(11, Math.round(minDim * 0.014 * fontScale));
+        ctx.save();
+        ctx.font = `600 ${pillFont}px ${CANVAS_FONT_MONO}`;
+        const tw = ctx.measureText(pillText).width;
+        const pw = tw + pillFont * 1.3;
+        const ph = pillFont * 1.7;
+        const px = stageX + stageW - pw;
+        const py = Math.min(topY + stageH - ph, startGridY + totalGridH + 6);
+        ctx.fillStyle = 'rgba(10, 17, 36, 0.78)';
+        this.fillRoundRect(ctx, px, py, pw, ph, ph / 2);
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.42)';
+        ctx.lineWidth = 1;
+        this.strokeRoundRect(ctx, px, py, pw, ph, ph / 2);
+        ctx.fillStyle = '#bae6fd';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pillText, px + pw / 2, py + ph / 2 + 0.5);
         ctx.restore();
       }
     }

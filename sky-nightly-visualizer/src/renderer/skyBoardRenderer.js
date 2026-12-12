@@ -50,15 +50,18 @@ export function resolveBoardGridLayout(shape, adaptBoardShape, maxKeyUsed = 0, m
 }
 
 export function computeGridMetrics(width, height, cols = 5, rows = 3) {
-  const pad = Math.max(6, Math.min(width, height) * 0.04);
-  const gap = Math.max(5, Math.min(width, height) * 0.032);
-  const availW = width - pad * 2 - gap * (cols - 1);
-  const availH = height - pad * 2 - gap * (rows - 1);
-  const cell = Math.max(12, Math.min(availW / cols, availH / rows));
+  const safeW = Math.max(cols, Number(width) || 0);
+  const safeH = Math.max(rows, Number(height) || 0);
+  const minSide = Math.max(1, Math.min(safeW, safeH));
+  const pad = Math.max(2, Math.min(10, minSide * 0.04));
+  const gap = Math.max(2, Math.min(9, minSide * 0.032));
+  const availW = Math.max(cols, safeW - pad * 2 - gap * (cols - 1));
+  const availH = Math.max(rows, safeH - pad * 2 - gap * (rows - 1));
+  const cell = Math.max(2, Math.min(availW / cols, availH / rows));
   const gridW = cell * cols + gap * (cols - 1);
   const gridH = cell * rows + gap * (rows - 1);
-  const offsetX = (width - gridW) / 2;
-  const offsetY = (height - gridH) / 2;
+  const offsetX = Math.max(0, (safeW - gridW) / 2);
+  const offsetY = Math.max(0, (safeH - gridH) / 2);
   return { cell, gap, offsetX, offsetY, cols, rows };
 }
 

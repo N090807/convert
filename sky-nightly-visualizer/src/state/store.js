@@ -89,6 +89,9 @@ export const store = createStore({
 
   // View & visual effects
   viewMode: 'multi',
+  layerGridMode: 'all',
+  layerGridCols: 'auto',
+  layerGridPage: 0,
   focusLayer: -1,
   practiceActive: false,
   practiceLayer: -1,
@@ -155,6 +158,9 @@ export const store = createStore({
   playlist: [],
   currentSongId: null,
   playlistAutoNext: true,
+  playlistShuffle: false,
+  playlistSort: 'recent',
+  playlistCategory: 'all',
 
   // Countdown & Video Recorder
   countdownSec: 3,

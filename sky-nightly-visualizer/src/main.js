@@ -162,6 +162,7 @@ function gatherElements() {
     clearCacheMenuBtn: byId('clearCacheMenuBtn'),
     cacheStatsLabel: byId('cacheStatsLabel'),
     jsonInput: byId('jsonInput'),
+    playlistFolderInput: byId('playlistFolderInput'),
     lrcInput: byId('lrcInput'),
     sampleDirInput: byId('sampleDirInput'),
     openMidiStudioBtn: byId('openMidiStudioBtn'),
@@ -242,6 +243,12 @@ function gatherElements() {
     playlistPopover: byId('playlistPopover'),
     playlistMobileBackBtn: byId('playlistMobileBackBtn'),
     playlistMobileCloseBtn: byId('playlistMobileCloseBtn'),
+    playlistSummaryMeta: byId('playlistSummaryMeta'),
+    playlistShuffleBtn: byId('playlistShuffleBtn'),
+    playlistSearchInput: byId('playlistSearchInput'),
+    playlistSearchClearBtn: byId('playlistSearchClearBtn'),
+    playlistSortSelect: byId('playlistSortSelect'),
+    playlistCategoryTabs: byId('playlistCategoryTabs'),
     playlistAutoNextChk: byId('playlistAutoNextChk'),
     playlistClearBtn: byId('playlistClearBtn'),
     playlistList: byId('playlistList'),
@@ -339,6 +346,8 @@ function gatherElements() {
     emptyDemoBtn: byId('emptyDemoBtn'),
     emptyFreePlayBtn: byId('emptyFreePlayBtn'),
     emptyComposerBtn: byId('emptyComposerBtn'),
+    emptyPlaylistBtn: byId('emptyPlaylistBtn'),
+    emptyPlaylistCount: byId('emptyPlaylistCount'),
     emptyHelpBtn: byId('emptyHelpBtn'),
     focusBar: byId('focusBar'),
     focusPrevBtn: byId('focusPrevBtn'),
@@ -350,6 +359,15 @@ function gatherElements() {
     focusExitBtn: byId('focusExitBtn'),
     stageNoteStripWrap: byId('stageNoteStripWrap'),
     stageNoteStripCanvas: byId('stageNoteStripCanvas'),
+    layerGridToolbar: byId('layerGridToolbar'),
+    layerGridModeGroup: byId('layerGridModeGroup'),
+    layerGridPager: byId('layerGridPager'),
+    layerPagePrevBtn: byId('layerPagePrevBtn'),
+    layerPageLabel: byId('layerPageLabel'),
+    layerPageNextBtn: byId('layerPageNextBtn'),
+    layerGridSummary: byId('layerGridSummary'),
+    layerGridColsGroup: byId('layerGridColsGroup'),
+    layerQuickJumpSelect: byId('layerQuickJumpSelect'),
     multiGrid: byId('multiGrid'),
     mergedView: byId('mergedView'),
     mergedCanvas: byId('mergedCanvas'),
@@ -607,6 +625,9 @@ function bootstrap() {
   const initialReverbEnabled = initReverbRaw !== false && saved.reverbPreset !== 'off' && (saved.reverbWet ?? 30) > 0;
   store.setState({
     viewMode: saved.viewMode,
+    layerGridMode: saved.layerGridMode || 'all',
+    layerGridCols: saved.layerGridCols || 'auto',
+    layerGridPage: 0,
     showApproach: saved.showApproach,
     globalSustainEnabled: saved.globalSustainEnabled,
     speakerSafeMode: saved.speakerSafeMode !== false,
@@ -646,6 +667,9 @@ function bootstrap() {
     sidebarCollapsed: Boolean(saved.sidebarCollapsed),
     loopSpeedStep: saved.loopSpeedStep,
     playlistAutoNext: saved.playlistAutoNext,
+    playlistShuffle: Boolean(saved.playlistShuffle),
+    playlistSort: saved.playlistSort || 'recent',
+    playlistCategory: saved.playlistCategory || 'all',
     phoneRatio: saved.phoneRatio,
     phoneCols: saved.phoneCols,
     phoneShowTitle: saved.phoneShowTitle,
@@ -973,6 +997,7 @@ function bootstrap() {
         }
       }
       el.multiGrid?.classList.add('hidden');
+      el.layerGridToolbar?.classList.add('hidden');
       el.mergedView?.classList.add('hidden');
       el.controlsDock?.classList.add('hidden');
       el.songBadges?.classList.add('hidden');
@@ -1256,7 +1281,7 @@ function bootstrap() {
       midiStudio?.open(opts);
     },
 
-    async handleSingleMusicFile(file, loadImmediately = true, batchProgress = null) {
+    async handleSingleMusicFile(file, loadImmediately = true, batchProgress = null, batchCollector = null) {
       const lowerName = file.name.toLowerCase();
       if (lowerName.endsWith('.lrc')) {
         await actions.handleLrcFile(file);
@@ -1276,6 +1301,15 @@ function bootstrap() {
             await actions.loadSkysheetData(jsonObj, file.name, {
               lazyMidiBuffer: arr,
               lazyMidiName: file.name,
+              midiVariants,
+              activeMidiStyle
+            });
+          } else if (batchCollector) {
+            const parsed = parseSkysheet(jsonObj);
+            batchCollector.push({
+              name: parsed.name,
+              fileName: file.name,
+              rawJson: jsonObj,
               midiVariants,
               activeMidiStyle
             });
@@ -1307,6 +1341,9 @@ function bootstrap() {
         await yieldToMain();
         if (loadImmediately) {
           await actions.loadSkysheetData(data, file.name);
+        } else if (batchCollector) {
+          const parsed = parseSkysheet(data);
+          batchCollector.push({ name: parsed.name, fileName: file.name, rawJson: data });
         } else if (playlist) {
           const parsed = parseSkysheet(data);
           await playlist.addOrUpdateSong({ name: parsed.name, fileName: file.name, rawJson: data });
@@ -1319,14 +1356,15 @@ function bootstrap() {
       return taskProgress.run('Mở bản nhạc Skysheet', runJson, { detail: file.name });
     },
 
-    async handleMultipleFiles(fileList) {
+    async handleMultipleFiles(fileList, opts = {}) {
       const files = Array.from(fileList || []);
       if (files.length === 0) return;
 
-      // Interactive MIDI Studio trigger: single .mid file (optionally dropped together with a reference .wav/.mp3)
+      const forceBatch = Boolean(opts?.forceBatch);
+      // Interactive MIDI Studio trigger: single .mid file (unless importing from a folder batch)
       const midiFiles = files.filter((f) => /\.(mid|midi)$/i.test(f.name));
       const jsonFiles = files.filter((f) => /\.(json|txt|skysheet)$/i.test(f.name));
-      if (midiFiles.length === 1 && jsonFiles.length === 0 && midiStudio) {
+      if (!forceBatch && midiFiles.length === 1 && jsonFiles.length === 0 && midiStudio) {
         for (const f of files) {
           if (f.name.toLowerCase().endsWith('.lrc')) await actions.handleLrcFile(f);
         }
@@ -1334,7 +1372,13 @@ function bootstrap() {
         return;
       }
 
-      const musicFiles = files.filter((f) => !/\.(wav|mp3|ogg|m4a|flac)$/i.test(f.name.toLowerCase()));
+      const musicFiles = forceBatch
+        ? files.filter((f) => /\.(json|txt|skysheet|mid|midi|lrc)$/i.test(f.name) && !f.name.startsWith('.'))
+        : files.filter((f) => !/\.(wav|mp3|ogg|m4a|flac)$/i.test(f.name.toLowerCase()));
+      if (musicFiles.length === 0) {
+        showToast(t('playlist.noMatch'), { type: 'warn' });
+        return;
+      }
       const isBatch = musicFiles.length > 1;
       const batchHandle = isBatch
         ? taskProgress.start('Nhập danh sách tệp', `0 / ${musicFiles.length} tệp`, 4)
@@ -1342,6 +1386,7 @@ function bootstrap() {
 
       let loadedFirstSong = false;
       let addedCount = 0;
+      const pendingLibraryEntries = isBatch ? [] : null;
 
       try {
         if (isBatch) await waitNextPaint();
@@ -1362,13 +1407,17 @@ function bootstrap() {
             if (batchHandle) {
               batchHandle.update(Math.round((i / musicFiles.length) * 100), `${i + 1}/${musicFiles.length} · ${file.name}`);
             }
-            await actions.handleSingleMusicFile(file, !loadedFirstSong, subReporter);
+            await actions.handleSingleMusicFile(file, !loadedFirstSong, subReporter, pendingLibraryEntries);
             loadedFirstSong = true;
             addedCount++;
           } catch (err) {
             showToast(`Lỗi đọc ${file.name}: ${err.message}`, { type: 'error' });
           }
           if (isBatch) await yieldToMain();
+        }
+        if (pendingLibraryEntries && pendingLibraryEntries.length > 0 && playlist) {
+          if (batchHandle) batchHandle.update(97, `Lưu ${pendingLibraryEntries.length} bài vào thư viện`);
+          await playlist.addSongsBatch(pendingLibraryEntries);
         }
         if (batchHandle) batchHandle.done();
       } catch (err) {
@@ -2000,7 +2049,7 @@ function bootstrap() {
   };
 
   // Instantiate Views & Controllers
-  const multiGrid = new MultiGridView(el.multiGrid, engine, interaction, actions);
+  const multiGrid = new MultiGridView(el.multiGrid, engine, interaction, actions, el);
   new MergedBoardView(el.mergedView, el.mergedCanvas, el.mergedLegend, engine, interaction, actions);
   practice = new PracticeStudioController(el, engine, interaction, actions);
   composer = new ComposerStudioController(el, engine, actions);
@@ -2056,6 +2105,16 @@ function bootstrap() {
   });
 
   el.practiceHeaderBtn?.addEventListener('click', () => actions.togglePractice());
+  el.playlistFolderInput?.addEventListener('change', (e) => {
+    if (e.target.files?.length) {
+      actions.handleMultipleFiles(e.target.files, { forceBatch: true });
+    }
+    e.target.value = '';
+  });
+  el.emptyPlaylistBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    playlist.openPopover();
+  });
 
   initWebPlatformIntegration({ engine, playlist, actions });
   playlist.init();
@@ -2469,9 +2528,11 @@ function bootstrap() {
         }
         try {
           if (effectiveVm === 'multi') {
+            multiGrid.syncLiveActivity(layerIsActive, perfNow);
             for (let l = 0; l < multiGrid.cards.length; l++) {
               if (s.focusLayer >= 0 && l !== s.focusLayer) continue;
               const cardObj = multiGrid.cards[l];
+              if (cardObj._gridFilteredOut) continue;
               // Skip expensive 2D draws for cards scrolled completely out of mobile/desktop viewport
               if (!s.isRecording && s.focusLayer < 0 && !canvasManager.isVisible(cardObj.canvas)) continue;
               const maps = interaction.getLayerMaps(l);

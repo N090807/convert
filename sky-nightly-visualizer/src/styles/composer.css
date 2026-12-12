@@ -377,6 +377,7 @@ body.composer-active .controls-dock {
 .composer-layer-item {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   gap: 6px;
   padding: 7px 8px;
   border-radius: var(--radius-sm);

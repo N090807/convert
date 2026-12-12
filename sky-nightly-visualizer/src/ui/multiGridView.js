@@ -10,9 +10,80 @@ import { isSongMultiPitch, recommendInstrumentsForLayer } from '../audio/instrum
 import { canvasManager } from '../renderer/canvasManager.js';
 import { drawLayerIconBadgeSVG } from '../renderer/skyBoardRenderer.js';
 import { store, getEffectiveViewMode } from '../state/store.js';
+import { saveSettings } from '../state/persistence.js';
 import { svgIcon, setButtonIconText } from './icons.js';
 import { openLayerInfoPopover } from './layerInfoPopover.js';
 import { t } from '../i18n/index.js';
+
+/**
+ * Pure multi-layer grid layout/pagination helper for songs with many layers (5..64+).
+ */
+export function computeMultiGridLayout({
+  totalLayers = 0,
+  mode = 'all',
+  colsSetting = 'auto',
+  page = 0,
+  audibleMask = null,
+  viewportWidth = 1440
+} = {}) {
+  const n = Math.max(0, Math.floor(Number(totalLayers) || 0));
+  const cleanMode = mode === 'paged' || mode === 'active' ? mode : 'all';
+  const cleanCols = colsSetting === '2' || colsSetting === '3' || colsSetting === '4' ? colsSetting : 'auto';
+
+  let effectiveCols;
+  if (viewportWidth <= 640) {
+    effectiveCols = 1;
+  } else if (cleanCols !== 'auto') {
+    effectiveCols = Number(cleanCols);
+  } else if (viewportWidth <= 1180) {
+    effectiveCols = Math.min(2, Math.max(1, n));
+  } else if (n <= 4) {
+    effectiveCols = Math.max(1, n);
+  } else {
+    // Match auto-fill minmax(284px, 1fr) estimate
+    const estStageW = Math.max(320, viewportWidth - 250);
+    effectiveCols = Math.max(2, Math.min(4, Math.floor(estStageW / 294) || 2));
+  }
+
+  let candidateIndices = [];
+  let allMutedFallback = false;
+  if (cleanMode === 'active' && Array.isArray(audibleMask) && audibleMask.length >= n) {
+    for (let i = 0; i < n; i++) {
+      if (audibleMask[i]) candidateIndices.push(i);
+    }
+    if (candidateIndices.length === 0 && n > 0) {
+      allMutedFallback = true;
+      for (let i = 0; i < n; i++) candidateIndices.push(i);
+    }
+  } else {
+    for (let i = 0; i < n; i++) candidateIndices.push(i);
+  }
+
+  let pageSize = Math.max(1, candidateIndices.length);
+  let totalPages = 1;
+  let currentPage = 0;
+  let visibleIndices = candidateIndices;
+
+  if (cleanMode === 'paged' && candidateIndices.length > 0) {
+    pageSize = effectiveCols === 1 ? 4 : effectiveCols * 2;
+    totalPages = Math.max(1, Math.ceil(candidateIndices.length / pageSize));
+    currentPage = Math.max(0, Math.min(totalPages - 1, Math.floor(Number(page) || 0)));
+    const start = currentPage * pageSize;
+    visibleIndices = candidateIndices.slice(start, start + pageSize);
+  }
+
+  return {
+    mode: cleanMode,
+    colsSetting: cleanCols,
+    effectiveCols,
+    pageSize,
+    totalPages,
+    currentPage,
+    visibleIndices,
+    totalMatched: candidateIndices.length,
+    allMutedFallback
+  };
+}
 
 export const PITCH_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
@@ -110,23 +181,249 @@ export function populateInstrumentSelect(selectEl, catalog, selectedName, recCon
 }
 
 export class MultiGridView {
-  constructor(containerEl, engine, interaction, actions) {
+  constructor(containerEl, engine, interaction, actions, el = null) {
     this.containerEl = containerEl;
     this.engine = engine;
     this.interaction = interaction;
     this.actions = actions;
+    this.el = el || {};
     this.cards = [];
+    this._lastActivityCheckPerf = 0;
+    this._visibleSet = new Set();
+
+    this.bindToolbarEvents();
 
     store.on('song:loaded', (song) => this.build(song));
-    store.on('layer:updated', ({ index }) => this.syncLayer(index));
-    store.on('layers:reset', () => this.syncAll());
+    store.on('layer:updated', ({ index }) => {
+      this.syncLayer(index);
+      if (store.getState().layerGridMode === 'active') {
+        this.applyGridLayout();
+      }
+      this.populateQuickJump();
+    });
+    store.on('layers:reset', () => {
+      this.syncAll();
+      this.applyGridLayout();
+      this.populateQuickJump();
+    });
     store.on('samples:updated', () => this.refreshInstrumentDropdowns());
-    store.on('lang:changed', () => this.refreshInstrumentDropdowns());
+    store.on('lang:changed', () => {
+      this.refreshInstrumentDropdowns();
+      this.populateQuickJump();
+      this.applyGridLayout();
+    });
     store.on('focus:changed', () => this.applyFocus());
-    store.on('settings:changed', () => this.refreshCanvasDpr());
+    store.on('settings:changed', () => {
+      this.refreshCanvasDpr();
+      this.syncToolbarVisibility();
+    });
+    store.on('view:home', () => this.syncToolbarVisibility());
+    store.on('composer:changed', () => this.syncToolbarVisibility());
+    store.on('phoneStudio:changed', () => {
+      this.syncToolbarVisibility();
+      this.applyGridLayout();
+    });
     store.on('view:changed', () => {
       this.containerEl.classList.toggle('hidden', getEffectiveViewMode() !== 'multi');
+      this.syncToolbarVisibility();
     });
+    store.on('state:change', () => this.syncToolbarVisibility());
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', () => {
+        if (this.cards.length > 4) this.applyGridLayout();
+      }, { passive: true });
+    }
+  }
+
+  bindToolbarEvents() {
+    if (this.el.layerGridModeGroup) {
+      this.el.layerGridModeGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-gmode]');
+        if (!btn) return;
+        const nextMode = btn.dataset.gmode || 'all';
+        store.setState({ layerGridMode: nextMode, layerGridPage: 0 }, null);
+        saveSettings({ layerGridMode: nextMode });
+        this.applyGridLayout();
+        if (this.containerEl) this.containerEl.scrollTop = 0;
+      });
+    }
+
+    if (this.el.layerGridColsGroup) {
+      this.el.layerGridColsGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-gcols]');
+        if (!btn) return;
+        const nextCols = btn.dataset.gcols || 'auto';
+        store.setState({ layerGridCols: nextCols, layerGridPage: 0 }, null);
+        saveSettings({ layerGridCols: nextCols });
+        this.applyGridLayout();
+      });
+    }
+
+    if (this.el.layerPagePrevBtn) {
+      this.el.layerPagePrevBtn.addEventListener('click', () => this.stepPage(-1));
+    }
+    if (this.el.layerPageNextBtn) {
+      this.el.layerPageNextBtn.addEventListener('click', () => this.stepPage(1));
+    }
+
+    if (this.el.layerQuickJumpSelect) {
+      this.el.layerQuickJumpSelect.addEventListener('change', (e) => {
+        const raw = e.target.value;
+        if (raw === '') return;
+        const idx = Number(raw);
+        e.target.value = '';
+        e.target.blur();
+        if (Number.isInteger(idx) && idx >= 0) {
+          this.actions.setFocusLayer?.(idx);
+        }
+      });
+    }
+  }
+
+  stepPage(delta) {
+    const s = store.getState();
+    const song = s.song;
+    if (!song || song.layers.length <= 4) return;
+    const layout = computeMultiGridLayout({
+      totalLayers: song.layers.length,
+      mode: s.layerGridMode,
+      colsSetting: s.layerGridCols,
+      page: s.layerGridPage,
+      viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 1440
+    });
+    if (layout.totalPages <= 1) return;
+    const nextPage = (layout.currentPage + delta + layout.totalPages) % layout.totalPages;
+    store.setState({ layerGridPage: nextPage }, null);
+    this.applyGridLayout();
+    if (this.containerEl) this.containerEl.scrollTop = 0;
+  }
+
+  populateQuickJump() {
+    const sel = this.el.layerQuickJumpSelect;
+    if (!sel) return;
+    const song = store.getState().song;
+    sel.innerHTML = '';
+    const ph = document.createElement('option');
+    ph.value = '';
+    ph.textContent = t('grid.quickJumpPlaceholder');
+    sel.appendChild(ph);
+    if (!song || !Array.isArray(song.layers)) return;
+    song.layers.forEach((layer, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      const pitchTag = layer.pitched !== false && layer.pitch ? ` (${layer.pitch})` : '';
+      const mutedTag = this.engine.isLayerAudible(idx) ? '' : ' [M]';
+      opt.textContent = `#${idx + 1} ${layer.alias}${pitchTag}${mutedTag}`;
+      sel.appendChild(opt);
+    });
+  }
+
+  syncToolbarVisibility() {
+    if (!this.el.layerGridToolbar) return;
+    const s = store.getState();
+    const shouldShow = Boolean(
+      s.song &&
+      !s.song.isFreePlay &&
+      s.song.layers.length > 4 &&
+      getEffectiveViewMode(s) === 'multi' &&
+      s.focusLayer < 0 &&
+      !s.homeViewActive &&
+      !s.practiceActive &&
+      !s.composerActive &&
+      !s.phoneStudio &&
+      !s.cleanMode
+    );
+    this.el.layerGridToolbar.classList.toggle('hidden', !shouldShow);
+  }
+
+  applyGridLayout() {
+    const s = store.getState();
+    const song = s.song;
+    if (!song || this.cards.length === 0) {
+      this.syncToolbarVisibility();
+      return;
+    }
+
+    const total = song.layers.length;
+    const useToolbarFilter = total > 4 && s.focusLayer < 0 && !s.phoneStudio;
+    const audibleMask = total > 0 ? song.layers.map((_, i) => this.engine.isLayerAudible(i)) : [];
+    const layout = computeMultiGridLayout({
+      totalLayers: total,
+      mode: useToolbarFilter ? s.layerGridMode : 'all',
+      colsSetting: useToolbarFilter ? s.layerGridCols : 'auto',
+      page: s.layerGridPage,
+      audibleMask,
+      viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 1440
+    });
+
+    if (useToolbarFilter && layout.currentPage !== s.layerGridPage) {
+      store.setState({ layerGridPage: layout.currentPage }, null);
+    }
+
+    this._visibleSet.clear();
+    for (let i = 0; i < layout.visibleIndices.length; i++) {
+      this._visibleSet.add(layout.visibleIndices[i]);
+    }
+
+    const visibleCount = layout.visibleIndices.length;
+    this.containerEl.classList.toggle('many-layers', total > 4 && layout.mode !== 'paged' && visibleCount > 4);
+    this.containerEl.classList.toggle('paged-layers', useToolbarFilter && layout.mode === 'paged');
+    this.containerEl.classList.toggle('force-cols-2', useToolbarFilter && layout.colsSetting === '2');
+    this.containerEl.classList.toggle('force-cols-3', useToolbarFilter && layout.colsSetting === '3');
+    this.containerEl.classList.toggle('force-cols-4', useToolbarFilter && layout.colsSetting === '4');
+
+    this.cards.forEach((cardObj, i) => {
+      const hiddenByFilter = useToolbarFilter && !this._visibleSet.has(i);
+      cardObj._gridFilteredOut = hiddenByFilter;
+      cardObj.cardEl.classList.toggle('grid-filtered-out', hiddenByFilter);
+    });
+
+    if (this.el.layerGridModeGroup) {
+      this.el.layerGridModeGroup.querySelectorAll('button[data-gmode]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.gmode === s.layerGridMode);
+      });
+    }
+    if (this.el.layerGridColsGroup) {
+      this.el.layerGridColsGroup.querySelectorAll('button[data-gcols]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.gcols === s.layerGridCols);
+      });
+    }
+    if (this.el.layerGridPager) {
+      const showPager = useToolbarFilter && layout.mode === 'paged';
+      this.el.layerGridPager.classList.toggle('hidden', !showPager);
+      if (this.el.layerPageLabel) {
+        this.el.layerPageLabel.textContent = `${layout.currentPage + 1} / ${layout.totalPages}`;
+        this.el.layerPageLabel.classList.remove('offpage-active');
+      }
+      if (this.el.layerPagePrevBtn) this.el.layerPagePrevBtn.disabled = layout.totalPages <= 1;
+      if (this.el.layerPageNextBtn) this.el.layerPageNextBtn.disabled = layout.totalPages <= 1;
+    }
+    if (this.el.layerGridSummary) {
+      this.el.layerGridSummary.textContent = t('grid.showingCount', {
+        shown: visibleCount,
+        total
+      });
+    }
+
+    this.syncToolbarVisibility();
+  }
+
+  syncLiveActivity(layerIsActive, perfNow = 0) {
+    if (!this.el.layerPageLabel || this.cards.length <= 4) return;
+    const s = store.getState();
+    if (s.layerGridMode !== 'paged' || s.focusLayer >= 0 || s.phoneStudio) return;
+    if (perfNow - this._lastActivityCheckPerf < 220) return;
+    this._lastActivityCheckPerf = perfNow;
+
+    let offPageActive = false;
+    for (let i = 0; i < this.cards.length; i++) {
+      if (layerIsActive[i] && this.engine.isLayerAudible(i) && !this._visibleSet.has(i)) {
+        offPageActive = true;
+        break;
+      }
+    }
+    this.el.layerPageLabel.classList.toggle('offpage-active', offPageActive);
   }
 
   getCardMaxDpr(layerCount = this.cards.length) {
@@ -457,7 +754,10 @@ export class MultiGridView {
       this.syncLayer(idx);
     });
 
+    store.setState({ layerGridPage: 0 }, null);
+    this.populateQuickJump();
     this.applyFocus();
+    this.applyGridLayout();
     this.containerEl.classList.toggle('hidden', getEffectiveViewMode() !== 'multi');
   }
 
@@ -480,6 +780,7 @@ export class MultiGridView {
         cardObj.mixerBtn.classList.add('active');
       }
     });
+    this.applyGridLayout();
   }
 
   refreshInstrumentDropdowns() {
