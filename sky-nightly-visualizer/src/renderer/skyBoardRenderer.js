@@ -31,6 +31,14 @@ const mergedCombinedPool = [];
 const mergedSeenLayers = new Set();
 const waitingKeySetScratch = new Set();
 const nextWaitingKeySetScratch = new Set();
+const MAX_CONSTELLATION_POINTS = 8;
+const constellationPool = Array.from({ length: MAX_CONSTELLATION_POINTS }, () => ({
+  k: -1,
+  cx: 0,
+  cy: 0,
+  ageMs: 0,
+  rgb: null
+}));
 
 // Per-canvas offscreen static base board cache
 const staticBoardCache = new WeakMap();
@@ -270,6 +278,8 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
     practiceMode = false,
     particlesEnabled = false,
     ultraFx = false,
+    constellationEnabled = false,
+    ambientGlowEnabled = false,
     baseBlitted = false,
     nowPerf = performance.now()
   } = options;
@@ -297,6 +307,47 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
   let apPoolIdx = 0;
   let holdPoolIdx = 0;
   let manualHitIdx = 0;
+  let constCount = 0;
+  const constWindowMs = Math.max(hitFadeMs * 1.25, 620);
+
+  const pushConstellationPoint = (keyIdx, ageMs, rgbVal) => {
+    for (let ci = 0; ci < constCount; ci++) {
+      if (constellationPool[ci].k === keyIdx) {
+        if (ageMs < constellationPool[ci].ageMs) {
+          constellationPool[ci].ageMs = ageMs;
+          constellationPool[ci].rgb = rgbVal;
+        }
+        return;
+      }
+    }
+    const r = Math.floor(keyIdx / cols);
+    const c = keyIdx % cols;
+    const pcx = offsetX + c * (cell + gap) + cell * 0.5;
+    const pcy = offsetY + r * (cell + gap) + cell * 0.5;
+    if (constCount < MAX_CONSTELLATION_POINTS) {
+      const slot = constellationPool[constCount++];
+      slot.k = keyIdx;
+      slot.cx = pcx;
+      slot.cy = pcy;
+      slot.ageMs = ageMs;
+      slot.rgb = rgbVal;
+      return;
+    }
+    let oldestIdx = 0;
+    for (let ci = 1; ci < MAX_CONSTELLATION_POINTS; ci++) {
+      if (constellationPool[ci].ageMs > constellationPool[oldestIdx].ageMs) {
+        oldestIdx = ci;
+      }
+    }
+    if (ageMs < constellationPool[oldestIdx].ageMs) {
+      const slot = constellationPool[oldestIdx];
+      slot.k = keyIdx;
+      slot.cx = pcx;
+      slot.cy = pcy;
+      slot.ageMs = ageMs;
+      slot.rgb = rgbVal;
+    }
+  };
 
   for (let i = 0; i < notesWindow.length; i++) {
     const item = notesWindow[i];
@@ -344,6 +395,9 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
       if (elapsedMs <= hitFadeMs) {
         hitsBuckets[k].push(item);
       }
+      if (constellationEnabled && elapsedMs >= 0 && elapsedMs <= constWindowMs) {
+        pushConstellationPoint(k, elapsedMs, item.layer.rgb || singleLayerRgb || DEFAULT_ACCENT_RGB);
+      }
     }
   }
 
@@ -352,7 +406,12 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
       if (k < 0 || k >= keyCount) continue;
       const age = nowPerf - flash.startPerf;
       if (age > hitFadeMs) {
-        manualFlashes.delete(k);
+        if (constellationEnabled && !flash.isRelease && age >= 0 && age <= constWindowMs) {
+          pushConstellationPoint(k, age, flash.rgb || singleLayerRgb || DEFAULT_ACCENT_RGB);
+        }
+        if (age > constWindowMs || !constellationEnabled) {
+          manualFlashes.delete(k);
+        }
       } else {
         let hitObj = manualHitObjPool[manualHitIdx];
         if (!hitObj) {
@@ -366,6 +425,9 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
         hitObj.layer.rgb = flash.rgb;
         hitObj.layer.icon = flash.icon || 'border';
         hitsBuckets[k].push(hitObj);
+        if (constellationEnabled && !flash.isRelease && age >= 0 && age <= constWindowMs) {
+          pushConstellationPoint(k, age, flash.rgb || singleLayerRgb || DEFAULT_ACCENT_RGB);
+        }
       }
     }
   }
@@ -429,6 +491,8 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
   let simultaneousFreshCount = 0;
   let freshestChordAgeMs = Infinity;
   let chordRgb = defaultRgb;
+  let boardMaxIntensity = 0;
+  let boardDominantRgb = defaultRgb;
 
   for (let k = 0; k < keyCount; k++) {
     const keyHits = hitsBuckets[k];
@@ -499,6 +563,11 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
           maxIntensity = holdPulse;
           primaryRgb = keyHolds[0].layer.rgb || defaultRgb;
         }
+      }
+
+      if (maxIntensity > boardMaxIntensity) {
+        boardMaxIntensity = maxIntensity;
+        boardDominantRgb = primaryRgb;
       }
 
       let popScale = 1;
@@ -835,6 +904,92 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
         }
       }
     }
+  }
+
+  // Ambient Glow Aura synced to dominant active instrument color
+  if (ambientGlowEnabled && boardMaxIntensity > 0.04) {
+    const auraSprite = getBloomSprite(boardDominantRgb);
+    if (auraSprite) {
+      const auraR = Math.max(width, height) * 0.56;
+      const prevA = ctx.globalAlpha;
+      ctx.globalAlpha = prevA * Math.min(0.16, 0.16 * boardMaxIntensity);
+      ctx.drawImage(auraSprite, width * 0.5 - auraR, height * 0.5 - auraR, auraR * 2, auraR * 2);
+      ctx.globalAlpha = prevA;
+    }
+  }
+
+  // Constellation Melody Light Threads connecting consecutive melody keys (zero-GC)
+  if (constellationEnabled && constCount >= 2) {
+    // Insertion sort descending by ageMs (oldest -> newest)
+    for (let i = 1; i < constCount; i++) {
+      const curK = constellationPool[i].k;
+      const curCx = constellationPool[i].cx;
+      const curCy = constellationPool[i].cy;
+      const curAge = constellationPool[i].ageMs;
+      const curRgb = constellationPool[i].rgb;
+      let j = i - 1;
+      while (j >= 0 && constellationPool[j].ageMs < curAge) {
+        constellationPool[j + 1].k = constellationPool[j].k;
+        constellationPool[j + 1].cx = constellationPool[j].cx;
+        constellationPool[j + 1].cy = constellationPool[j].cy;
+        constellationPool[j + 1].ageMs = constellationPool[j].ageMs;
+        constellationPool[j + 1].rgb = constellationPool[j].rgb;
+        j--;
+      }
+      constellationPool[j + 1].k = curK;
+      constellationPool[j + 1].cx = curCx;
+      constellationPool[j + 1].cy = curCy;
+      constellationPool[j + 1].ageMs = curAge;
+      constellationPool[j + 1].rgb = curRgb;
+    }
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 1; i < constCount; i++) {
+      const prev = constellationPool[i - 1];
+      const curr = constellationPool[i];
+      const dt = prev.ageMs - curr.ageMs;
+      if (prev.k === curr.k || dt < 12 || dt > 620) continue;
+      const fade = Math.max(0, 1 - prev.ageMs / constWindowMs) * Math.max(0.25, 1 - curr.ageMs / constWindowMs);
+      if (fade <= 0.04) continue;
+
+      const dx = curr.cx - prev.cx;
+      const dy = curr.cy - prev.cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 4) continue;
+      const arch = Math.min(cell * 0.44, Math.max(8, dist * 0.18));
+      const midX = (prev.cx + curr.cx) * 0.5 - (dy / dist) * arch * 0.42;
+      const midY = (prev.cy + curr.cy) * 0.5 - Math.abs(arch * 0.72);
+      const lineRgb = curr.rgb || defaultRgb;
+
+      // Soft colored starlight outer glow stroke
+      ctx.beginPath();
+      ctx.moveTo(prev.cx, prev.cy);
+      ctx.quadraticCurveTo(midX, midY, curr.cx, curr.cy);
+      ctx.strokeStyle = rgba(lineRgb, fade * 0.44);
+      ctx.lineWidth = Math.max(2.4, cell * 0.064);
+      ctx.stroke();
+
+      // Crisp luminous inner thread
+      ctx.beginPath();
+      ctx.moveTo(prev.cx, prev.cy);
+      ctx.quadraticCurveTo(midX, midY, curr.cx, curr.cy);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(fade * 0.8).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1.0, cell * 0.022);
+      ctx.stroke();
+
+      // Travelling starlight spark moving along the curve toward the newest note
+      const u = Math.max(0.16, Math.min(0.96, 1 - (curr.ageMs / Math.max(120, dt + 140))));
+      const omt = 1 - u;
+      const sx = omt * omt * prev.cx + 2 * omt * u * midX + u * u * curr.cx;
+      const sy = omt * omt * prev.cy + 2 * omt * u * midY + u * u * curr.cy;
+      const sparkR = Math.max(1.8, cell * 0.045);
+      ctx.beginPath();
+      ctx.arc(sx, sy, sparkR, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, 255, 255, ${(Math.min(1, fade * 1.1)).toFixed(3)})`;
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   // Ultra HDR Harmonic Chord Shockwave Aura when >= 5 keys strike simultaneously

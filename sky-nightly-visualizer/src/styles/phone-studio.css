@@ -502,6 +502,27 @@ body.phone-studio.phone-panel-collapsed .phone-studio-panel {
   cursor: pointer;
 }
 
+.phone-intro-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+.phone-intro-sub.hidden {
+  display: none;
+}
+.phone-intro-img-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.phone-intro-img-label {
+  flex: 1 1 auto;
+  justify-content: center;
+  padding: 5px 8px;
+  font-size: 11px;
+}
+
 /* Floating button when panel is collapsed */
 .phone-floating-expand-btn {
   display: none;

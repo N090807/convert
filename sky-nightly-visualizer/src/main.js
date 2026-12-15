@@ -329,8 +329,11 @@ function gatherElements() {
     expSubControls: byId('expSubControls'),
     expHdrBloomChk: byId('expHdrBloomChk'),
     expBgUltraChk: byId('expBgUltraChk'),
+    expConstellationChk: byId('expConstellationChk'),
+    expAmbientGlowChk: byId('expAmbientGlowChk'),
     expStageSpectrumChk: byId('expStageSpectrumChk'),
     expAudioMasterChk: byId('expAudioMasterChk'),
+    expBodyResonanceChk: byId('expBodyResonanceChk'),
     expHumanizerChk: byId('expHumanizerChk'),
     expTelemetryChk: byId('expTelemetryChk'),
     concertTuningGroup: byId('concertTuningGroup'),
@@ -561,10 +564,17 @@ function gatherElements() {
     phoneResGroup: byId('phoneResGroup'),
     phoneFpsGroup: byId('phoneFpsGroup'),
     phoneFormatGroup: byId('phoneFormatGroup'),
+    phoneIntroDurGroup: byId('phoneIntroDurGroup'),
+    phoneIntroStyleWrap: byId('phoneIntroStyleWrap'),
+    phoneIntroStyleGroup: byId('phoneIntroStyleGroup'),
+    phoneIntroImgInput: byId('phoneIntroImgInput'),
+    phoneIntroImgClearBtn: byId('phoneIntroImgClearBtn'),
+    phoneOutroChk: byId('phoneOutroChk'),
     phoneCountdownGroup: byId('phoneCountdownGroup'),
     phoneRecStartBtn: byId('phoneRecStartBtn'),
     phoneRecordWebmBtn: byId('phoneRecordWebmBtn'),
     phoneOfflineMp4Btn: byId('phoneOfflineMp4Btn'),
+    phoneThumbnailBtn: byId('phoneThumbnailBtn'),
     phoneFsBtn: byId('phoneFsBtn'),
     phoneMobileExitBtn: byId('phoneMobileExitBtn'),
 
@@ -607,7 +617,9 @@ async function bootstrap() {
   const initialFps = normalizeFpsLimit(saved.fpsLimit);
   const devicePerfProfile = detectDevicePerfProfile();
   const perfGovernor = new MobilePerformanceGovernor(devicePerfProfile);
-  const initialPerfMode = normalizePerfMode(saved.perfMode);
+  const rawPerfMode = normalizePerfMode(saved.perfMode);
+  const initialExpMode = Boolean(saved.experimentalMode || rawPerfMode === 'ultra');
+  const initialPerfMode = initialExpMode ? 'ultra' : rawPerfMode;
   perfGovernor.setPerfMode(initialPerfMode);
   const initialLiteActive = isLiteProfileActive(initialPerfMode, devicePerfProfile);
 
@@ -697,9 +709,12 @@ async function bootstrap() {
     videoResolution: saved.videoResolution,
     videoFps: saved.videoFps === 120 ? 120 : (saved.videoFps === 60 ? 60 : 30),
     videoFormat: saved.videoFormat === 'webm' ? 'webm' : 'mp4',
+    videoIntroSec: [0, 2, 3.5].includes(Number(saved.videoIntroSec)) ? Number(saved.videoIntroSec) : 2,
+    videoIntroStyle: ['slide', 'starlight', 'focus'].includes(saved.videoIntroStyle) ? saved.videoIntroStyle : 'slide',
+    videoOutroEnabled: saved.videoOutroEnabled !== false,
     fpsLimit: initialFps,
     perfMode: initialPerfMode,
-    experimentalMode: Boolean(saved.experimentalMode),
+    experimentalMode: initialExpMode,
     experimentalSavedSnapshot: saved.experimentalSavedSnapshot || null,
     expHdrBloom: Boolean(saved.expHdrBloom),
     expStageSpectrum: Boolean(saved.expStageSpectrum),
@@ -707,6 +722,9 @@ async function bootstrap() {
     expAudioMaster: Boolean(saved.expAudioMaster),
     expHumanizer: Boolean(saved.expHumanizer),
     expTelemetryHud: Boolean(saved.expTelemetryHud),
+    expConstellation: Boolean(saved.expConstellation),
+    expAmbientGlow: Boolean(saved.expAmbientGlow),
+    expBodyResonance: Boolean(saved.expBodyResonance),
     concertTuningHz: [432, 440, 444].includes(Number(saved.concertTuningHz)) ? Number(saved.concertTuningHz) : 440,
     language: initialLang,
     countdownSec: saved.countdownSec
@@ -807,6 +825,7 @@ async function bootstrap() {
     const expOn = Boolean(s.experimentalMode);
     const bgUltra = Boolean((expOn && s.expBgUltra) || s.perfMode === 'ultra');
     const audioUltra = Boolean(expOn && s.expAudioMaster);
+    const bodyResonanceOn = Boolean(expOn && s.expBodyResonance);
     const humanizerOn = Boolean(expOn && s.expHumanizer);
     const showStageSpec = Boolean(expOn && s.expStageSpectrum && !s.phoneStudio && !s.homeViewActive);
     const showTelemetry = Boolean(expOn && s.expTelemetryHud);
@@ -815,6 +834,7 @@ async function bootstrap() {
     canvasManager.setUltraDprMode(bgUltra);
     starfield.setUltraQuality(Boolean(expOn && s.expBgUltra));
     engine.setUltraAudioMaster(audioUltra);
+    engine.setBodyResonanceEnabled(bodyResonanceOn);
     engine.setHumanizerEnabled(humanizerOn);
     engine.setConcertTuningHz(s.concertTuningHz || 440);
     engine.setExtendedTranspose(expOn);
@@ -853,33 +873,42 @@ async function bootstrap() {
 
     setPerfMode(rawMode) {
       const perfMode = normalizePerfMode(rawMode);
-      perfGovernor.setPerfMode(perfMode);
-      const liteActive = isLiteProfileActive(perfMode, devicePerfProfile);
-      document.documentElement.classList.toggle('mobile-lite', liteActive);
-      canvasManager.setMobileLiteMode(liteActive);
-
       const cur = store.getState();
+
+      // Two-way quality sync: selecting Max ('ultra') automatically enables Experimental Mode
       if (perfMode === 'ultra') {
+        if (!cur.experimentalMode) {
+          actions.setExperimentalMode(true, { fromPerfMode: true });
+          return;
+        }
+        perfGovernor.setPerfMode('ultra');
         perfGovernor.reset();
+        document.documentElement.classList.remove('mobile-lite');
+        canvasManager.setMobileLiteMode(false);
         engine.setMobileAudioProfile({
           liteActive: false,
           tier: devicePerfProfile.tier,
           shedLevel: 0
         });
-        const ultraPatch = { perfMode: 'ultra' };
-        if (!cur.bgEffectUserCustomized && cur.bgEffect === 'none') {
-          const matchedBg = getBuiltinBackgroundById(cur.bgBuiltinId);
-          ultraPatch.bgEffect = matchedBg ? matchedBg.effect : 'cosmos';
-          starfield.setEffect(ultraPatch.bgEffect);
-        }
-        store.setState(ultraPatch, 'settings:changed');
-        saveSettings(ultraPatch);
+        store.setState({ perfMode: 'ultra' }, 'settings:changed');
+        saveSettings({ perfMode: 'ultra' });
         syncExperimentalSubsystems();
         appearance?.syncUI?.();
         showToast(t('toast.perfModeUltra'), { type: 'success', duration: 2600 });
         return;
       }
 
+      // Two-way quality sync: switching away from Max automatically disables Experimental Mode & restores snapshot
+      if (cur.experimentalMode) {
+        actions.setExperimentalMode(false, { overridePerfMode: perfMode, silentToast: true });
+      }
+
+      perfGovernor.setPerfMode(perfMode);
+      const liteActive = isLiteProfileActive(perfMode, devicePerfProfile);
+      document.documentElement.classList.toggle('mobile-lite', liteActive);
+      canvasManager.setMobileLiteMode(liteActive);
+
+      const postCur = store.getState();
       if (perfMode === 'lite') {
         engine.setMobileAudioProfile({
           liteActive: true,
@@ -914,8 +943,8 @@ async function bootstrap() {
           shedLevel: 0
         });
         const fullPatch = { perfMode: 'full' };
-        if (!cur.bgEffectUserCustomized && cur.bgEffect === 'none') {
-          const matchedBg = getBuiltinBackgroundById(cur.bgBuiltinId);
+        if (!postCur.bgEffectUserCustomized && postCur.bgEffect === 'none') {
+          const matchedBg = getBuiltinBackgroundById(postCur.bgBuiltinId);
           fullPatch.bgEffect = matchedBg ? matchedBg.effect : 'stars';
           starfield.setEffect(fullPatch.bgEffect);
         }
@@ -939,14 +968,15 @@ async function bootstrap() {
       showToast(t('toast.perfModeAuto'), { type: 'info', duration: 2000 });
     },
 
-    setExperimentalMode(enabled) {
+    setExperimentalMode(enabled, { overridePerfMode = null, silentToast = false, fromPerfMode = false } = {}) {
       const nextOn = Boolean(enabled);
       const cur = store.getState();
       if (nextOn === Boolean(cur.experimentalMode)) return;
 
       if (nextOn) {
+        const safePrevPerf = cur.perfMode === 'ultra' ? 'auto' : cur.perfMode;
         const snapshot = cur.experimentalSavedSnapshot || {
-          perfMode: cur.perfMode,
+          perfMode: safePrevPerf,
           fpsLimit: cur.fpsLimit,
           speakerSafeMode: cur.speakerSafeMode,
           videoResolution: cur.videoResolution,
@@ -982,18 +1012,29 @@ async function bootstrap() {
           expStageSpectrum: true,
           expAudioMaster: true,
           expHumanizer: true,
-          expTelemetryHud: true
+          expTelemetryHud: true,
+          expConstellation: true,
+          expAmbientGlow: true,
+          expBodyResonance: true
         };
+        if (!cur.bgEffectUserCustomized && cur.bgEffect === 'none') {
+          const matchedBg = getBuiltinBackgroundById(cur.bgBuiltinId);
+          ultraPatch.bgEffect = matchedBg ? matchedBg.effect : 'cosmos';
+          starfield.setEffect(ultraPatch.bgEffect);
+        }
         store.setState(ultraPatch, 'settings:changed');
         saveSettings(ultraPatch);
         syncExperimentalSubsystems();
         appearance?.syncUI?.();
-        showToast(t('toast.expOn'), { type: 'success', duration: 3200 });
+        if (!silentToast) {
+          showToast(t(fromPerfMode ? 'toast.perfModeUltra' : 'toast.expOn'), { type: 'success', duration: 3200 });
+        }
         return;
       }
 
       const snap = cur.experimentalSavedSnapshot || {};
-      const restoredPerf = normalizePerfMode(snap.perfMode || 'auto');
+      const snapPerf = snap.perfMode && snap.perfMode !== 'ultra' ? snap.perfMode : 'auto';
+      const restoredPerf = normalizePerfMode(overridePerfMode || snapPerf);
       const restoredFps = normalizeFpsLimit(snap.fpsLimit ?? 60);
       const restoredSpeakerSafe = snap.speakerSafeMode !== false;
       const restoredTranspose = Math.max(-12, Math.min(12, cur.transposeSemitones || 0));
@@ -1028,13 +1069,18 @@ async function bootstrap() {
         expStageSpectrum: false,
         expAudioMaster: false,
         expHumanizer: false,
-        expTelemetryHud: false
+        expTelemetryHud: false,
+        expConstellation: false,
+        expAmbientGlow: false,
+        expBodyResonance: false
       };
       store.setState(offPatch, 'settings:changed');
       saveSettings(offPatch);
       syncExperimentalSubsystems();
       appearance?.syncUI?.();
-      showToast(t('toast.expOff'), { type: 'info', duration: 2600 });
+      if (!silentToast) {
+        showToast(t('toast.expOff'), { type: 'info', duration: 2600 });
+      }
     },
 
     setExperimentalOption(key, enabled) {
@@ -1044,7 +1090,10 @@ async function bootstrap() {
         'expStageSpectrum',
         'expAudioMaster',
         'expHumanizer',
-        'expTelemetryHud'
+        'expTelemetryHud',
+        'expConstellation',
+        'expAmbientGlow',
+        'expBodyResonance'
       ]);
       if (!allowed.has(key)) return;
       const val = Boolean(enabled);
@@ -2125,6 +2174,7 @@ async function bootstrap() {
 
       try {
         const ultraAudio = Boolean(s.experimentalMode && s.expAudioMaster);
+        const bodyResonance = Boolean(s.experimentalMode && s.expBodyResonance);
         const mp3Kbps = ultraAudio ? 320 : 192;
         const wav32Float = fmt === 'wav' && ultraAudio;
         const qualityTag = ultraAudio ? ' (chất lượng cao)' : '';
@@ -2137,6 +2187,7 @@ async function bootstrap() {
               song: targetSong,
               kbps: mp3Kbps,
               ultraMaster: ultraAudio,
+              bodyResonance,
               wav32Float,
               onProgress: (pct, stage) => update(pct, stage),
               encodeOffThread: (channels, sr, onEncPct) => {
@@ -2295,6 +2346,7 @@ async function bootstrap() {
   store.on('state:change', syncMobileHeaderBackBtn);
   syncMobileHeaderBackBtn();
   const videoRecorder = new VideoRecorder(el, engine, starfield, phoneStudio, countdown, youtubeHud, actions);
+  videoRecorder.initIntroImage();
   syncExperimentalSubsystems();
   store.on('view:home', syncExperimentalSubsystems);
   store.on('phoneStudio:changed', syncExperimentalSubsystems);
@@ -2362,7 +2414,9 @@ async function bootstrap() {
   engine.onEnded = () => {
     store.emit('playback:state', { isPlaying: false });
     if (store.getState().isRecording) {
-      videoRecorder.stop();
+      if (!videoRecorder.handleSongEndedWhileRecording()) {
+        videoRecorder.stop();
+      }
       return;
     }
     const { playlistAutoNext, loopEnabled, practiceWaitMode, practiceActive, composerActive } = store.getState();
@@ -2626,6 +2680,8 @@ async function bootstrap() {
 
       // Update live Phone Studio spectrum bar
       const ultraFxActive = Boolean(s.experimentalMode && s.expHdrBloom);
+      const constellationActive = Boolean(s.experimentalMode && s.expConstellation);
+      const ambientGlowActive = Boolean(s.experimentalMode && s.expAmbientGlow);
       if (s.phoneStudio && s.spectrumEnabled && el.phoneSpectrumCanvas) {
         const prep = canvasManager.prepareCanvas(el.phoneSpectrumCanvas);
         if (prep) {
@@ -2668,8 +2724,11 @@ async function bootstrap() {
       const needFutureNotes = Boolean(s.showApproach || s.practiceActive || s.isRecording);
       const upperNoteWindowMs = needFutureNotes ? approachScaled : 0;
 
+      const noteLookbackWindowMs = constellationActive
+        ? Math.max(hitScaled, 620 * engine.playbackRate)
+        : hitScaled;
       const sustainLookback = Math.max(
-        hitScaled,
+        noteLookbackWindowMs,
         ACTIVITY_LOOKBACK_MS * engine.playbackRate,
         (s.song.maxNoteDurationMs || 0) + 120
       );
@@ -2714,7 +2773,7 @@ async function bootstrap() {
           layerIsActive[n.layer] = 1;
         }
 
-        if (isCurrentlyHeld || (dtMs >= -hitScaled && dtMs <= upperNoteWindowMs)) {
+        if (isCurrentlyHeld || (dtMs >= -noteLookbackWindowMs && dtMs <= upperNoteWindowMs)) {
           let entry = noteEntryPool[entryPoolIdx];
           if (!entry) {
             entry = { note: null, dtMs: 0, layer: null };
@@ -2819,6 +2878,8 @@ async function bootstrap() {
                 practiceMode: l === practiceLayerIdx,
                 particlesEnabled: perfDir.effectiveParticles,
                 ultraFx: ultraFxActive,
+                constellationEnabled: constellationActive,
+                ambientGlowEnabled: ambientGlowActive,
                 nowPerf: perfNow
               });
             }
@@ -2848,6 +2909,8 @@ async function bootstrap() {
               waitingKeys: s.waitingKeys,
               particlesEnabled: perfDir.effectiveParticles,
               ultraFx: ultraFxActive,
+              constellationEnabled: constellationActive,
+              ambientGlowEnabled: ambientGlowActive,
               nowPerf: perfNow
             });
           }

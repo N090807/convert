@@ -506,8 +506,11 @@ export class HeaderController {
     };
     bindExpSubToggle(this.el.expHdrBloomChk, 'expHdrBloom');
     bindExpSubToggle(this.el.expBgUltraChk, 'expBgUltra');
+    bindExpSubToggle(this.el.expConstellationChk, 'expConstellation');
+    bindExpSubToggle(this.el.expAmbientGlowChk, 'expAmbientGlow');
     bindExpSubToggle(this.el.expStageSpectrumChk, 'expStageSpectrum');
     bindExpSubToggle(this.el.expAudioMasterChk, 'expAudioMaster');
+    bindExpSubToggle(this.el.expBodyResonanceChk, 'expBodyResonance');
     bindExpSubToggle(this.el.expHumanizerChk, 'expHumanizer');
     bindExpSubToggle(this.el.expTelemetryChk, 'expTelemetryHud');
 
@@ -777,8 +780,11 @@ export class HeaderController {
     this.el.ultraHeaderBadge?.classList.toggle('hidden', !expOn);
     if (this.el.expHdrBloomChk) this.el.expHdrBloomChk.checked = Boolean(s.expHdrBloom);
     if (this.el.expBgUltraChk) this.el.expBgUltraChk.checked = Boolean(s.expBgUltra);
+    if (this.el.expConstellationChk) this.el.expConstellationChk.checked = Boolean(s.expConstellation);
+    if (this.el.expAmbientGlowChk) this.el.expAmbientGlowChk.checked = Boolean(s.expAmbientGlow);
     if (this.el.expStageSpectrumChk) this.el.expStageSpectrumChk.checked = Boolean(s.expStageSpectrum);
     if (this.el.expAudioMasterChk) this.el.expAudioMasterChk.checked = Boolean(s.expAudioMaster);
+    if (this.el.expBodyResonanceChk) this.el.expBodyResonanceChk.checked = Boolean(s.expBodyResonance);
     if (this.el.expHumanizerChk) this.el.expHumanizerChk.checked = Boolean(s.expHumanizer);
     if (this.el.expTelemetryChk) this.el.expTelemetryChk.checked = Boolean(s.expTelemetryHud);
     if (this.el.concertTuningGroup) {

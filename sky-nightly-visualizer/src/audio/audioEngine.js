@@ -145,8 +145,17 @@ export class SkyAudioEngine {
     this.dryBus = null;
     this.reverbSend = null;
     this.convolver = null;
+    this.bodyResonanceSend = null;
+    this.bodyLowFormant = null;
+    this.bodyMidFormant = null;
+    this.bodyDelayL = null;
+    this.bodyDelayR = null;
+    this.bodyMerger = null;
+    this.bodyLowpass = null;
     this.analyser = null;
     this.recordingDest = null;
+    this._livePcmTapNode = null;
+    this._livePcmMuteGain = null;
     this.layerGains = [];
     this.layerPanners = [];
 
@@ -189,6 +198,7 @@ export class SkyAudioEngine {
     this.speakerSafeMode = true;
     this.ultraAudioMaster = false;
     this.humanizerEnabled = false;
+    this.bodyResonanceEnabled = false;
     this.concertTuningHz = 440;
     this.tuningDetuneCents = 0;
     this.extendedTranspose = false;
@@ -391,6 +401,14 @@ export class SkyAudioEngine {
     this.humanizerEnabled = Boolean(enabled);
   }
 
+  setBodyResonanceEnabled(enabled) {
+    this.bodyResonanceEnabled = Boolean(enabled);
+    if (this.ctx && this.bodyResonanceSend) {
+      const target = (this.bodyResonanceEnabled && !this.compareWavEnabled) ? 0.26 : 0.0;
+      this.bodyResonanceSend.gain.setTargetAtTime(target, this.ctx.currentTime, 0.03);
+    }
+  }
+
   setExtendedTranspose(enabled) {
     this.extendedTranspose = Boolean(enabled);
     if (!this.extendedTranspose) {
@@ -522,6 +540,45 @@ export class SkyAudioEngine {
     this._reverbGraphConnected = false;
     this._syncReverbGraphConnection(initialRevGain > 0.0001, true);
 
+    // Parallel acoustic body resonance bus (warm soundboard formants + stereo sympathetic delay)
+    if (typeof this.ctx.createDelay === 'function' && typeof this.ctx.createChannelMerger === 'function') {
+      this.bodyResonanceSend = this.ctx.createGain();
+      this.bodyResonanceSend.gain.setValueAtTime((this.bodyResonanceEnabled && !this.compareWavEnabled) ? 0.26 : 0.0, now);
+
+      this.bodyLowFormant = this.ctx.createBiquadFilter();
+      this.bodyLowFormant.type = 'peaking';
+      this.bodyLowFormant.frequency.setValueAtTime(215, now);
+      this.bodyLowFormant.Q.setValueAtTime(1.3, now);
+      this.bodyLowFormant.gain.setValueAtTime(3.5, now);
+
+      this.bodyMidFormant = this.ctx.createBiquadFilter();
+      this.bodyMidFormant.type = 'peaking';
+      this.bodyMidFormant.frequency.setValueAtTime(620, now);
+      this.bodyMidFormant.Q.setValueAtTime(1.5, now);
+      this.bodyMidFormant.gain.setValueAtTime(2.2, now);
+
+      this.bodyDelayL = this.ctx.createDelay(0.1);
+      this.bodyDelayL.delayTime.setValueAtTime(0.016, now);
+      this.bodyDelayR = this.ctx.createDelay(0.1);
+      this.bodyDelayR.delayTime.setValueAtTime(0.023, now);
+
+      this.bodyMerger = this.ctx.createChannelMerger(2);
+      this.bodyLowpass = this.ctx.createBiquadFilter();
+      this.bodyLowpass.type = 'lowpass';
+      this.bodyLowpass.frequency.setValueAtTime(2200, now);
+      this.bodyLowpass.Q.setValueAtTime(0.707, now);
+
+      this.dryBus.connect(this.bodyResonanceSend);
+      this.bodyResonanceSend.connect(this.bodyLowFormant);
+      this.bodyLowFormant.connect(this.bodyMidFormant);
+      this.bodyMidFormant.connect(this.bodyDelayL);
+      this.bodyMidFormant.connect(this.bodyDelayR);
+      this.bodyDelayL.connect(this.bodyMerger, 0, 0);
+      this.bodyDelayR.connect(this.bodyMerger, 0, 1);
+      this.bodyMerger.connect(this.bodyLowpass);
+      this.bodyLowpass.connect(this.speakerHpFilter);
+    }
+
     this.speakerHpFilter.connect(this.speakerMudFilter);
     this.speakerMudFilter.connect(this.airExciterFilter);
     this.airExciterFilter.connect(this.compressor);
@@ -574,6 +631,59 @@ export class SkyAudioEngine {
       (this.softClipper || this.masterGain).connect(this.recordingDest);
     }
     return this.recordingDest ? this.recordingDest.stream : null;
+  }
+
+  startLivePcmCapture(onPcmChunk) {
+    this.stopLivePcmCapture();
+    this.initContext();
+    if (!this.ctx || typeof this.ctx.createScriptProcessor !== 'function' || typeof onPcmChunk !== 'function') {
+      return null;
+    }
+    const sourceNode = this.softClipper || this.masterGain;
+    if (!sourceNode) return null;
+
+    const proc = this.ctx.createScriptProcessor(2048, 2, 2);
+    const muteGain = this.ctx.createGain();
+    muteGain.gain.setValueAtTime(0, this.ctx.currentTime);
+
+    proc.onaudioprocess = (ev) => {
+      try {
+        const input = ev.inputBuffer;
+        if (!input || input.length <= 0) return;
+        const left = new Float32Array(input.getChannelData(0));
+        const right = input.numberOfChannels > 1
+          ? new Float32Array(input.getChannelData(1))
+          : new Float32Array(left);
+        onPcmChunk(left, right, input.sampleRate || this.ctx.sampleRate);
+      } catch (_) {}
+    };
+
+    sourceNode.connect(proc);
+    proc.connect(muteGain);
+    muteGain.connect(this.ctx.destination);
+
+    this._livePcmTapNode = proc;
+    this._livePcmMuteGain = muteGain;
+    return {
+      sampleRate: this.ctx.sampleRate,
+      numberOfChannels: 2
+    };
+  }
+
+  stopLivePcmCapture() {
+    if (this._livePcmTapNode) {
+      try {
+        this._livePcmTapNode.onaudioprocess = null;
+        this._livePcmTapNode.disconnect();
+      } catch (_) {}
+      this._livePcmTapNode = null;
+    }
+    if (this._livePcmMuteGain) {
+      try {
+        this._livePcmMuteGain.disconnect();
+      } catch (_) {}
+      this._livePcmMuteGain = null;
+    }
   }
 
   _layerNeedsPanner(layer) {
@@ -769,6 +879,9 @@ export class SkyAudioEngine {
     }
     if (this.reverbSend) {
       this._applyReverbSendGain(0.018);
+    }
+    if (this.bodyResonanceSend) {
+      this.bodyResonanceSend.gain.setTargetAtTime((!wavOn && this.bodyResonanceEnabled) ? 0.26 : 0.0, now, 0.018);
     }
     if (this.refGain) {
       this.refGain.gain.setTargetAtTime(wavOn ? 1.0 : 0.0, now, 0.018);

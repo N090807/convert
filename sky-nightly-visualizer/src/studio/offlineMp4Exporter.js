@@ -115,16 +115,18 @@ export function isOfflineMp4Supported() {
   );
 }
 
-async function probeVideoEncoderConfig(width, height, fps, targetBitrate) {
+export async function probeVideoEncoderConfig(width, height, fps, targetBitrate, preferRealtime = false) {
   const isHighLoad = (width * height) >= (2560 * 1440) || fps >= 120;
+  // Prioritize universally uploadable H.264 (AVC) ahead of AV1/VP9 so YouTube/TikTok/Facebook/CapCut accept all files
   const codecs = isHighLoad
     ? [
       { codec: 'avc1.640034', muxerCodec: 'avc', label: 'H.264 High L5.2' },
       { codec: 'avc1.640033', muxerCodec: 'avc', label: 'H.264 High L5.1' },
       { codec: 'avc1.640032', muxerCodec: 'avc', label: 'H.264 High L5.0' },
-      { codec: 'av01.0.12M.08', muxerCodec: 'av1', label: 'AV1 Main' },
       { codec: 'avc1.4d0034', muxerCodec: 'avc', label: 'H.264 Main L5.2' },
       { codec: 'avc1.4d002a', muxerCodec: 'avc', label: 'H.264 Main L4.2' },
+      { codec: 'avc1.42e02a', muxerCodec: 'avc', label: 'H.264 Baseline L4.2' },
+      { codec: 'av01.0.12M.08', muxerCodec: 'av1', label: 'AV1 Main' },
       { codec: 'vp09.00.50.08', muxerCodec: 'vp9', label: 'VP9' }
     ]
     : [
@@ -132,6 +134,7 @@ async function probeVideoEncoderConfig(width, height, fps, targetBitrate) {
       { codec: 'avc1.64002a', muxerCodec: 'avc', label: 'H.264 High L4.2' },
       { codec: 'avc1.640034', muxerCodec: 'avc', label: 'H.264 High L5.2' },
       { codec: 'avc1.4d002a', muxerCodec: 'avc', label: 'H.264 Main L4.2' },
+      { codec: 'avc1.42e02a', muxerCodec: 'avc', label: 'H.264 Baseline L4.2' },
       { codec: 'av01.0.08M.08', muxerCodec: 'av1', label: 'AV1 Main' },
       { codec: 'vp09.00.41.08', muxerCodec: 'vp9', label: 'VP9' }
     ];
@@ -154,7 +157,7 @@ async function probeVideoEncoderConfig(width, height, fps, targetBitrate) {
           bitrate,
           framerate: fps,
           hardwareAcceleration: hw,
-          latencyMode: 'quality'
+          latencyMode: preferRealtime ? 'realtime' : 'quality'
         };
         if (entry.muxerCodec === 'avc') {
           cfg.avc = { format: 'avc' };
@@ -162,7 +165,12 @@ async function probeVideoEncoderConfig(width, height, fps, targetBitrate) {
         try {
           const check = await VideoEncoder.isConfigSupported(cfg);
           if (check && check.supported) {
-            return { config: check.config || cfg, muxerCodec: entry.muxerCodec, label: entry.label };
+            const finalConfig = { ...cfg, ...(check.config || {}) };
+            if (entry.muxerCodec === 'avc') {
+              // Ensure Chromium never strips avcC extradata format
+              finalConfig.avc = { format: 'avc' };
+            }
+            return { config: finalConfig, muxerCodec: entry.muxerCodec, label: entry.label };
           }
         } catch (_) {}
       }
@@ -171,10 +179,11 @@ async function probeVideoEncoderConfig(width, height, fps, targetBitrate) {
   return null;
 }
 
-async function probeAudioEncoderConfig(sampleRate, numberOfChannels, ultraAudio) {
+export async function probeAudioEncoderConfig(sampleRate, numberOfChannels, ultraAudio) {
   const candidates = [
     { codec: 'mp4a.40.2', muxerCodec: 'aac', bitrate: ultraAudio ? 320_000 : 256_000, label: 'AAC' },
     { codec: 'mp4a.40.2', muxerCodec: 'aac', bitrate: 192_000, label: 'AAC' },
+    { codec: 'mp4a.40.2', muxerCodec: 'aac', bitrate: 128_000, label: 'AAC' },
     { codec: 'opus', muxerCodec: 'opus', bitrate: 256_000, label: 'Opus' },
     { codec: 'opus', muxerCodec: 'opus', bitrate: 160_000, label: 'Opus' }
   ];
@@ -188,7 +197,7 @@ async function probeAudioEncoderConfig(sampleRate, numberOfChannels, ultraAudio)
     try {
       const check = await AudioEncoder.isConfigSupported(cfg);
       if (check && check.supported) {
-        return { config: check.config || cfg, muxerCodec: entry.muxerCodec, label: entry.label };
+        return { config: { ...cfg, ...(check.config || {}) }, muxerCodec: entry.muxerCodec, label: entry.label };
       }
     } catch (_) {}
   }
@@ -224,6 +233,12 @@ export async function exportOfflineMp4Master({
 
   const isUltra = Boolean(state.experimentalMode);
   const ultraAudio = Boolean(state.experimentalMode && state.expAudioMaster);
+  const bodyResonance = Boolean(state.experimentalMode && state.expBodyResonance);
+  const introSec = (!song.isFreePlay && Number(state.videoIntroSec) > 0)
+    ? Math.min(5, Math.max(0, Number(state.videoIntroSec)))
+    : 0;
+  const introStyle = state.videoIntroStyle || 'slide';
+  const outroFadeSec = state.videoOutroEnabled !== false ? 2.0 : 0;
   const targetFps = state.videoFps === 120 ? 120 : (state.videoFps === 60 ? 60 : 30);
   const effectiveRatio = state.phoneStudio ? state.phoneRatio : '16-9';
   const dims = computeOfflineDimensions(effectiveRatio, state.videoResolution, isUltra);
@@ -232,7 +247,7 @@ export async function exportOfflineMp4Master({
 
   if (onProgress) onProgress(2, `Đang chuẩn bị video ${dims.width}x${dims.height} (${targetFps}fps)`);
 
-  const videoSpec = await probeVideoEncoderConfig(dims.width, dims.height, targetFps, targetBitrate);
+  const videoSpec = await probeVideoEncoderConfig(dims.width, dims.height, targetFps, targetBitrate, false);
   if (!videoSpec) {
     throw new Error(`Máy hiện tại chưa hỗ trợ xuất video cỡ ${dims.width}x${dims.height} ở mức ${targetFps}fps. Hãy thử chọn độ phân giải hoặc FPS thấp hơn.`);
   }
@@ -242,6 +257,9 @@ export async function exportOfflineMp4Master({
     song,
     sampleRate: 48000,
     ultraMaster: ultraAudio,
+    bodyResonance,
+    introSilenceSec: introSec,
+    outroFadeSec,
     onProgress: (pct, detail) => {
       if (onProgress) {
         onProgress(Math.min(24, Math.round(3 + (pct / 100) * 21)), detail || 'Đang tạo âm thanh cho video');
@@ -367,8 +385,11 @@ export async function exportOfflineMp4Master({
   const frameDurationUs = Math.round(1_000_000 / targetFps);
   const stepDtSec = 1 / targetFps;
   const keyFrameInterval = targetFps * 2;
+  const constellationLookback = (state.experimentalMode && state.expConstellation)
+    ? Math.max(hitScaled, 620 * rate)
+    : hitScaled;
   const sustainLookback = Math.max(
-    hitScaled,
+    constellationLookback,
     ACTIVITY_LOOKBACK_MS * rate,
     (song.maxNoteDurationMs || 0) + 120
   );
@@ -384,8 +405,12 @@ export async function exportOfflineMp4Master({
       }
 
       const tSec = f / targetFps;
-      const nowSongMs = Math.max(0, (tSec - AUDIO_START_PAD_SEC) * 1000 * rate);
+      const nowSongMs = (tSec - AUDIO_START_PAD_SEC - introSec) * 1000 * rate;
       const simPerfMs = tSec * 1000;
+      const introProgress = introSec > 0 ? Math.max(0, Math.min(1, tSec / introSec)) : 1;
+      const outroProgress = (outroFadeSec > 0 && tSec > totalDurationSec - outroFadeSec)
+        ? Math.max(0, Math.min(1, (tSec - (totalDurationSec - outroFadeSec)) / outroFadeSec))
+        : 0;
 
       // Audio-reactive spectrum & background beat directly from offline master PCM
       const samplePos = Math.max(0, Math.floor(tSec * sampleRate) - (FFT_SIZE >> 1));
@@ -422,7 +447,7 @@ export async function exportOfflineMp4Master({
         ) {
           layerIsActive[n.layer] = 1;
         }
-        if (isCurrentlyHeld || (dtMs >= -hitScaled && dtMs <= approachScaled)) {
+        if (isCurrentlyHeld || (dtMs >= -constellationLookback && dtMs <= approachScaled)) {
           let entry = noteEntryPool[entryIdx];
           if (!entry) {
             entry = { note: null, dtMs: 0, layer: null };
@@ -439,7 +464,7 @@ export async function exportOfflineMp4Master({
         }
       }
 
-      const lyricLine = state.lyrics && state.lyrics.length > 0
+      const lyricLine = (state.lyrics && state.lyrics.length > 0 && nowSongMs >= 0)
         ? findActiveLyric(state.lyrics, nowSongMs)
         : '';
 
@@ -448,7 +473,7 @@ export async function exportOfflineMp4Master({
         dims.width,
         dims.height,
         simPerfMs,
-        nowSongMs,
+        Math.max(0, nowSongMs),
         {
           perLayerNotes,
           mergedNotes,
@@ -460,7 +485,10 @@ export async function exportOfflineMp4Master({
         {
           freqBuf: pcmFreqBuf,
           stepDtSec,
-          lyricTextOverride: lyricLine
+          lyricTextOverride: lyricLine,
+          introProgress,
+          introStyle,
+          outroProgress
         }
       );
 

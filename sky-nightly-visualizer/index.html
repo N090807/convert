@@ -1270,6 +1270,20 @@
           </label>
           <label class="popover-toggle">
             <span class="row-label-with-icon">
+              <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-sparkles"></use></svg>
+              <span data-i18n="exp.constellation">Tơ sao nối giai điệu</span>
+            </span>
+            <input type="checkbox" id="expConstellationChk" />
+          </label>
+          <label class="popover-toggle">
+            <span class="row-label-with-icon">
+              <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-moon"></use></svg>
+              <span data-i18n="exp.ambientGlow">Ánh nền theo nhạc</span>
+            </span>
+            <input type="checkbox" id="expAmbientGlowChk" />
+          </label>
+          <label class="popover-toggle">
+            <span class="row-label-with-icon">
               <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-audioWave"></use></svg>
               <span data-i18n="exp.stageSpectrum">Hiện sóng nhạc trên màn hình</span>
             </span>
@@ -1284,8 +1298,15 @@
           </label>
           <label class="popover-toggle">
             <span class="row-label-with-icon">
+              <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-waves"></use></svg>
+              <span data-i18n="exp.bodyResonance">Cộng hưởng thùng đàn</span>
+            </span>
+            <input type="checkbox" id="expBodyResonanceChk" />
+          </label>
+          <label class="popover-toggle">
+            <span class="row-label-with-icon">
               <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-music"></use></svg>
-              <span data-i18n="exp.humanizer">Tiếng đàn tự nhiên như người đánh</span>
+              <span data-i18n="exp.humanizer">Tự nhiên</span>
             </span>
             <input type="checkbox" id="expHumanizerChk" />
           </label>
@@ -1645,6 +1666,38 @@
           </div>
         </div>
 
+        <div class="phone-panel-group phone-song-only">
+          <div class="phone-panel-label" data-i18n="phone.intro">Mở đầu video</div>
+          <div class="phone-btn-row" id="phoneIntroDurGroup">
+            <button type="button" data-intro-sec="0" data-i18n="common.off">Tắt</button>
+            <button type="button" data-intro-sec="2" class="active">2s</button>
+            <button type="button" data-intro-sec="3.5">3.5s</button>
+          </div>
+          <div class="phone-intro-sub" id="phoneIntroStyleWrap">
+            <div class="phone-btn-row" id="phoneIntroStyleGroup">
+              <button type="button" data-intro-style="slide" class="active" data-i18n="phone.introSlide">Trượt mở đàn</button>
+              <button type="button" data-intro-style="starlight" data-i18n="phone.introStarlight">Màn sao</button>
+              <button type="button" data-intro-style="focus" data-i18n="phone.introFocus">Lấy nét</button>
+            </div>
+            <div class="phone-intro-img-row">
+              <label class="btn-label phone-intro-img-label" for="phoneIntroImgInput">
+                <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-image"></use></svg>
+                <span data-i18n="phone.introPickImg">Ảnh mở đầu riêng</span>
+              </label>
+              <input type="file" id="phoneIntroImgInput" class="hidden-file-input" accept="image/*" />
+              <button type="button" id="phoneIntroImgClearBtn" class="mini-btn mini-btn-auto hidden" data-i18n="common.remove">Gỡ</button>
+            </div>
+          </div>
+        </div>
+
+        <label class="phone-toggle-item phone-song-only">
+          <span class="row-label-with-icon">
+            <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-waves"></use></svg>
+            <span data-i18n="phone.outro">Kết bài mượt (2 giây cuối)</span>
+          </span>
+          <input type="checkbox" id="phoneOutroChk" checked />
+        </label>
+
         <div class="phone-panel-group">
           <div class="phone-panel-label" data-i18n="phone.countdown">Đếm ngược trước khi phát</div>
           <div class="phone-btn-row" id="phoneCountdownGroup">
@@ -1668,6 +1721,10 @@
       <button type="button" id="phoneOfflineMp4Btn" class="export-btn ultra-export-btn btn-full">
         <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-download"></use></svg>
         <span data-i18n="phone.offlineMp4">Xuất video MP4 mượt (không giật)</span>
+      </button>
+      <button type="button" id="phoneThumbnailBtn" class="btn-full">
+        <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-image"></use></svg>
+        <span data-i18n="phone.thumbnail4k">Chụp ảnh bìa 4K (.png)</span>
       </button>
       <button type="button" id="phoneFsBtn" class="btn-full" title="F">
         <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-fullscreen"></use></svg>

@@ -153,6 +153,9 @@ export async function renderSongToStereoPcm(engine, opts = {}) {
   if (onProgress) onProgress(6, 'Đang chuẩn bị ghép âm thanh');
 
   const ultraMaster = Boolean(opts.ultraMaster);
+  const bodyResonance = Boolean(opts.bodyResonance);
+  const introSilenceSec = Math.max(0, Number(opts.introSilenceSec) || 0);
+  const outroFadeSec = Math.max(0, Number(opts.outroFadeSec) || 0);
   const requestedRate = Number(opts.sampleRate);
   const sampleRate = (Number.isFinite(requestedRate) && requestedRate >= 22050 && requestedRate <= 192000)
     ? Math.round(requestedRate)
@@ -161,15 +164,17 @@ export async function renderSongToStereoPcm(engine, opts = {}) {
   const songDurSec = (targetSong.durationMs / 1000) / rate;
   const preset = REVERB_PRESETS[engine.reverbPreset] || REVERB_PRESETS.forest;
   const reverbGain = engine.getEffectiveReverbSendGain();
-  const tailSec = reverbGain > 0 ? Math.max(2.6, preset.duration + 0.8) : 2.2;
-  const totalSamples = Math.max(sampleRate, Math.ceil((songDurSec + tailSec) * sampleRate));
+  const baseTailSec = reverbGain > 0 ? Math.max(2.6, preset.duration + 0.8) : 2.2;
+  const tailSec = outroFadeSec > 0 ? Math.max(baseTailSec, outroFadeSec + 0.25) : baseTailSec;
+  const totalDurSec = introSilenceSec + songDurSec + tailSec;
+  const totalSamples = Math.max(sampleRate, Math.ceil(totalDurSec * sampleRate));
 
   let offCtx;
   try {
     offCtx = new OfflineCtx(2, totalSamples, sampleRate);
   } catch (_) {
     const fallbackRate = engine.ctx ? engine.ctx.sampleRate : 48000;
-    const fbSamples = Math.max(fallbackRate, Math.ceil((songDurSec + tailSec) * fallbackRate));
+    const fbSamples = Math.max(fallbackRate, Math.ceil(totalDurSec * fallbackRate));
     offCtx = new OfflineCtx(2, fbSamples, fallbackRate);
   }
 
@@ -218,6 +223,38 @@ export async function renderSongToStereoPcm(engine, opts = {}) {
   reverbSend.connect(reverbHpFilter);
   reverbHpFilter.connect(convolver);
   convolver.connect(subHpFilter);
+  if (bodyResonance && typeof offCtx.createDelay === 'function' && typeof offCtx.createChannelMerger === 'function') {
+    const bodySend = offCtx.createGain();
+    bodySend.gain.setValueAtTime(0.26, 0);
+    const bodyLow = offCtx.createBiquadFilter();
+    bodyLow.type = 'peaking';
+    bodyLow.frequency.setValueAtTime(215, 0);
+    bodyLow.Q.setValueAtTime(1.3, 0);
+    bodyLow.gain.setValueAtTime(3.5, 0);
+    const bodyMid = offCtx.createBiquadFilter();
+    bodyMid.type = 'peaking';
+    bodyMid.frequency.setValueAtTime(620, 0);
+    bodyMid.Q.setValueAtTime(1.5, 0);
+    bodyMid.gain.setValueAtTime(2.2, 0);
+    const delayL = offCtx.createDelay(0.1);
+    delayL.delayTime.setValueAtTime(0.016, 0);
+    const delayR = offCtx.createDelay(0.1);
+    delayR.delayTime.setValueAtTime(0.023, 0);
+    const merger = offCtx.createChannelMerger(2);
+    const bodyLp = offCtx.createBiquadFilter();
+    bodyLp.type = 'lowpass';
+    bodyLp.frequency.setValueAtTime(2200, 0);
+    bodyLp.Q.setValueAtTime(0.707, 0);
+    dryBus.connect(bodySend);
+    bodySend.connect(bodyLow);
+    bodyLow.connect(bodyMid);
+    bodyMid.connect(delayL);
+    bodyMid.connect(delayR);
+    delayL.connect(merger, 0, 0);
+    delayR.connect(merger, 0, 1);
+    merger.connect(bodyLp);
+    bodyLp.connect(subHpFilter);
+  }
   subHpFilter.connect(airExciter);
   airExciter.connect(compressor);
   compressor.connect(masterGain);
@@ -267,7 +304,7 @@ export async function renderSongToStereoPcm(engine, opts = {}) {
   });
 
   const notes = targetSong.notes;
-  const startPadSec = 0.06;
+  const startPadSec = 0.06 + introSilenceSec;
   const transpose = engine.transposeSemitones || 0;
   const maybeYield = createFrameBudgetYielder(10);
   const totalNotes = notes.length;
@@ -340,6 +377,21 @@ export async function renderSongToStereoPcm(engine, opts = {}) {
     channels.push(renderedBuffer.getChannelData(ch).slice(0));
   }
 
+  if (outroFadeSec > 0 && channels.length > 0 && channels[0].length > 1) {
+    const fadeSamples = Math.min(channels[0].length, Math.round(outroFadeSec * renderedBuffer.sampleRate));
+    if (fadeSamples > 1) {
+      const fadeStart = channels[0].length - fadeSamples;
+      for (let ch = 0; ch < channels.length; ch++) {
+        const data = channels[ch];
+        for (let i = 0; i < fadeSamples; i++) {
+          const t = i / (fadeSamples - 1);
+          const gain = 0.5 * (1 + Math.cos(Math.PI * t));
+          data[fadeStart + i] *= gain;
+        }
+      }
+    }
+  }
+
   return { channels, sampleRate: renderedBuffer.sampleRate };
 }
 
@@ -356,6 +408,9 @@ export async function renderSongToAudioBlob(engine, format = 'wav', opts = {}) {
     song: opts.song,
     sampleRate: targetRate,
     ultraMaster,
+    bodyResonance: Boolean(opts.bodyResonance),
+    introSilenceSec: opts.introSilenceSec || 0,
+    outroFadeSec: opts.outroFadeSec || 0,
     onProgress
   });
 

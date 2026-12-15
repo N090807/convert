@@ -19,6 +19,7 @@ const IDB_UI_NAME = 'sky-nightly-ui-assets';
 const IDB_UI_VERSION = 1;
 const IDB_UI_STORE = 'kv';
 const WALLPAPER_KEY = 'wallpaper';
+const INTRO_IMAGE_KEY = 'intro_wallpaper';
 
 const DEFAULT_SETTINGS = {
   viewMode: 'multi',
@@ -80,6 +81,9 @@ const DEFAULT_SETTINGS = {
   videoResolution: '1080p',
   videoFps: 30,
   videoFormat: 'mp4',
+  videoIntroSec: 2,
+  videoIntroStyle: 'slide',
+  videoOutroEnabled: true,
   fpsLimit: 60,
   perfMode: 'auto',
   experimentalMode: false,
@@ -90,6 +94,9 @@ const DEFAULT_SETTINGS = {
   expAudioMaster: false,
   expHumanizer: false,
   expTelemetryHud: false,
+  expConstellation: false,
+  expAmbientGlow: false,
+  expBodyResonance: false,
   concertTuningHz: 440,
   mobileLiteDefaultsApplied: false,
   language: 'auto',
@@ -900,6 +907,69 @@ export async function clearCustomWallpaper() {
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(IDB_UI_STORE, 'readwrite');
       tx.objectStore(IDB_UI_STORE).delete(WALLPAPER_KEY);
+      tx.oncomplete = () => {
+        db.close();
+        resolve(true);
+      };
+      tx.onerror = () => {
+        db.close();
+        reject(tx.error);
+      };
+    });
+  } catch (_) {
+    return false;
+  }
+}
+
+export async function saveCustomIntroImage(data) {
+  if (typeof indexedDB === 'undefined') return false;
+  try {
+    const db = await openUiAssetsDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_UI_STORE, 'readwrite');
+      tx.objectStore(IDB_UI_STORE).put(data, INTRO_IMAGE_KEY);
+      tx.oncomplete = () => {
+        db.close();
+        resolve(true);
+      };
+      tx.onerror = () => {
+        db.close();
+        reject(tx.error);
+      };
+    });
+  } catch (_) {
+    return false;
+  }
+}
+
+export async function loadCustomIntroImage() {
+  if (typeof indexedDB === 'undefined') return null;
+  try {
+    const db = await openUiAssetsDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_UI_STORE, 'readonly');
+      const req = tx.objectStore(IDB_UI_STORE).get(INTRO_IMAGE_KEY);
+      req.onsuccess = () => {
+        db.close();
+        resolve(req.result || null);
+      };
+      req.onerror = () => {
+        db.close();
+        reject(req.error);
+      };
+    });
+  } catch (_) {
+    return null;
+  }
+}
+
+export async function clearCustomIntroImage() {
+  if (typeof indexedDB === 'undefined') return false;
+  try {
+    const db = await openUiAssetsDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_UI_STORE, 'readwrite');
+      tx.objectStore(IDB_UI_STORE).delete(INTRO_IMAGE_KEY);
       tx.oncomplete = () => {
         db.close();
         resolve(true);

@@ -24,6 +24,7 @@ import {
 } from '../src/utils/mobileLoadGovernor.js';
 import { SkyAudioEngine, computeEnsembleGainScale } from '../src/audio/audioEngine.js';
 import { encodeWavChannels32BitFloat } from '../src/audio/wavExporter.js';
+import { fixMp4Duration, fixWebmDuration } from '../src/studio/videoContainerFixer.js';
 import {
   initI18n,
   setLanguage,
@@ -1589,4 +1590,190 @@ test('Experimental Ultra Mode: 240/MAX FPS pacer, Ultra governor (4x DPR, 256 vo
   assert.equal(snap.maxVoices, 256);
   assert.equal(snap.ultraAudioMaster, true);
   assert.equal(snap.concertTuningHz, 440);
+});
+
+test('videoContainerFixer: fixWebmDuration patches infinite Segment size and injects exact float64 Duration', () => {
+  // Synthetic WebM: EBML header + Segment(unknown 8B size) + Info(TimestampScale=1_000_000) + Tracks + Cluster(ts=12000, SimpleBlock +500)
+  const ebmlBody = new Uint8Array([0x42, 0x86, 0x81, 0x01]); // EBMLVersion = 1
+  const ebml = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x80 | ebmlBody.length, ...ebmlBody]);
+
+  // TimestampScale (0x2AD7B1) = 1_000_000 (0x0F4240, 3 bytes)
+  const infoBody = new Uint8Array([0x2a, 0xd7, 0xb1, 0x83, 0x0f, 0x42, 0x40]);
+  const info = new Uint8Array([0x15, 0x49, 0xa9, 0x66, 0x80 | infoBody.length, ...infoBody]);
+
+  // Dummy Tracks element (0x1654AE6B, size 2)
+  const tracks = new Uint8Array([0x16, 0x54, 0xae, 0x6b, 0x82, 0x00, 0x00]);
+
+  // Cluster (0x1F43B675) with Timestamp (0xE7) = 12000 (0x2EE0) and SimpleBlock (0xA3) Track=1, relTc=+500 (0x01F4), flags=0x80
+  const clusterBody = new Uint8Array([
+    0xe7, 0x82, 0x2e, 0xe0,
+    0xa3, 0x84, 0x81, 0x01, 0xf4, 0x80
+  ]);
+  const cluster = new Uint8Array([0x1f, 0x43, 0xb6, 0x75, 0x80 | clusterBody.length, ...clusterBody]);
+
+  const segHeader = new Uint8Array([
+    0x18, 0x53, 0x80, 0x67,
+    0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff // unknown/infinite size
+  ]);
+
+  const raw = new Uint8Array(ebml.length + segHeader.length + info.length + tracks.length + cluster.length);
+  let p = 0;
+  for (const part of [ebml, segHeader, info, tracks, cluster]) {
+    raw.set(part, p);
+    p += part.length;
+  }
+
+  // Case A: explicit durationMs = 12500
+  const fixedAb = fixWebmDuration(raw.buffer, 12500);
+  const fixed = new Uint8Array(fixedAb);
+  assert.equal(fixed.length, raw.length + 11, 'should splice 11-byte Duration element into Info');
+
+  // Verify Segment size is finite and equals remaining segment body length
+  const segSizePos = ebml.length + 4;
+  assert.equal(fixed[segSizePos], 0x01, 'Segment size keeps 8-byte VINT marker');
+  let segBodyLen = 0;
+  for (let i = 1; i < 8; i++) segBodyLen = segBodyLen * 256 + fixed[segSizePos + i];
+  const expectedSegBody = fixed.length - (segSizePos + 8);
+  assert.equal(segBodyLen, expectedSegBody, 'Segment size must equal exact finite byte length');
+
+  // Verify Info size grew by 11 and ends with 0x44 0x89 0x88 + float64BE(12500)
+  const infoSizePos = segSizePos + 8 + 4;
+  assert.equal(fixed[infoSizePos], 0x80 | (infoBody.length + 11));
+  const durPos = infoSizePos + 1 + infoBody.length;
+  assert.equal(fixed[durPos], 0x44);
+  assert.equal(fixed[durPos + 1], 0x89);
+  assert.equal(fixed[durPos + 2], 0x88);
+  const patchedDur = new DataView(fixedAb).getFloat64(durPos + 3, false);
+  assert.equal(patchedDur, 12500);
+
+  // Case B: durationMs = 0 -> falls back to Cluster timestamp + SimpleBlock relative timecode (12000 + 500)
+  const fixedFromCluster = fixWebmDuration(raw.buffer, 0);
+  const clusterDur = new DataView(fixedFromCluster).getFloat64(durPos + 3, false);
+  assert.equal(clusterDur, 12500);
+});
+
+test('videoContainerFixer: fixMp4Duration patches zero durations across mvhd, mvex/mehd, trak/tkhd, and mdia/mdhd', () => {
+  const makeBox = (type, payloadBytes) => {
+    const out = new Uint8Array(8 + payloadBytes.length);
+    const dv = new DataView(out.buffer);
+    dv.setUint32(0, out.length, false);
+    for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+    out.set(payloadBytes, 8);
+    return out;
+  };
+  const concat = (...arrs) => {
+    const total = arrs.reduce((s, a) => s + a.length, 0);
+    const out = new Uint8Array(total);
+    let off = 0;
+    for (const a of arrs) { out.set(a, off); off += a.length; }
+    return out;
+  };
+
+  // ftyp (minimal)
+  const ftyp = makeBox('ftyp', new Uint8Array([0x69, 0x73, 0x6f, 0x6d, 0, 0, 0, 0]));
+
+  // mvhd v0 (timescale=1000 @ +12, duration=0 @ +16)
+  const mvhdPayload = new Uint8Array(24);
+  new DataView(mvhdPayload.buffer).setUint32(12, 1000, false);
+  new DataView(mvhdPayload.buffer).setUint32(16, 0, false);
+  const mvhd = makeBox('mvhd', mvhdPayload);
+
+  // mvex -> mehd v0 (fragment_duration=0 @ +4)
+  const mehd = makeBox('mehd', new Uint8Array(8));
+  const mvex = makeBox('mvex', mehd);
+
+  // trak -> tkhd v0 (duration=0 @ +20) + mdia -> mdhd v0 (timescale=48000 @ +12, duration=0 @ +16)
+  const tkhdPayload = new Uint8Array(28);
+  const tkhd = makeBox('tkhd', tkhdPayload);
+  const mdhdPayload = new Uint8Array(24);
+  new DataView(mdhdPayload.buffer).setUint32(12, 48000, false);
+  const mdhd = makeBox('mdhd', mdhdPayload);
+  const mdia = makeBox('mdia', mdhd);
+  const trak = makeBox('trak', concat(tkhd, mdia));
+
+  const moov = makeBox('moov', concat(mvhd, mvex, trak));
+  const mp4 = concat(ftyp, moov);
+
+  const patchedAb = fixMp4Duration(mp4.buffer, 15250);
+  const dv = new DataView(patchedAb);
+
+  // Compute exact offsets of each box payload inside patchedAb
+  const moovPayloadStart = ftyp.length + 8;
+  const mvhdPayloadStart = moovPayloadStart + 8;
+  const mvexPayloadStart = moovPayloadStart + mvhd.length + 8;
+  const mehdPayloadStart = mvexPayloadStart + 8;
+  const trakPayloadStart = moovPayloadStart + mvhd.length + mvex.length + 8;
+  const tkhdPayloadStart = trakPayloadStart + 8;
+  const mdiaPayloadStart = trakPayloadStart + tkhd.length + 8;
+  const mdhdPayloadStart = mdiaPayloadStart + 8;
+
+  assert.equal(dv.getUint32(mvhdPayloadStart + 16, false), 15250, 'mvhd duration patched to 15250ms');
+  assert.equal(dv.getUint32(mehdPayloadStart + 4, false), 15250, 'mehd fragment_duration patched to 15250ms');
+  assert.equal(dv.getUint32(tkhdPayloadStart + 20, false), 15250, 'tkhd duration patched to 15250ms');
+  assert.equal(dv.getUint32(mdhdPayloadStart + 16, false), 732000, 'mdhd duration patched in 48kHz timescale (15.25*48000)');
+});
+
+test('Body Resonance toggle & Constellation + Ambient Glow board rendering work cleanly without errors', () => {
+  const eng = new SkyAudioEngine();
+  assert.equal(eng.bodyResonanceEnabled, false);
+  eng.setBodyResonanceEnabled(true);
+  assert.equal(eng.bodyResonanceEnabled, true);
+  eng.setBodyResonanceEnabled(false);
+  assert.equal(eng.bodyResonanceEnabled, false);
+
+  let quadCurveCalls = 0;
+  const mockCtx = {
+    globalAlpha: 1,
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    lineCap: 'butt',
+    lineJoin: 'miter',
+    font: '',
+    textAlign: 'left',
+    textBaseline: 'alphabetic',
+    save() {},
+    restore() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    arc() {},
+    arcTo() {},
+    quadraticCurveTo() { quadCurveCalls++; },
+    fill() {},
+    stroke() {},
+    fillRect() {},
+    clearRect() {},
+    fillText() {},
+    setLineDash() {},
+    drawImage() {}
+  };
+
+  const layer = { color: '#38bdf8', rgb: '56, 189, 248', icon: 'border', index: 0, sustainEnabled: false };
+  const notesWindow = [
+    { note: { key: 2, time: 1000, durationMs: 0, isHeld: false }, dtMs: -280, layer },
+    { note: { key: 7, time: 1180, durationMs: 0, isHeld: false }, dtMs: -100, layer },
+    { note: { key: 11, time: 1260, durationMs: 0, isHeld: false }, dtMs: -20, layer }
+  ];
+
+  renderSkyBoardToContext(mockCtx, 500, 300, {
+    notesWindow,
+    showApproach: true,
+    approachWindowMs: 500,
+    hitFadeMs: 420,
+    mergedMode: false,
+    singleLayerColor: layer.color,
+    singleLayerRgb: layer.rgb,
+    manualFlashes: new Map(),
+    liveHolds: new Map(),
+    globalSustain: true,
+    particlesEnabled: true,
+    ultraFx: true,
+    constellationEnabled: true,
+    ambientGlowEnabled: true,
+    nowPerf: 2000
+  });
+
+  assert.ok(quadCurveCalls >= 4, `expected constellation threads to draw outer+inner quadratic curves for 2 melody links, got ${quadCurveCalls}`);
 });

@@ -278,6 +278,24 @@ export class PhoneStudioController {
         btn.classList.toggle('active', btn.dataset.fmt === fmt);
       });
     }
+    if (this.el.phoneIntroDurGroup) {
+      const introSec = Number(s.videoIntroSec) || 0;
+      this.el.phoneIntroDurGroup.querySelectorAll('button[data-intro-sec]').forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.dataset.introSec) === introSec);
+      });
+    }
+    if (this.el.phoneIntroStyleWrap) {
+      this.el.phoneIntroStyleWrap.classList.toggle('hidden', (Number(s.videoIntroSec) || 0) <= 0);
+    }
+    if (this.el.phoneIntroStyleGroup) {
+      const style = s.videoIntroStyle || 'slide';
+      this.el.phoneIntroStyleGroup.querySelectorAll('button[data-intro-style]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.introStyle === style);
+      });
+    }
+    if (this.el.phoneOutroChk) {
+      this.el.phoneOutroChk.checked = s.videoOutroEnabled !== false;
+    }
   }
 
   syncAllUI() {
@@ -523,6 +541,36 @@ export class PhoneStudioController {
         const videoFormat = btn.dataset.fmt === 'webm' ? 'webm' : 'mp4';
         store.setState({ videoFormat }, 'settings:changed');
         saveSettings({ videoFormat });
+      });
+    }
+
+    if (this.el.phoneIntroDurGroup) {
+      this.el.phoneIntroDurGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-intro-sec]');
+        if (!btn) return;
+        const parsed = parseFloat(btn.dataset.introSec);
+        const videoIntroSec = parsed === 3.5 ? 3.5 : (parsed === 2 ? 2 : 0);
+        store.setState({ videoIntroSec }, 'settings:changed');
+        saveSettings({ videoIntroSec });
+      });
+    }
+
+    if (this.el.phoneIntroStyleGroup) {
+      this.el.phoneIntroStyleGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-intro-style]');
+        if (!btn) return;
+        const raw = btn.dataset.introStyle;
+        const videoIntroStyle = (raw === 'starlight' || raw === 'focus') ? raw : 'slide';
+        store.setState({ videoIntroStyle }, 'settings:changed');
+        saveSettings({ videoIntroStyle });
+      });
+    }
+
+    if (this.el.phoneOutroChk) {
+      this.el.phoneOutroChk.addEventListener('change', () => {
+        const videoOutroEnabled = Boolean(this.el.phoneOutroChk.checked);
+        store.setState({ videoOutroEnabled }, 'settings:changed');
+        saveSettings({ videoOutroEnabled });
       });
     }
 
