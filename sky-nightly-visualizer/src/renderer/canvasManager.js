@@ -12,10 +12,11 @@ export function detectMobileViewport() {
   return window.innerWidth <= 860;
 }
 
-function computeCappedDpr(mobileLite = false) {
+function computeCappedDpr(mobileLite = false, ultraDpr = false) {
   if (typeof window === 'undefined') return 1;
-  if (mobileLite) return 1;
   const raw = window.devicePixelRatio || 1;
+  if (ultraDpr) return Math.min(raw, 4);
+  if (mobileLite) return 1;
   return Math.min(raw, detectMobileViewport() ? 1.25 : 2);
 }
 
@@ -24,7 +25,8 @@ class CanvasManager {
     this.entries = new Map(); // HTMLCanvasElement -> { width, height, ctx, maxDpr, dirty, inView, lastDpr }
     this.mobileViewport = detectMobileViewport();
     this.mobileLite = false;
-    this.dpr = computeCappedDpr(false);
+    this.ultraDpr = false;
+    this.dpr = computeCappedDpr(false, false);
 
     this.observer = typeof ResizeObserver !== 'undefined'
       ? new ResizeObserver((list) => {
@@ -55,7 +57,7 @@ class CanvasManager {
     if (typeof window !== 'undefined') {
       window.addEventListener('resize', () => {
         this.mobileViewport = detectMobileViewport();
-        const nextDpr = computeCappedDpr(this.mobileLite);
+        const nextDpr = computeCappedDpr(this.mobileLite, this.ultraDpr);
         if (nextDpr !== this.dpr) {
           this.dpr = nextDpr;
           for (const entry of this.entries.values()) {
@@ -70,12 +72,22 @@ class CanvasManager {
     const next = Boolean(enabled);
     if (this.mobileLite === next) return;
     this.mobileLite = next;
-    const nextDpr = computeCappedDpr(this.mobileLite);
+    const nextDpr = computeCappedDpr(this.mobileLite, this.ultraDpr);
     if (nextDpr !== this.dpr) {
       this.dpr = nextDpr;
       for (const entry of this.entries.values()) {
         entry.dirty = true;
       }
+    }
+  }
+
+  setUltraDprMode(enabled) {
+    const next = Boolean(enabled);
+    if (this.ultraDpr === next) return;
+    this.ultraDpr = next;
+    this.dpr = computeCappedDpr(this.mobileLite, this.ultraDpr);
+    for (const entry of this.entries.values()) {
+      entry.dirty = true;
     }
   }
 
@@ -150,7 +162,8 @@ class CanvasManager {
       }
     }
 
-    const dpr = Math.min(this.dpr, entry.maxDpr || 2);
+    const effectiveMaxDpr = this.ultraDpr ? Math.max(entry.maxDpr || 2, 4) : (entry.maxDpr || 2);
+    const dpr = Math.min(this.dpr, effectiveMaxDpr);
     let resized = false;
     if (entry.dirty || entry.lastDpr !== dpr) {
       const targetW = Math.round(entry.width * dpr);
@@ -165,6 +178,8 @@ class CanvasManager {
     }
 
     entry.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    entry.ctx.imageSmoothingEnabled = true;
+    entry.ctx.imageSmoothingQuality = 'high';
     return {
       ctx: entry.ctx,
       width: entry.width,

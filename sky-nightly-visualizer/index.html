@@ -275,6 +275,8 @@
                 <svg class="ui-icon" width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-compare"></use></svg>
                 <span id="songStyleSwitchLabel" data-i18n="header.styleEnhanced">Phối: Tách bè</span>
               </button>
+              <button type="button" class="badge ultra-badge hidden" id="ultraHeaderBadge"
+                title="Chế độ Thử nghiệm (Ultra)" data-i18n-title="exp.title">ULTRA</button>
               <span class="pill hidden" id="audioStatus"></span>
             </div>
           </div>
@@ -316,7 +318,10 @@
       <canvas class="phone-spectrum-canvas" id="phoneSpectrumCanvas"></canvas>
     </div>
 
+    <div class="telemetry-hud hidden" id="telemetryHud" aria-live="off"></div>
+
     <main>
+      <canvas class="stage-spectrum-canvas hidden" id="stageSpectrumCanvas" aria-hidden="true"></canvas>
       <div class="empty-state" id="emptyState">
         <div class="empty-icon">
           <svg width="26" height="26" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-skyEmblem"></use></svg>
@@ -969,7 +974,7 @@
                 <div class="speed-num-ctrl">
                   <button type="button" class="mini-btn" id="speedStepDownBtn" title="-0.05x" aria-label="-0.05x">−</button>
                   <div class="speed-num-wrap">
-                    <input type="number" id="speedCustomInput" class="speed-num-input" min="0.25" max="2.5" step="0.05"
+                    <input type="number" id="speedCustomInput" class="speed-num-input" min="0.1" max="4" step="0.05"
                       value="1" inputmode="decimal" aria-label="Tốc độ phát" data-i18n-aria="transport.speedLabel" />
                     <span class="speed-unit">x</span>
                   </div>
@@ -979,7 +984,7 @@
                   <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-close"></use></svg>
                 </button>
               </div>
-              <input type="range" id="speedRangeSlider" min="0.25" max="2.5" step="0.05" value="1"
+              <input type="range" id="speedRangeSlider" min="0.1" max="4" step="0.05" value="1"
                 class="speed-range-slider" aria-label="Tốc độ phát" data-i18n-aria="transport.speedLabel" />
               <div class="speed-preset-grid" id="speedPresetGrid">
                 <button type="button" data-speed="0.5">0.5x</button>
@@ -1178,15 +1183,17 @@
           </span>
           <select id="languageSelect" class="popover-select" aria-label="Language" data-i18n-aria="settings.language"></select>
         </div>
-        <div class="popover-row" title="Tốc độ khung hình hiển thị (30 / 60 / 120 FPS)" data-i18n-title="settings.fpsLimitTitle">
+        <div class="popover-row" title="Tốc độ khung hình hiển thị (30 / 60 / 120 / 240 / MAX)" data-i18n-title="settings.fpsLimitTitle">
           <span class="popover-sub-label row-label-with-icon">
             <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-timer"></use></svg>
             <span data-i18n="settings.fpsLimit">Giới hạn FPS</span>
           </span>
-          <div class="seg-group seg-w-142" id="fpsLimitGroup">
+          <div class="seg-group seg-w-fps-ultra" id="fpsLimitGroup">
             <button type="button" data-fps="30">30</button>
             <button type="button" data-fps="60" class="active">60</button>
             <button type="button" data-fps="120">120</button>
+            <button type="button" data-fps="240">240</button>
+            <button type="button" data-fps="0" data-i18n="fps.max">MAX</button>
           </div>
         </div>
         <div class="popover-row" title="Tự động tối ưu chống giật lag và rè âm thanh cho điện thoại" data-i18n-title="settings.perfModeTitle">
@@ -1194,10 +1201,11 @@
             <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-bolt"></use></svg>
             <span data-i18n="settings.perfMode">Chế độ giảm tải</span>
           </span>
-          <div class="seg-group seg-w-176" id="perfModeGroup">
+          <div class="seg-group seg-w-perf-ultra" id="perfModeGroup">
             <button type="button" data-perf="auto" class="active" data-i18n="settings.perfAuto">Tự động</button>
             <button type="button" data-perf="lite" data-i18n="settings.perfLite">Siêu nhẹ</button>
             <button type="button" data-perf="full" data-i18n="settings.perfFull">Đầy đủ</button>
+            <button type="button" data-perf="ultra" data-i18n="settings.perfUltra">Ultra</button>
           </div>
         </div>
         <div class="popover-row">
@@ -1228,6 +1236,78 @@
           </span>
           <input type="checkbox" id="approachToggleChk" checked />
         </label>
+      </div>
+
+      <div class="popover-divider"></div>
+
+      <div class="popover-section experimental-card" id="experimentalCard">
+        <div class="popover-title title-with-icon experimental-title">
+          <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-bolt"></use></svg>
+          <span data-i18n="exp.title">Chế độ Thử nghiệm (Ultra)</span>
+        </div>
+        <label class="popover-toggle experimental-master-toggle" title="Mở khóa toàn bộ hiệu năng, âm thanh phòng thu, Retina 4x và xuất 4K MP4" data-i18n-title="exp.masterDesc">
+          <span class="row-label-with-icon">
+            <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-sparkleSingle"></use></svg>
+            <span data-i18n="exp.masterLabel">Bật Chế độ Thử nghiệm Ultra</span>
+          </span>
+          <input type="checkbox" id="experimentalModeChk" />
+        </label>
+        <p class="experimental-desc" data-i18n="exp.masterDesc">Nâng đồ họa Retina 4x, HDR Bloom, nền Ken Burns, 256 giọng âm thanh 4x oversampling và 4K MP4.</p>
+        <div class="exp-sub-controls hidden" id="expSubControls">
+          <label class="popover-toggle">
+            <span class="row-label-with-icon">
+              <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-sparkleSingle"></use></svg>
+              <span data-i18n="exp.hdrBloom">Hiệu ứng HDR Bloom &amp; Sóng va chạm</span>
+            </span>
+            <input type="checkbox" id="expHdrBloomChk" />
+          </label>
+          <label class="popover-toggle">
+            <span class="row-label-with-icon">
+              <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-image"></use></svg>
+              <span data-i18n="exp.bgUltra">Nền Retina 4x &amp; Ken Burns HDR</span>
+            </span>
+            <input type="checkbox" id="expBgUltraChk" />
+          </label>
+          <label class="popover-toggle">
+            <span class="row-label-with-icon">
+              <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-audioWave"></use></svg>
+              <span data-i18n="exp.stageSpectrum">Sóng nhạc trực tiếp 128 dải</span>
+            </span>
+            <input type="checkbox" id="expStageSpectrumChk" />
+          </label>
+          <label class="popover-toggle">
+            <span class="row-label-with-icon">
+              <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-sliders"></use></svg>
+              <span data-i18n="exp.audioMaster">Âm thanh Ultra (256 giọng · 96kHz/32-bit)</span>
+            </span>
+            <input type="checkbox" id="expAudioMasterChk" />
+          </label>
+          <label class="popover-toggle">
+            <span class="row-label-with-icon">
+              <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-music"></use></svg>
+              <span data-i18n="exp.humanizer">Cảm xúc tự nhiên (Micro-Humanizer)</span>
+            </span>
+            <input type="checkbox" id="expHumanizerChk" />
+          </label>
+          <label class="popover-toggle">
+            <span class="row-label-with-icon">
+              <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-eye"></use></svg>
+              <span data-i18n="exp.telemetryHud">Bảng thông số hiệu năng (HUD)</span>
+            </span>
+            <input type="checkbox" id="expTelemetryChk" />
+          </label>
+          <div class="popover-row">
+            <span class="popover-sub-label row-label-with-icon">
+              <svg class="ui-icon row-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-tuneToggle"></use></svg>
+              <span data-i18n="exp.concertTuning">Chuẩn tần số A4</span>
+            </span>
+            <div class="seg-group seg-w-142" id="concertTuningGroup">
+              <button type="button" data-hz="432">432</button>
+              <button type="button" data-hz="440" class="active">440</button>
+              <button type="button" data-hz="444">444</button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="popover-divider"></div>
@@ -1544,6 +1624,7 @@
             <button type="button" data-res="720p">720p</button>
             <button type="button" data-res="1080p" class="active">1080p</button>
             <button type="button" data-res="1440p">2K</button>
+            <button type="button" data-res="2160p">4K</button>
           </div>
         </div>
 
@@ -1552,6 +1633,15 @@
           <div class="phone-btn-row" id="phoneFpsGroup">
             <button type="button" data-fps="30" class="active">30 fps</button>
             <button type="button" data-fps="60">60 fps</button>
+            <button type="button" data-fps="120">120 fps</button>
+          </div>
+        </div>
+
+        <div class="phone-panel-group">
+          <div class="phone-panel-label" data-i18n="phone.format">Định dạng quay trực tiếp</div>
+          <div class="phone-btn-row" id="phoneFormatGroup">
+            <button type="button" data-fmt="mp4" class="active">MP4 (H.264)</button>
+            <button type="button" data-fmt="webm">WebM (VP9)</button>
           </div>
         </div>
 
@@ -1573,7 +1663,11 @@
       </button>
       <button type="button" id="phoneRecordWebmBtn" class="export-btn btn-full">
         <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-record"></use></svg>
-        <span data-i18n="phone.recordWebm">Quay video (.webm)</span>
+        <span data-i18n="phone.recordMp4">Quay trực tiếp (.mp4)</span>
+      </button>
+      <button type="button" id="phoneOfflineMp4Btn" class="export-btn ultra-export-btn btn-full">
+        <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-download"></use></svg>
+        <span data-i18n="phone.offlineMp4">Kết xuất MP4 chuẩn (0 rớt FPS)</span>
       </button>
       <button type="button" id="phoneFsBtn" class="btn-full" title="F">
         <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-fullscreen"></use></svg>
@@ -2162,7 +2256,7 @@
             <svg class="ui-icon row-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-dotsFx"></use></svg>
             <span><span data-i18n="app.density">Mật độ</span> (<span id="bgDensityVal">100%</span>)</span>
           </span>
-          <input type="range" id="bgDensitySlider" min="20" max="200" step="5" value="100" class="popover-slider" />
+          <input type="range" id="bgDensitySlider" min="20" max="300" step="5" value="100" class="popover-slider" />
         </div>
         <div class="popover-row">
           <span class="popover-sub-label row-label-with-icon">

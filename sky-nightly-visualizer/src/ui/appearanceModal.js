@@ -90,6 +90,7 @@ export class AppearanceController {
     this.starfield = starfield;
     this.actions = actions;
     this.wallpaperUrl = null;
+    this._ownedBlobUrl = null;
     this.wallpaperPosX = 50;
     this.wallpaperPosY = 50;
     this._wpLoadSeq = 0;
@@ -337,11 +338,23 @@ export class AppearanceController {
 
     // 2. User explicitly customized background mode/image: restore without resetting!
     if (s.bgSourceMode === 'custom') {
-      const savedDataUrl = await loadCustomWallpaper();
-      if (savedDataUrl) {
-        this.applyWallpaperUrl(savedDataUrl, 50, 50);
-        store.setState({ hasCustomWallpaper: true }, 'settings:changed');
-        return;
+      const savedAsset = await loadCustomWallpaper();
+      if (savedAsset) {
+        let resolvedUrl = null;
+        if (typeof savedAsset === 'string') {
+          resolvedUrl = savedAsset;
+        } else if (typeof Blob !== 'undefined' && savedAsset instanceof Blob && typeof URL !== 'undefined') {
+          if (this._ownedBlobUrl) {
+            try { URL.revokeObjectURL(this._ownedBlobUrl); } catch (_) {}
+          }
+          resolvedUrl = URL.createObjectURL(savedAsset);
+          this._ownedBlobUrl = resolvedUrl;
+        }
+        if (resolvedUrl) {
+          this.applyWallpaperUrl(resolvedUrl, 50, 50);
+          store.setState({ hasCustomWallpaper: true }, 'settings:changed');
+          return;
+        }
       }
       // Fallback if custom IndexedDB blob was cleared externally
       const fallbackBg = getBuiltinBackgroundById(s.bgBuiltinId) || BUILTIN_BACKGROUNDS[0];
@@ -676,21 +689,28 @@ export class AppearanceController {
       await taskProgress.run(
         'Tải hình nền tùy chỉnh',
         async (update) => {
-          const dataUrl = await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onprogress = (ev) => {
-              if (ev.lengthComputable && ev.total > 0) {
-                update(Math.round((ev.loaded / ev.total) * 65), `Đang đọc ${file.name}`);
-              }
-            };
-            reader.onload = () => resolve(reader.result);
-            reader.onerror = () => reject(reader.error || new Error('Không thể đọc ảnh'));
-            reader.readAsDataURL(file);
-          });
-          update(78, 'Đang lưu bộ nhớ đệm');
-          await saveCustomWallpaper(dataUrl);
-          update(94, 'Đang áp dụng hình nền');
-          this.applyWallpaperUrl(dataUrl, 50, 50);
+          update(28, 'Đang lưu ảnh gốc không nén vào bộ nhớ đệm');
+          // Store raw binary File/Blob directly in IndexedDB (zero base64 bloat, lossless 4K/8K support)
+          let url = null;
+          const savedBlobOk = await saveCustomWallpaper(file);
+          if (savedBlobOk && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+            if (this._ownedBlobUrl) {
+              try { URL.revokeObjectURL(this._ownedBlobUrl); } catch (_) {}
+            }
+            url = URL.createObjectURL(file);
+            this._ownedBlobUrl = url;
+          } else {
+            // Fallback to DataURL if Blob storage unavailable
+            url = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result);
+              reader.onerror = () => reject(reader.error || new Error('Không thể đọc ảnh'));
+              reader.readAsDataURL(file);
+            });
+            await saveCustomWallpaper(url);
+          }
+          update(90, 'Đang áp dụng hình nền');
+          this.applyWallpaperUrl(url, 50, 50);
           this.updatePatch({
             bgSourceMode: 'custom',
             hasCustomWallpaper: true,
@@ -868,11 +888,14 @@ export class AppearanceController {
     rootStyle.setProperty('--radius', `${radius}px`);
     rootStyle.setProperty('--radius-sm', `${Math.max(4, Math.round(radius * 0.65))}px`);
 
-    // Wallpaper overlay dim/blur/scale & Chroma Key safety
+    // Wallpaper overlay dim/blur/scale & Chroma Key safety + Ultra HDR / Ken Burns motion
     const wp = this.el.skyWallpaper;
+    const bgUltraActive = Boolean(s.experimentalMode && s.expBgUltra);
     if (wp) {
       const showWp = Boolean(this.wallpaperUrl && theme.showStars && s.bgSourceMode !== 'none');
       wp.classList.toggle('has-wallpaper', showWp);
+      wp.classList.toggle('ultra-bg-hdr', showWp && bgUltraActive);
+      wp.classList.toggle('ultra-ken-burns', showWp && bgUltraActive);
       const blurPx = Math.max(0, Math.min(24, Number(s.bgBlur ?? 0)));
       const dimAlpha = Math.max(0, Math.min(0.85, (Number(s.bgDim ?? 0)) / 100));
       document.documentElement.classList.toggle('has-wp-blur', blurPx > 0);
@@ -883,6 +906,7 @@ export class AppearanceController {
     }
 
     this.starfield.setTheme(theme.id);
+    this.starfield.setUltraQuality?.(bgUltraActive);
     this.starfield.setConfig({
       effect: s.bgEffect || 'stars',
       density: s.bgEffectDensity ?? 100,

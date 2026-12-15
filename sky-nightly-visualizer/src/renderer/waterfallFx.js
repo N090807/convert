@@ -9,8 +9,8 @@
 
 import { rgba } from '../config/palette.js';
 
-const PARTICLE_CAP = 24;
-const WAVE_CAP = 6;
+const PARTICLE_CAP = 160;
+const WAVE_CAP = 24;
 
 /**
  * Frame-rate-independent exponential smoothing toward target scroll position.
@@ -84,7 +84,7 @@ export class WaterfallFxPool {
     w.g = g;
     w.b = b;
 
-    const n = Math.max(1, Math.min(8, count));
+    const n = Math.max(1, Math.min(14, count));
     for (let i = 0; i < n; i++) {
       const p = this.particles[this.pCursor];
       this.pCursor = (this.pCursor + 1) % PARTICLE_CAP;
@@ -140,7 +140,7 @@ export class WaterfallFxPool {
     return dt;
   }
 
-  render(ctx) {
+  render(ctx, ultraFx = false) {
     if (this.activeCount === 0 || !ctx) return;
 
     ctx.save();
@@ -150,11 +150,11 @@ export class WaterfallFxPool {
       const t = w.life / w.maxLife;
       const eased = 1 - Math.pow(1 - t, 2.4);
       const rad = 4 + eased * w.maxRadius;
-      const alpha = (1 - t) * 0.52;
+      const alpha = (1 - t) * (ultraFx ? 0.66 : 0.52);
       ctx.beginPath();
       ctx.arc(w.x, w.y, rad, 0, Math.PI * 2);
       ctx.strokeStyle = `rgba(${w.r}, ${w.g}, ${w.b}, ${alpha.toFixed(3)})`;
-      ctx.lineWidth = Math.max(0.8, 2 * (1 - t));
+      ctx.lineWidth = Math.max(0.8, (ultraFx ? 2.6 : 2) * (1 - t));
       ctx.stroke();
     }
 
@@ -162,12 +162,29 @@ export class WaterfallFxPool {
       const p = this.particles[i];
       if (!p.active) continue;
       const t = p.life / p.maxLife;
-      const alpha = (1 - t) * (1 - t) * 0.85;
+      const alpha = (1 - t) * (1 - t) * (ultraFx ? 0.94 : 0.85);
       const r = p.size * (1 - t * 0.45);
+      if (ultraFx) {
+        const tailX = p.x - p.vx * 26;
+        const tailY = p.y - p.vy * 26;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(tailX, tailY);
+        ctx.lineCap = 'round';
+        ctx.lineWidth = Math.max(1, r * 1.15);
+        ctx.strokeStyle = `rgba(${p.r}, ${p.g}, ${p.b}, ${(alpha * 0.52).toFixed(3)})`;
+        ctx.stroke();
+      }
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
       ctx.fillStyle = `rgba(${p.r}, ${p.g}, ${p.b}, ${alpha.toFixed(3)})`;
       ctx.fill();
+      if (ultraFx && alpha > 0.35) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r * 0.5, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 255, 255, ${(alpha * 0.78).toFixed(3)})`;
+        ctx.fill();
+      }
     }
     ctx.restore();
   }

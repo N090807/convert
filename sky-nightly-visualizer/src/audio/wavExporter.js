@@ -65,6 +65,64 @@ export function encodeWavChannels16Bit(channelsData, sampleRate, onProgress = nu
   return buffer;
 }
 
+/**
+ * Pure 32-bit IEEE Float PCM WAV encoder (format tag = 3, studio DAW master, zero quantization noise).
+ * Worker & Node safe.
+ * @param {Float32Array[]} channelsData 1 or 2 mono Float32Array channel buffers.
+ * @param {number} sampleRate
+ * @param {(pct: number) => void | null} onProgress
+ * @returns {ArrayBuffer}
+ */
+export function encodeWavChannels32BitFloat(channelsData, sampleRate, onProgress = null) {
+  const numChannels = Math.max(1, Math.min(2, channelsData.length));
+  const numFrames = channelsData[0]?.length || 0;
+  const bytesPerSample = 4;
+  const blockAlign = numChannels * bytesPerSample;
+  const dataSize = numFrames * blockAlign;
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 3, true); // WAVE_FORMAT_IEEE_FLOAT
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 32, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataSize, true);
+
+  const reportEvery = 131072;
+  let lastPct = 0;
+  if (typeof onProgress === 'function') onProgress(0);
+
+  let offset = 44;
+  for (let i = 0; i < numFrames; i++) {
+    for (let ch = 0; ch < numChannels; ch++) {
+      const sample = Math.max(-1, Math.min(1, channelsData[ch][i] || 0));
+      view.setFloat32(offset, sample, true);
+      offset += 4;
+    }
+    if (typeof onProgress === 'function' && i > 0 && (i & (reportEvery - 1)) === 0) {
+      const pct = Math.min(99, Math.round((i / Math.max(1, numFrames)) * 100));
+      if (pct > lastPct) {
+        lastPct = pct;
+        onProgress(pct);
+      }
+    }
+  }
+  if (typeof onProgress === 'function') onProgress(100);
+  return buffer;
+}
+
 export function encodeAudioBufferToWav(audioBuffer) {
   const numChannels = Math.min(2, audioBuffer.numberOfChannels);
   const channels = [];
@@ -94,7 +152,11 @@ export async function renderSongToStereoPcm(engine, opts = {}) {
 
   if (onProgress) onProgress(6, 'Đang khởi tạo bộ trộn offline');
 
-  const sampleRate = engine.ctx ? engine.ctx.sampleRate : 44100;
+  const ultraMaster = Boolean(opts.ultraMaster);
+  const requestedRate = Number(opts.sampleRate);
+  const sampleRate = (Number.isFinite(requestedRate) && requestedRate >= 22050 && requestedRate <= 192000)
+    ? Math.round(requestedRate)
+    : (engine.ctx ? engine.ctx.sampleRate : 44100);
   const rate = engine.playbackRate || 1.0;
   const songDurSec = (targetSong.durationMs / 1000) / rate;
   const preset = REVERB_PRESETS[engine.reverbPreset] || REVERB_PRESETS.forest;
@@ -102,7 +164,14 @@ export async function renderSongToStereoPcm(engine, opts = {}) {
   const tailSec = reverbGain > 0 ? Math.max(2.6, preset.duration + 0.8) : 2.2;
   const totalSamples = Math.max(sampleRate, Math.ceil((songDurSec + tailSec) * sampleRate));
 
-  const offCtx = new OfflineCtx(2, totalSamples, sampleRate);
+  let offCtx;
+  try {
+    offCtx = new OfflineCtx(2, totalSamples, sampleRate);
+  } catch (_) {
+    const fallbackRate = engine.ctx ? engine.ctx.sampleRate : 48000;
+    const fbSamples = Math.max(fallbackRate, Math.ceil((songDurSec + tailSec) * fallbackRate));
+    offCtx = new OfflineCtx(2, fbSamples, fallbackRate);
+  }
 
   const reverbHpFilter = offCtx.createBiquadFilter();
   reverbHpFilter.type = 'highpass';
@@ -111,8 +180,13 @@ export async function renderSongToStereoPcm(engine, opts = {}) {
 
   const subHpFilter = offCtx.createBiquadFilter();
   subHpFilter.type = 'highpass';
-  subHpFilter.frequency.setValueAtTime(36, 0);
+  subHpFilter.frequency.setValueAtTime(ultraMaster ? 18 : 36, 0);
   subHpFilter.Q.setValueAtTime(0.707, 0);
+
+  const airExciter = offCtx.createBiquadFilter();
+  airExciter.type = 'highshelf';
+  airExciter.frequency.setValueAtTime(9500, 0);
+  airExciter.gain.setValueAtTime(ultraMaster ? 2.2 : 0, 0);
 
   const compressor = offCtx.createDynamicsCompressor();
   compressor.threshold.setValueAtTime(-11, 0);
@@ -129,7 +203,7 @@ export async function renderSongToStereoPcm(engine, opts = {}) {
 
   const softClipper = offCtx.createWaveShaper();
   softClipper.curve = createSoftClipCurve(2049, 2.0);
-  softClipper.oversample = 'none';
+  softClipper.oversample = ultraMaster ? '4x' : 'none';
 
   const dryBus = offCtx.createGain();
   dryBus.gain.setValueAtTime(0.92, 0);
@@ -138,13 +212,14 @@ export async function renderSongToStereoPcm(engine, opts = {}) {
   reverbSend.gain.setValueAtTime(reverbGain, 0);
 
   const convolver = offCtx.createConvolver();
-  convolver.buffer = createImpulseResponse(preset.duration, preset.decay, offCtx, preset.damp);
+  convolver.buffer = createImpulseResponse(preset.duration, preset.decay, offCtx, preset.damp, ultraMaster);
 
   dryBus.connect(subHpFilter);
   reverbSend.connect(reverbHpFilter);
   reverbHpFilter.connect(convolver);
   convolver.connect(subHpFilter);
-  subHpFilter.connect(compressor);
+  subHpFilter.connect(airExciter);
+  airExciter.connect(compressor);
   compressor.connect(masterGain);
   masterGain.connect(softClipPreGain);
   softClipPreGain.connect(softClipper);
@@ -273,13 +348,19 @@ export async function renderSongToAudioBlob(engine, format = 'wav', opts = {}) {
   const encodeOffThread = typeof opts.encodeOffThread === 'function' ? opts.encodeOffThread : null;
   const fmt = String(format || 'wav').toLowerCase();
 
+  const ultraMaster = Boolean(opts.ultraMaster);
+  const wav32Float = Boolean(opts.wav32Float);
+  const targetRate = opts.sampleRate || (ultraMaster ? (fmt === 'wav' && wav32Float ? 96000 : 48000) : undefined);
+
   const { channels, sampleRate } = await renderSongToStereoPcm(engine, {
     song: opts.song,
+    sampleRate: targetRate,
+    ultraMaster,
     onProgress
   });
 
   if (fmt === 'mp3') {
-    const kbps = opts.kbps || 192;
+    const kbps = opts.kbps || (ultraMaster ? 320 : 192);
     if (onProgress) onProgress(76, `Đang nén MP3 ${kbps} kbps`);
     const mapPct = onProgress ? (p) => onProgress(76 + Math.round(p * 0.24), `Đang nén MP3 ${kbps} kbps`) : null;
     const buf = encodeOffThread
@@ -299,11 +380,16 @@ export async function renderSongToAudioBlob(engine, format = 'wav', opts = {}) {
     return { blob: new Blob([buf], { type: 'audio/flac' }), ext: 'flac', mime: 'audio/flac' };
   }
 
-  if (onProgress) onProgress(76, 'Đang đóng gói WAV 16-bit');
-  const mapPct = onProgress ? (p) => onProgress(76 + Math.round(p * 0.24), 'Đang đóng gói WAV 16-bit') : null;
+  const wavLabel = wav32Float
+    ? `Đang đóng gói WAV 32-bit Float (${Math.round(sampleRate / 1000)} kHz)`
+    : 'Đang đóng gói WAV 16-bit';
+  if (onProgress) onProgress(76, wavLabel);
+  const mapPct = onProgress ? (p) => onProgress(76 + Math.round(p * 0.24), wavLabel) : null;
   const wavBuffer = encodeOffThread
     ? await encodeOffThread(channels, sampleRate, mapPct)
-    : encodeWavChannels16Bit(channels, sampleRate, mapPct);
+    : (wav32Float
+        ? encodeWavChannels32BitFloat(channels, sampleRate, mapPct)
+        : encodeWavChannels16Bit(channels, sampleRate, mapPct));
   if (onProgress) onProgress(100, 'Hoàn tất xuất WAV');
   return { blob: new Blob([wavBuffer], { type: 'audio/wav' }), ext: 'wav', mime: 'audio/wav' };
 }

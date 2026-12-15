@@ -94,6 +94,7 @@ export function renderPracticeStrip(canvas, {
   loopB = null,
   loopEnabled = false,
   fxPool = null,
+  ultraFx = false,
   perfNow = performance.now()
 }) {
   const prep = canvasManager.prepareCanvas(canvas);
@@ -248,7 +249,7 @@ export function renderPracticeStrip(canvas, {
 
   // Render strike sparks / shockwaves
   if (fxPool) {
-    fxPool.render(ctx);
+    fxPool.render(ctx, ultraFx);
   }
 
   // Subtle horizontal scroll indicator bar at very bottom if scrollable

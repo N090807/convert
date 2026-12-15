@@ -267,9 +267,15 @@ export class PhoneStudioController {
       });
     }
     if (this.el.phoneFpsGroup) {
-      const fps = s.videoFps === 60 ? '60' : '30';
+      const fps = s.videoFps === 120 ? '120' : (s.videoFps === 60 ? '60' : '30');
       this.el.phoneFpsGroup.querySelectorAll('button[data-fps]').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.fps === fps);
+      });
+    }
+    if (this.el.phoneFormatGroup) {
+      const fmt = s.videoFormat === 'webm' ? 'webm' : 'mp4';
+      this.el.phoneFormatGroup.querySelectorAll('button[data-fmt]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.fmt === fmt);
       });
     }
   }
@@ -503,9 +509,20 @@ export class PhoneStudioController {
       this.el.phoneFpsGroup.addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-fps]');
         if (!btn) return;
-        const videoFps = parseInt(btn.dataset.fps, 10) === 60 ? 60 : 30;
+        const parsed = parseInt(btn.dataset.fps, 10);
+        const videoFps = parsed === 120 ? 120 : (parsed === 60 ? 60 : 30);
         store.setState({ videoFps }, 'settings:changed');
         saveSettings({ videoFps });
+      });
+    }
+
+    if (this.el.phoneFormatGroup) {
+      this.el.phoneFormatGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-fmt]');
+        if (!btn) return;
+        const videoFormat = btn.dataset.fmt === 'webm' ? 'webm' : 'mp4';
+        store.setState({ videoFormat }, 'settings:changed');
+        saveSettings({ videoFormat });
       });
     }
 

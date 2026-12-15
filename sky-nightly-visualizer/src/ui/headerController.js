@@ -480,6 +480,45 @@ export class HeaderController {
       });
     }
 
+    if (this.el.ultraHeaderBadge) {
+      this.el.ultraHeaderBadge.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.actions.closeHeaderMenus?.();
+        this.switchSettingsTab('basic');
+        openAnimated(this.el.settingsPopover);
+        this.el.settingsMenuBtn?.setAttribute('aria-expanded', 'true');
+        positionSidebarFlyout(this.el.settingsMenuBtn, this.el.settingsPopover);
+        this.el.experimentalCard?.scrollIntoView?.({ block: 'nearest' });
+      });
+    }
+
+    if (this.el.experimentalModeChk) {
+      this.el.experimentalModeChk.addEventListener('change', () => {
+        this.actions.setExperimentalMode?.(this.el.experimentalModeChk.checked);
+      });
+    }
+
+    const bindExpSubToggle = (chk, key) => {
+      if (!chk) return;
+      chk.addEventListener('change', () => {
+        this.actions.setExperimentalOption?.(key, chk.checked);
+      });
+    };
+    bindExpSubToggle(this.el.expHdrBloomChk, 'expHdrBloom');
+    bindExpSubToggle(this.el.expBgUltraChk, 'expBgUltra');
+    bindExpSubToggle(this.el.expStageSpectrumChk, 'expStageSpectrum');
+    bindExpSubToggle(this.el.expAudioMasterChk, 'expAudioMaster');
+    bindExpSubToggle(this.el.expHumanizerChk, 'expHumanizer');
+    bindExpSubToggle(this.el.expTelemetryChk, 'expTelemetryHud');
+
+    if (this.el.concertTuningGroup) {
+      this.el.concertTuningGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-hz]');
+        if (!btn) return;
+        this.actions.setConcertTuningHz?.(parseInt(btn.dataset.hz, 10));
+      });
+    }
+
     if (this.el.themeSelect) {
       this.el.themeSelect.addEventListener('change', (e) => {
         this.actions.setTheme(e.target.value);
@@ -729,6 +768,23 @@ export class HeaderController {
       const curPerf = normalizePerfMode(s.perfMode);
       this.el.perfModeGroup.querySelectorAll('button[data-perf]').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.perf === curPerf);
+      });
+    }
+    const expOn = Boolean(s.experimentalMode);
+    if (this.el.experimentalModeChk) this.el.experimentalModeChk.checked = expOn;
+    this.el.experimentalCard?.classList.toggle('ultra-active', expOn);
+    this.el.expSubControls?.classList.toggle('hidden', !expOn);
+    this.el.ultraHeaderBadge?.classList.toggle('hidden', !expOn);
+    if (this.el.expHdrBloomChk) this.el.expHdrBloomChk.checked = Boolean(s.expHdrBloom);
+    if (this.el.expBgUltraChk) this.el.expBgUltraChk.checked = Boolean(s.expBgUltra);
+    if (this.el.expStageSpectrumChk) this.el.expStageSpectrumChk.checked = Boolean(s.expStageSpectrum);
+    if (this.el.expAudioMasterChk) this.el.expAudioMasterChk.checked = Boolean(s.expAudioMaster);
+    if (this.el.expHumanizerChk) this.el.expHumanizerChk.checked = Boolean(s.expHumanizer);
+    if (this.el.expTelemetryChk) this.el.expTelemetryChk.checked = Boolean(s.expTelemetryHud);
+    if (this.el.concertTuningGroup) {
+      const curHz = Number(s.concertTuningHz) || 440;
+      this.el.concertTuningGroup.querySelectorAll('button[data-hz]').forEach((btn) => {
+        btn.classList.toggle('active', parseInt(btn.dataset.hz, 10) === curHz);
       });
     }
     if (this.el.transposeLabel) {

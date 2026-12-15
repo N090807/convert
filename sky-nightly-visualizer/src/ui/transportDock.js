@@ -165,7 +165,7 @@ export class TransportDock {
   applyPlaybackSpeed(rawSpeed) {
     const parsed = parseFloat(rawSpeed);
     if (!Number.isFinite(parsed)) return;
-    const speed = Math.max(0.25, Math.min(2.5, Math.round(parsed * 100) / 100));
+    const speed = Math.max(0.1, Math.min(4, Math.round(parsed * 100) / 100));
     this.engine.setPlaybackRate(speed);
     store.setState({ playbackRate: speed }, 'settings:changed');
     saveSettings({ playbackRate: speed });

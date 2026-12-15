@@ -7,7 +7,7 @@
  *  - Mobile polyphony budgeting & musical voice priority scoring
  */
 
-export const PERF_MODES = ['auto', 'lite', 'full'];
+export const PERF_MODES = ['auto', 'lite', 'full', 'ultra'];
 
 export function normalizePerfMode(val) {
   const s = String(val || '').trim().toLowerCase();
@@ -69,7 +69,7 @@ export function detectDevicePerfProfile(env = null) {
 export function isLiteProfileActive(perfMode, profile = null) {
   const mode = normalizePerfMode(perfMode);
   if (mode === 'lite') return true;
-  if (mode === 'full') return false;
+  if (mode === 'full' || mode === 'ultra') return false;
   const p = profile || detectDevicePerfProfile();
   return Boolean(p.isMobile || p.tier === 'low');
 }
@@ -79,8 +79,10 @@ export function computeMobilePolyphonyBudget({
   isMobile = false,
   tier = 'high',
   speakerSafeMode = true,
-  shedLevel = 0
+  shedLevel = 0,
+  ultraAudio = false
 } = {}) {
+  if (ultraAudio) return 256;
   const shed = Math.max(0, Math.min(2, Number(shedLevel) || 0));
   if (!liteActive && !isMobile) {
     return speakerSafeMode ? 28 : 42;
@@ -123,7 +125,7 @@ export class MobilePerformanceGovernor {
   setPerfMode(mode) {
     const next = normalizePerfMode(mode);
     this.perfMode = next;
-    if (next === 'full') {
+    if (next === 'full' || next === 'ultra') {
       this.reset();
     }
     return next;
@@ -151,7 +153,7 @@ export class MobilePerformanceGovernor {
     isPlaying = false,
     isRecording = false
   }) {
-    if (isRecording || this.perfMode === 'full') {
+    if (isRecording || this.perfMode === 'full' || this.perfMode === 'ultra') {
       if (this.shedLevel !== 0 || this.overloadTicks !== 0) {
         this.reset();
       }
@@ -232,10 +234,11 @@ export class MobilePerformanceGovernor {
 
   resolveDirectives(state = {}) {
     const mode = normalizePerfMode(state.perfMode || this.perfMode);
-    const liteActive = isLiteProfileActive(mode, this.deviceProfile);
+    const ultraActive = Boolean(mode === 'ultra' || state.experimentalMode);
+    const liteActive = ultraActive ? false : isLiteProfileActive(mode, this.deviceProfile);
     const isRecording = Boolean(state.isRecording);
     const isPlaying = Boolean(state.isPlaying);
-    const shedLevel = (isRecording || mode === 'full') ? 0 : this.shedLevel;
+    const shedLevel = (isRecording || mode === 'full' || ultraActive) ? 0 : this.shedLevel;
 
     const baseBgEffect = state.bgEffect || 'none';
     const effectiveBgEffect = (shedLevel >= 1 && isPlaying) ? 'none' : baseBgEffect;
@@ -246,17 +249,18 @@ export class MobilePerformanceGovernor {
       shedLevel >= 2 && state.viewMode === 'multi' && (state.focusLayer ?? -1) < 0
     );
 
-    const timelineMinIntervalMs = isRecording
+    const timelineMinIntervalMs = (isRecording || ultraActive)
       ? 0
       : (shedLevel >= 2 ? 110 : (shedLevel === 1 ? 80 : (liteActive ? 50 : 0)));
-    const stripMinIntervalMs = isRecording
+    const stripMinIntervalMs = (isRecording || ultraActive)
       ? 0
       : (shedLevel >= 2 ? 80 : (shedLevel === 1 ? 50 : 0));
 
     return {
       liteActive,
+      ultraActive,
       shedLevel,
-      dprCap: liteActive ? 1.0 : (this.deviceProfile.isMobile ? 1.25 : 2.0),
+      dprCap: ultraActive ? 4.0 : (liteActive ? 1.0 : (this.deviceProfile.isMobile ? 1.25 : 2.0)),
       effectiveBgEffect,
       effectiveBgAudioReactive,
       effectiveParticles,

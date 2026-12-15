@@ -14,28 +14,42 @@ import { drawSpectrumBar } from '../renderer/effectsRenderer.js';
 import { store, getEffectiveViewMode } from '../state/store.js';
 import { showToast } from '../ui/toast.js';
 import { setButtonIconText } from '../ui/icons.js';
+import { taskProgress } from '../ui/taskProgress.js';
+import { exportOfflineMp4Master, isOfflineMp4Supported } from './offlineMp4Exporter.js';
 
 const CANVAS_FONT_SANS = '"Nunito", "SF Pro Rounded", "Segoe UI", system-ui, sans-serif';
 const CANVAS_FONT_MONO = '"JetBrains Mono", ui-monospace, monospace';
 
-function getDimensionsForSettings(ratio, resolutionId) {
-  const res = VIDEO_RESOLUTIONS[resolutionId] || VIDEO_RESOLUTIONS['1080p'];
-  const shortSide = res.shortSide;
-  if (ratio === '9-16') {
-    return { width: shortSide, height: Math.round((shortSide * 16) / 9), bitrate: res.bitrate };
-  }
-  if (ratio === '4-5') {
-    return { width: shortSide, height: Math.round((shortSide * 5) / 4), bitrate: res.bitrate };
-  }
-  if (ratio === '1-1') {
-    return { width: shortSide, height: shortSide, bitrate: res.bitrate };
-  }
-  return { width: Math.round((shortSide * 16) / 9), height: shortSide, bitrate: res.bitrate };
+function toEven(n) {
+  return Math.max(2, Math.round(n) & ~1);
 }
 
-function pickSupportedMimeType(preferFastCodec = false) {
+function getDimensionsForSettings(ratio, resolutionId, isUltra = false) {
+  const res = VIDEO_RESOLUTIONS[resolutionId] || VIDEO_RESOLUTIONS['1080p'];
+  const shortSide = res.shortSide;
+  const bitrate = (isUltra && res.ultraBitrate) ? res.ultraBitrate : res.bitrate;
+  if (ratio === '9-16') {
+    return { width: toEven(shortSide), height: toEven((shortSide * 16) / 9), bitrate };
+  }
+  if (ratio === '4-5') {
+    return { width: toEven(shortSide), height: toEven((shortSide * 5) / 4), bitrate };
+  }
+  if (ratio === '1-1') {
+    return { width: toEven(shortSide), height: toEven(shortSide), bitrate };
+  }
+  return { width: toEven((shortSide * 16) / 9), height: toEven(shortSide), bitrate };
+}
+
+function pickSupportedMimeType(format = 'mp4', preferFastCodec = false) {
   if (typeof MediaRecorder === 'undefined') return '';
-  const candidates = preferFastCodec
+  const mp4Candidates = [
+    'video/mp4;codecs=avc1.640034,mp4a.40.2',
+    'video/mp4;codecs=avc1.64002a,mp4a.40.2',
+    'video/mp4;codecs=av01.0.12M.08,mp4a.40.2',
+    'video/mp4;codecs=avc1,mp4a.40.2',
+    'video/mp4'
+  ];
+  const webmCandidates = preferFastCodec
     ? [
       'video/webm;codecs=vp8,opus',
       'video/webm;codecs=vp8',
@@ -50,6 +64,9 @@ function pickSupportedMimeType(preferFastCodec = false) {
       'video/webm;codecs=vp8',
       'video/webm'
     ];
+  const candidates = format === 'mp4'
+    ? [...mp4Candidates, ...webmCandidates]
+    : [...webmCandidates, ...mp4Candidates];
   for (const mime of candidates) {
     if (MediaRecorder.isTypeSupported(mime)) return mime;
   }
@@ -95,16 +112,22 @@ export class VideoRecorder {
     this.activeFps = 30;
     this.activeRatio = '9-16';
     this.videoStream = null;
-    this.freqBuf = new Uint8Array(64);
+    this.freqBuf = new Uint8Array(256);
     this._bgGradCache = { key: '', grad: null };
     this._progGradCache = { key: '', grad: null };
+    this._offlineExporting = false;
 
     this.bindEvents();
+    store.on('settings:changed', () => this.syncRecordingUI());
+    this.syncRecordingUI();
   }
 
   bindEvents() {
     if (this.el.phoneRecordWebmBtn) {
       this.el.phoneRecordWebmBtn.addEventListener('click', () => this.toggleRecording());
+    }
+    if (this.el.phoneOfflineMp4Btn) {
+      this.el.phoneOfflineMp4Btn.addEventListener('click', () => this.exportOfflineMp4());
     }
     if (this.el.freePlayRecBtn) {
       this.el.freePlayRecBtn.addEventListener('click', () => this.toggleRecording());
@@ -128,8 +151,9 @@ export class VideoRecorder {
       showToast('Hãy mở tệp Skysheet .json/.mid trước khi quay video', { type: 'warn' });
       return;
     }
+    const fmt = s.videoFormat === 'webm' ? 'webm' : 'mp4';
     if (!s.phoneStudio && !s.song.isFreePlay && typeof this.actions?.ensureStyleSelectedForAction === 'function') {
-      const picked = await this.actions.ensureStyleSelectedForAction('Quay video (.webm)');
+      const picked = await this.actions.ensureStyleSelectedForAction(`Quay video (.${fmt})`);
       if (!picked) return;
       s = store.getState();
     }
@@ -138,17 +162,24 @@ export class VideoRecorder {
       return;
     }
 
-    const targetFps = s.videoFps === 60 ? 60 : 30;
-    const preferFastCodec = targetFps <= 30 || Boolean(s.speakerSafeMode);
-    const mimeType = pickSupportedMimeType(preferFastCodec);
+    const isUltra = Boolean(s.experimentalMode);
+    const targetFps = s.videoFps === 120 ? 120 : (s.videoFps === 60 ? 60 : 30);
+    const preferFastCodec = !isUltra && (targetFps <= 30 || Boolean(s.speakerSafeMode));
+    const mimeType = pickSupportedMimeType(fmt, preferFastCodec);
     if (!mimeType) {
-      showToast('Trình duyệt không hỗ trợ định dạng video/webm', { type: 'error' });
+      showToast('Trình duyệt không hỗ trợ định dạng quay video', { type: 'error' });
       return;
     }
 
+    const isMp4 = mimeType.toLowerCase().includes('mp4');
+    const outExt = isMp4 ? 'mp4' : 'webm';
     const effectiveRatio = s.phoneStudio ? s.phoneRatio : '16-9';
-    const dims = getDimensionsForSettings(effectiveRatio, s.videoResolution);
-    const effectiveBitrate = targetFps <= 30 ? Math.round(dims.bitrate * 0.72) : dims.bitrate;
+    const dims = getDimensionsForSettings(effectiveRatio, s.videoResolution, isUltra);
+    const fpsMult = targetFps >= 120 ? 1.3 : (targetFps <= 30 ? 0.72 : 1.0);
+    const effectiveBitrate = Math.min(90_000_000, Math.round(dims.bitrate * fpsMult));
+    const audioBitrate = isUltra
+      ? 320_000
+      : (isMp4 ? 256_000 : (targetFps <= 30 ? 160_000 : 192_000));
     this.canvas.width = dims.width;
     this.canvas.height = dims.height;
     this.activeRatio = effectiveRatio;
@@ -187,7 +218,7 @@ export class VideoRecorder {
       this.mediaRecorder = new MediaRecorder(combinedStream, {
         mimeType,
         videoBitsPerSecond: effectiveBitrate,
-        audioBitsPerSecond: targetFps <= 30 ? 160_000 : 192_000
+        audioBitsPerSecond: audioBitrate
       });
     } catch (_) {
       this.mediaRecorder = new MediaRecorder(combinedStream);
@@ -198,11 +229,11 @@ export class VideoRecorder {
     };
 
     this.mediaRecorder.onstop = () => {
-      const blob = new Blob(this.chunks, { type: mimeType || 'video/webm' });
+      const blob = new Blob(this.chunks, { type: mimeType || (isMp4 ? 'video/mp4' : 'video/webm') });
       this.chunks = [];
       const curState = store.getState();
       const base = sanitizeExportBaseName(curState.song?.name, curState.sourceFileName);
-      const outName = `${base}_${this.activeRatio || curState.phoneRatio}_${curState.videoResolution}_${this.activeFps}fps.webm`;
+      const outName = `${base}_${this.activeRatio || curState.phoneRatio}_${curState.videoResolution}_${this.activeFps}fps.${outExt}`;
       triggerBlobDownload(blob, outName);
       const mb = (blob.size / (1024 * 1024)).toFixed(1);
       showToast(`Đã lưu video: ${outName} (${mb} MB)`, { duration: 4000, type: 'success' });
@@ -218,7 +249,9 @@ export class VideoRecorder {
     store.setState({ isRecording: true, recordingElapsedSec: 0 }, null);
     this.syncRecordingUI();
 
-    const codecLabel = mimeType.includes('vp8') ? 'VP8 nhẹ' : (mimeType.includes('vp9') ? 'VP9' : 'WebM');
+    const codecLabel = isMp4
+      ? (mimeType.includes('av01') ? 'MP4 AV1' : 'MP4 H.264')
+      : (mimeType.includes('vp8') ? 'VP8 nhẹ' : (mimeType.includes('vp9') ? 'VP9' : 'WebM'));
     if (s.song.isFreePlay) {
       showToast(`Đang quay Đánh tự do (${s.videoResolution} · ${targetFps}fps · ${codecLabel}) — Bấm Dừng khi xong`, 3200);
     } else {
@@ -227,6 +260,68 @@ export class VideoRecorder {
       this.engine.play();
       store.emit('playback:state', { isPlaying: true });
       showToast(`Đang quay ${s.videoResolution} · ${targetFps}fps (${codecLabel})...`, 2400);
+    }
+  }
+
+  async exportOfflineMp4() {
+    if (this._offlineExporting) return;
+    let s = store.getState();
+    if (!s.song) {
+      showToast('Hãy mở tệp Skysheet .json/.mid trước khi kết xuất MP4', { type: 'warn' });
+      return;
+    }
+    if (s.song.isFreePlay) {
+      showToast('Chế độ Đánh tự do dùng Quay trực tiếp; Kết xuất MP4 chuẩn áp dụng cho bài nhạc đã tải.', { type: 'warn' });
+      return;
+    }
+    if (!isOfflineMp4Supported()) {
+      showToast('Trình duyệt chưa hỗ trợ WebCodecs — hãy dùng Quay trực tiếp (.mp4/.webm).', { type: 'error', duration: 4200 });
+      return;
+    }
+    if (!s.phoneStudio && typeof this.actions?.ensureStyleSelectedForAction === 'function') {
+      const picked = await this.actions.ensureStyleSelectedForAction('Kết xuất MP4 chuẩn');
+      if (!picked) return;
+      s = store.getState();
+    }
+    if (s.isRecording) {
+      this.stop();
+    }
+    if (this.engine.isPlaying) {
+      this.engine.pause();
+      store.emit('playback:state', { isPlaying: false });
+    }
+
+    this._offlineExporting = true;
+    if (this.el.phoneOfflineMp4Btn) this.el.phoneOfflineMp4Btn.disabled = true;
+
+    try {
+      const resLabel = s.videoResolution === '2160p' ? '4K' : s.videoResolution;
+      const fpsLabel = s.videoFps === 120 ? 120 : (s.videoFps === 60 ? 60 : 30);
+      const result = await taskProgress.run(
+        `Kết xuất MP4 chuẩn (${resLabel} · ${fpsLabel}fps)`,
+        (update) => exportOfflineMp4Master({
+          engine: this.engine,
+          videoRecorder: this,
+          song: s.song,
+          state: s,
+          onProgress: (pct, detail) => update(pct, detail)
+        }),
+        { detail: 'Đang chuẩn bị WebCodecs...', initialPct: 3 }
+      );
+
+      const base = sanitizeExportBaseName(s.song.name, s.sourceFileName);
+      const outName = `${base}_${result.ratio}_${s.videoResolution}_${result.fps}fps_master.mp4`;
+      triggerBlobDownload(result.blob, outName);
+      const mb = (result.blob.size / (1024 * 1024)).toFixed(1);
+      showToast(
+        `Đã kết xuất MP4 chuẩn: ${outName} (${mb} MB · ${result.width}x${result.height} · ${result.codecLabel})`,
+        { type: 'success', duration: 5000 }
+      );
+    } catch (err) {
+      showToast(`Lỗi kết xuất MP4: ${err?.message || err}`, { type: 'error', duration: 4500 });
+    } finally {
+      this._offlineExporting = false;
+      if (this.el.phoneOfflineMp4Btn) this.el.phoneOfflineMp4Btn.disabled = false;
     }
   }
 
@@ -251,7 +346,8 @@ export class VideoRecorder {
   }
 
   syncRecordingUI() {
-    const { isRecording } = store.getState();
+    const { isRecording, videoFormat } = store.getState();
+    const fmtLabel = videoFormat === 'webm' ? '.webm' : '.mp4';
     if (this.el.recBadge) {
       this.el.recBadge.classList.toggle('hidden', !isRecording);
     }
@@ -259,7 +355,7 @@ export class VideoRecorder {
       setButtonIconText(
         this.el.phoneRecordWebmBtn,
         isRecording ? 'stop' : 'record',
-        isRecording ? 'Dừng & Lưu video' : 'Quay video (.webm)'
+        isRecording ? 'Dừng & Lưu video' : `Quay trực tiếp (${fmtLabel})`
       );
       this.el.phoneRecordWebmBtn.classList.toggle('recording-active', isRecording);
     }
@@ -317,15 +413,28 @@ export class VideoRecorder {
     }
     this.lastCompositePerf = perfNow;
 
-    const w = this.canvas.width;
-    const h = this.canvas.height;
+    this.drawCompositeScene(this.ctx, this.canvas.width, this.canvas.height, perfNow, nowMs, frameData, {
+      elapsedSec
+    });
+  }
+
+  drawCompositeScene(ctx, w, h, perfNow, nowMs, frameData, extraOpts = {}) {
+    const s = store.getState();
+    if (!s.song) return;
+
     const minDim = Math.min(w, h);
-    const ctx = this.ctx;
+    const tSec = perfNow * 0.001;
+    const ultraFx = Boolean(s.experimentalMode && s.expHdrBloom);
     const theme = SKY_THEMES[s.themeId] || SKY_THEMES.night;
     const fontScale = Math.max(0.75, Math.min(1.4, (Number(s.phoneFontScale) || 100) / 100));
     const boardScale = Math.max(0.8, Math.min(1.15, (Number(s.phoneBoardScale) || 100) / 100));
     const customSub = (s.phoneCustomSubtitle || '').trim();
     const multiPitch = isSongMultiPitch(s.song);
+    const lyricText = extraOpts.lyricTextOverride !== undefined ? extraOpts.lyricTextOverride : s.currentLyricText;
+    const elapsedSec = extraOpts.elapsedSec ?? Math.floor(tSec);
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
 
     // 1. Theme / Custom Background + Wallpaper + Ambient Dynamic Effects
     const bgTop = s.themeId === 'custom' ? (s.bgCustomTop || theme.bgTop) : theme.bgTop;
@@ -338,15 +447,19 @@ export class VideoRecorder {
     } else {
       ctx.fillStyle = this.getCachedBgGradient(ctx, w, h, bgTop, bgMid, bgDeep);
       ctx.fillRect(0, 0, w, h);
-      this.starfield.drawWallpaperToContext?.(ctx, w, h);
-      this.starfield.drawToContext(ctx, w, h, perfNow * 0.001);
+      this.starfield.drawWallpaperToContext?.(ctx, w, h, tSec);
+      if (extraOpts.stepDtSec > 0 && typeof this.starfield.drawEffect === 'function') {
+        this.starfield.drawEffect(ctx, w, h, tSec, extraOpts.stepDtSec);
+      } else {
+        this.starfield.drawToContext(ctx, w, h, tSec);
+      }
     }
 
     const basePadX = Math.max(14, Math.round(w * 0.04));
     const stageW = Math.min(w - 16, Math.round((w - basePadX * 2) * boardScale));
     const stageX = Math.round((w - stageW) / 2);
     let topY = Math.round(h * 0.026);
-    const lyricReserve = s.currentLyricText ? Math.round(h * 0.048 * Math.min(1.2, fontScale)) : 0;
+    const lyricReserve = lyricText ? Math.round(h * 0.048 * Math.min(1.2, fontScale)) : 0;
     const bottomReserve = (s.phoneShowProgress ? Math.round(h * 0.056) : Math.round(h * 0.026)) + lyricReserve;
     const keyLabels = getKeyboardLayout(s.keyboardLayout).labels;
 
@@ -377,10 +490,11 @@ export class VideoRecorder {
       ctx.restore();
       topY += titleSize + subSize + Math.round(titleSize * 0.56);
 
-      if (s.spectrumEnabled && this.engine.getFrequencyData(this.freqBuf)) {
-        const specW = Math.min(w * 0.54, 480);
-        const specH = Math.max(14, Math.round(h * 0.017));
-        drawSpectrumBar(ctx, this.freqBuf, (w - specW) / 2, topY, specW, specH, DEFAULT_ACCENT_RGB);
+      const activeFreq = extraOpts.freqBuf || (s.spectrumEnabled && this.engine.getFrequencyData(this.freqBuf) ? this.freqBuf : null);
+      if (s.spectrumEnabled && activeFreq) {
+        const specW = Math.min(w * 0.58, ultraFx ? 680 : 480);
+        const specH = Math.max(14, Math.round(h * (ultraFx ? 0.022 : 0.017)));
+        drawSpectrumBar(ctx, activeFreq, (w - specW) / 2, topY, specW, specH, DEFAULT_ACCENT_RGB, ultraFx);
         topY += specH + 12;
       }
     }
@@ -421,6 +535,7 @@ export class VideoRecorder {
         showKeyLabels: s.showKeyLabels,
         keyLabels,
         particlesEnabled: s.particlesEnabled,
+        ultraFx,
         nowPerf: perfNow
       });
       ctx.restore();
@@ -558,6 +673,7 @@ export class VideoRecorder {
           adaptBoardShape: s.adaptBoardShape,
           maxKeyUsed: layer.maxKeyUsed,
           particlesEnabled: s.particlesEnabled,
+          ultraFx,
           nowPerf: perfNow
         });
         ctx.restore();
@@ -587,13 +703,13 @@ export class VideoRecorder {
     }
 
     // 4. Synchronized .lrc Lyric Line (soft pill backdrop, zero shadowBlur)
-    if (s.currentLyricText) {
+    if (lyricText) {
       const lyricSize = Math.max(12, Math.round(Math.min(w * 0.031, h * 0.02) * fontScale));
       const lyricY = h - bottomReserve + Math.round(lyricReserve * 0.48);
       ctx.save();
       ctx.font = `700 ${lyricSize}px ${CANVAS_FONT_SANS}`;
       const maxLyricW = w - basePadX * 2 - 24;
-      const lineText = fitTextWithEllipsis(ctx, s.currentLyricText, maxLyricW);
+      const lineText = fitTextWithEllipsis(ctx, lyricText, maxLyricW);
       const tw = ctx.measureText(lineText).width;
       const pillPadX = Math.round(lyricSize * 0.85);
       const pillH = Math.round(lyricSize * 1.65);

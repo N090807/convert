@@ -22,7 +22,7 @@ import {
   autoSynthesizeAndAuditMidi,
   auditNotesWithMonoPcm
 } from '../audio/midiWavAudit.js';
-import { encodeWavChannels16Bit } from '../audio/wavExporter.js';
+import { encodeWavChannels16Bit, encodeWavChannels32BitFloat } from '../audio/wavExporter.js';
 import { encodeFlacChannels16Bit, encodeMp3Channels } from '../audio/audioFormatEncoders.js';
 import { encodeSongToMidiBytes } from '../audio/midiExporter.js';
 import {
@@ -83,6 +83,7 @@ function runConvertFromSession(options) {
     normalizeModulation: options.normalizeModulation !== false,
     usePedal: studioSession.usePedal,
     autoBalanceVolume: options.autoBalanceVolume !== false,
+    quantTolMs: Number.isFinite(options.quantTolMs) ? options.quantTolMs : undefined,
     enabledTrackIds,
     trackInstrumentOverrides: options.trackInstrumentOverrides || {},
     auditedNotesOverride: studioSession.auditedNotes,
@@ -442,6 +443,15 @@ async function handleOperation(op, payload, reportProgress) {
     const { channels, sampleRate } = payload;
     const wavBuffer = encodeWavChannels16Bit(channels, sampleRate, (p) => {
       reportProgress(p, 'Đang đóng gói WAV 16-bit');
+    });
+    transfer.push(wavBuffer);
+    return { data: { wavBuffer }, transfer };
+  }
+
+  if (op === 'wav:encode32f') {
+    const { channels, sampleRate } = payload;
+    const wavBuffer = encodeWavChannels32BitFloat(channels, sampleRate, (p) => {
+      reportProgress(p, 'Đang đóng gói WAV 32-bit Float');
     });
     transfer.push(wavBuffer);
     return { data: { wavBuffer }, transfer };

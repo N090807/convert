@@ -92,12 +92,15 @@ export const DEFAULT_LIVE_HOLD_MS = 1200;
 export const LAYER_VOL_MAX = 400;
 export const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5];
 
+export const CONCERT_TUNINGS = [432, 440, 444];
+
 export const REVERB_PRESETS = {
   off: { id: 'off', label: 'Tắt Reverb', duration: 1.0, decay: 3.0, damp: 0.5, defaultWet: 0 },
   prairie: { id: 'prairie', label: 'Prairie (Thoáng sáng)', duration: 1.5, decay: 3.1, damp: 0.35, defaultWet: 24 },
   forest: { id: 'forest', label: 'Hidden Forest (Ấm dịu)', duration: 2.2, decay: 2.6, damp: 0.62, defaultWet: 30 },
   valley: { id: 'valley', label: 'Valley Temple (Đại sảnh 3.8s)', duration: 3.8, decay: 1.85, damp: 0.50, defaultWet: 44 },
-  vault: { id: 'vault', label: 'Vault (Huyền ảo 4.8s)', duration: 4.8, decay: 1.45, damp: 0.45, defaultWet: 52 }
+  vault: { id: 'vault', label: 'Vault (Huyền ảo 4.8s)', duration: 4.8, decay: 1.45, damp: 0.45, defaultWet: 52 },
+  sanctuary: { id: 'sanctuary', label: 'Starlight Sanctuary (6.8s)', duration: 6.8, decay: 1.28, damp: 0.38, shimmer: true, defaultWet: 56 }
 };
 
 export const SKY_THEMES = {
@@ -211,14 +214,16 @@ export const BG_EFFECT_MODES = {
   rain: { id: 'rain', label: 'Mưa ánh sáng' },
   snow: { id: 'snow', label: 'Tuyết sao rơi' },
   orbs: { id: 'orbs', label: 'Hào quang nhịp nhạc' },
+  cosmos: { id: 'cosmos', label: 'Grand Cosmos (Đa tầng)' },
   none: { id: 'none', label: 'Tắt hiệu ứng động' }
 };
 
 export const VIDEO_RESOLUTIONS = {
-  '480p': { id: '480p', label: '480p SD', shortSide: 480, bitrate: 2_500_000 },
-  '720p': { id: '720p', label: '720p HD', shortSide: 720, bitrate: 5_000_000 },
-  '1080p': { id: '1080p', label: '1080p FHD', shortSide: 1080, bitrate: 8_000_000 },
-  '1440p': { id: '1440p', label: '1440p 2K', shortSide: 1440, bitrate: 14_000_000 }
+  '480p': { id: '480p', label: '480p SD', shortSide: 480, bitrate: 3_500_000, ultraBitrate: 6_000_000 },
+  '720p': { id: '720p', label: '720p HD', shortSide: 720, bitrate: 6_500_000, ultraBitrate: 12_000_000 },
+  '1080p': { id: '1080p', label: '1080p FHD', shortSide: 1080, bitrate: 10_000_000, ultraBitrate: 24_000_000 },
+  '1440p': { id: '1440p', label: '1440p 2K', shortSide: 1440, bitrate: 18_000_000, ultraBitrate: 45_000_000 },
+  '2160p': { id: '2160p', label: '2160p 4K', shortSide: 2160, bitrate: 40_000_000, ultraBitrate: 80_000_000 }
 };
 
 /**

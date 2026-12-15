@@ -5,7 +5,38 @@
 
 import { DEFAULT_ACCENT_RGB, rgba } from '../config/palette.js';
 
-const MAX_PARTICLES = 160;
+const MAX_PARTICLES = 480;
+const bloomSpriteCache = new Map();
+
+/**
+ * Cached 64x64 radial bloom sprite for zero-shadowBlur HDR key/arc glow blitting.
+ * Node-safe: returns null when document is unavailable.
+ */
+export function getBloomSprite(rgb = DEFAULT_ACCENT_RGB) {
+  if (typeof document === 'undefined') return null;
+  const key = rgb || DEFAULT_ACCENT_RGB;
+  const cached = bloomSpriteCache.get(key);
+  if (cached) return cached;
+  if (bloomSpriteCache.size >= 24) {
+    bloomSpriteCache.clear();
+  }
+  const size = 64;
+  const half = size * 0.5;
+  const off = document.createElement('canvas');
+  off.width = size;
+  off.height = size;
+  const octx = off.getContext('2d');
+  if (!octx) return null;
+  const grad = octx.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0, `rgba(255, 255, 255, 0.72)`);
+  grad.addColorStop(0.28, `rgba(${key}, 0.62)`);
+  grad.addColorStop(0.65, `rgba(${key}, 0.22)`);
+  grad.addColorStop(1, `rgba(${key}, 0)`);
+  octx.fillStyle = grad;
+  octx.fillRect(0, 0, size, size);
+  bloomSpriteCache.set(key, off);
+  return off;
+}
 
 export class EffectsRenderer {
   constructor() {
@@ -82,21 +113,22 @@ export class EffectsRenderer {
 /**
  * Draw symmetrical center-outward audio spectrum bars onto any 2D context.
  */
-export function drawSpectrumBar(ctx, freqData, x, y, width, height, accentRgb = DEFAULT_ACCENT_RGB) {
+export function drawSpectrumBar(ctx, freqData, x, y, width, height, accentRgb = DEFAULT_ACCENT_RGB, ultra = false) {
   if (!freqData || freqData.length === 0 || width < 20 || height < 4) return;
-  const barCount = 28; // half-side count -> mirrored 56 bars total
+  const barCount = ultra ? 64 : 28; // mirrored 128 bars in Ultra, 56 bars in normal mode
   const totalSlots = barCount * 2;
   const slotW = width / totalSlots;
-  const barW = Math.max(2, slotW * 0.62);
+  const barW = Math.max(ultra ? 1.5 : 2, slotW * (ultra ? 0.68 : 0.62));
   const cx = x + width / 2;
   const midY = y + height / 2;
+  const spanRatio = ultra ? 0.86 : 0.72;
 
   ctx.save();
   for (let i = 0; i < barCount; i++) {
-    const binIdx = Math.min(freqData.length - 1, Math.floor((i / barCount) * (freqData.length * 0.72)));
+    const binIdx = Math.min(freqData.length - 1, Math.floor((i / barCount) * (freqData.length * spanRatio)));
     const val = freqData[binIdx] / 255;
-    const h = Math.max(2, val * height * 0.92);
-    const alpha = 0.28 + val * 0.68;
+    const h = Math.max(2, val * height * (ultra ? 0.96 : 0.92));
+    const alpha = (ultra ? 0.34 : 0.28) + val * 0.66;
     ctx.fillStyle = rgba(accentRgb, alpha);
 
     const dx = i * slotW + (slotW - barW) * 0.5;
@@ -111,6 +143,17 @@ export function drawSpectrumBar(ctx, freqData, x, y, width, height, accentRgb = 
     ctx.beginPath();
     ctx.roundRect(cx - dx - barW, midY - h / 2, barW, h, radius);
     ctx.fill();
+
+    if (ultra && val > 0.14) {
+      const capYTop = midY - h * 0.5 - 2.2;
+      const capYBot = midY + h * 0.5 + 0.8;
+      const capH = Math.min(2.2, Math.max(1.2, barW * 0.65));
+      ctx.fillStyle = `rgba(255, 255, 255, ${(0.35 + val * 0.6).toFixed(3)})`;
+      ctx.fillRect(cx + dx, capYTop, barW, capH);
+      ctx.fillRect(cx - dx - barW, capYTop, barW, capH);
+      ctx.fillRect(cx + dx, capYBot, barW, capH);
+      ctx.fillRect(cx - dx - barW, capYBot, barW, capH);
+    }
   }
   ctx.restore();
 }

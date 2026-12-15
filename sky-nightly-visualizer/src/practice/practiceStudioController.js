@@ -1086,6 +1086,7 @@ export class PracticeStudioController {
     }
     this.stripLastFramePerf = perfNow;
 
+    const ultraFx = Boolean(s.experimentalMode && s.expHdrBloom);
     if (this.el.practiceStripCanvas) {
       renderPracticeStrip(this.el.practiceStripCanvas, {
         frames: this.frames,
@@ -1102,6 +1103,7 @@ export class PracticeStudioController {
         loopB: this.practiceLoopB,
         loopEnabled: this.practiceLoopEnabled,
         fxPool: this.fxPool,
+        ultraFx,
         perfNow
       });
     }
@@ -1144,6 +1146,7 @@ export class PracticeStudioController {
         nextWaitingKeys: nextHintKeys,
         practiceMode: true,
         particlesEnabled: s.particlesEnabled,
+        ultraFx,
         nowPerf: perfNow
       });
     }

@@ -271,12 +271,13 @@ export class StageNoteStripController {
       floatIdx = (rawTargetIdx - 1) + Math.max(0, Math.min(1, (nowMs - prevT) / span));
     }
 
+    const ultraFx = Boolean(state.experimentalMode && state.expHdrBloom);
     const bounds = getPracticeStripScrollBounds(this.canvas, this.frames.length);
     if (this.lastTargetIdx >= 0 && targetIdx !== this.lastTargetIdx && !this.drag) {
       this.manualScrollPx = null;
       this.velocityPx = 0;
       if (this.engine.isPlaying && state.particlesEnabled !== false) {
-        this.fxPool.spawnStrike(bounds.anchorX, bounds.height * 0.44, layer.rgb, 3, 16);
+        this.fxPool.spawnStrike(bounds.anchorX, bounds.height * 0.44, layer.rgb, ultraFx ? 10 : 3, ultraFx ? 22 : 16);
       }
     }
     this.lastTargetIdx = targetIdx;
@@ -321,6 +322,7 @@ export class StageNoteStripController {
       loopB: state.loopB,
       loopEnabled: state.loopEnabled,
       fxPool: this.fxPool,
+      ultraFx,
       perfNow
     });
   }

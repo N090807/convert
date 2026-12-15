@@ -23,6 +23,7 @@ import {
   normalizePerfMode
 } from '../src/utils/mobileLoadGovernor.js';
 import { SkyAudioEngine, computeEnsembleGainScale } from '../src/audio/audioEngine.js';
+import { encodeWavChannels32BitFloat } from '../src/audio/wavExporter.js';
 import {
   initI18n,
   setLanguage,
@@ -1483,4 +1484,109 @@ test('Multi-finger Solo (5, 6, 7, 8 & Unlimited/0) fixes falsy-0 trap, emits den
   assert.ok(peaks[8] >= 8, `poly=8 peak should be >=8, got ${peaks[8]}`);
   assert.ok(peaks[0] >= 10, `unlimited peak should be >=10, got ${peaks[0]}`);
   assert.ok(counts[3] < counts[5] && counts[5] <= counts[6] && counts[6] <= counts[7] && counts[7] <= counts[8] && counts[8] < counts[0]);
+});
+
+test('Experimental Ultra Mode: 240/MAX FPS pacer, Ultra governor (4x DPR, 256 voices), 32-bit/96kHz WAV, and Ultra Audio Engine', () => {
+  // 1. Frame Pacer: 240 FPS & Uncapped (0 / 'unlimited')
+  assert.equal(normalizeFpsLimit(240), 240);
+  assert.equal(normalizeFpsLimit(0), 0);
+  assert.equal(normalizeFpsLimit('0'), 0);
+  assert.equal(normalizeFpsLimit('unlimited'), 0);
+  const uncapped = shouldRenderFrame(100.5, 100.0, 0);
+  assert.equal(uncapped.render, true);
+  assert.equal(uncapped.nextLastPerf, 100.5);
+  const fps240Skip = shouldRenderFrame(102.0, 100.0, 240);
+  assert.equal(fps240Skip.render, false);
+  const fps240Draw = shouldRenderFrame(104.2, 100.0, 240);
+  assert.equal(fps240Draw.render, true);
+
+  // 2. Performance Governor Ultra mode & 256-voice polyphony budget
+  assert.equal(normalizePerfMode('ULTRA'), 'ultra');
+  assert.equal(computeMobilePolyphonyBudget({ ultraAudio: true, liteActive: true, tier: 'low', shedLevel: 2 }), 256);
+
+  const phone = detectDevicePerfProfile({
+    innerWidth: 390,
+    innerHeight: 844,
+    maxTouchPoints: 5,
+    hardwareConcurrency: 6,
+    deviceMemory: 6,
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)',
+    coarsePointer: true
+  });
+  assert.equal(isLiteProfileActive('ultra', phone), false);
+  const ultraGov = new MobilePerformanceGovernor(phone);
+  ultraGov.setPerfMode('ultra');
+  for (let i = 0; i < 40; i++) {
+    ultraGov.recordRenderedFrame({ perfNow: 1000 + i * 24, workMs: 20, fpsLimit: 0, isPlaying: true, isRecording: false });
+  }
+  assert.equal(ultraGov.shedLevel, 0, 'Ultra mode must never shed effects');
+  const uDir = ultraGov.resolveDirectives({
+    perfMode: 'ultra',
+    experimentalMode: true,
+    bgEffect: 'cosmos',
+    bgAudioReactive: true,
+    particlesEnabled: true,
+    viewMode: 'multi',
+    focusLayer: -1,
+    isPlaying: true,
+    isRecording: false
+  });
+  assert.equal(uDir.ultraActive, true);
+  assert.equal(uDir.dprCap, 4.0);
+  assert.equal(uDir.timelineMinIntervalMs, 0);
+  assert.equal(uDir.stripMinIntervalMs, 0);
+  assert.equal(uDir.effectiveBgEffect, 'cosmos');
+  assert.equal(uDir.effectiveParticles, true);
+
+  // 3. 32-bit IEEE Float WAV encoder (96kHz stereo roundtrip)
+  const chL = new Float32Array([0.0, 0.5, -0.75, 1.0]);
+  const chR = new Float32Array([-0.25, 0.25, 0.0, -1.0]);
+  const wavBuf = encodeWavChannels32BitFloat([chL, chR], 96000);
+  const dv = new DataView(wavBuf);
+  assert.equal(wavBuf.byteLength, 44 + 4 * 2 * 4);
+  assert.equal(dv.getUint16(20, true), 3, 'WAVE_FORMAT_IEEE_FLOAT = 3');
+  assert.equal(dv.getUint16(22, true), 2, 'stereo channels');
+  assert.equal(dv.getUint32(24, true), 96000, '96kHz sample rate');
+  assert.equal(dv.getUint16(34, true), 32, '32 bits per sample');
+  assert.ok(Math.abs(dv.getFloat32(44, true) - 0.0) < 1e-6);
+  assert.ok(Math.abs(dv.getFloat32(48, true) - (-0.25)) < 1e-6);
+  assert.ok(Math.abs(dv.getFloat32(52, true) - 0.5) < 1e-6);
+  assert.ok(Math.abs(dv.getFloat32(60, true) - (-0.75)) < 1e-6);
+
+  // 4. SkyAudioEngine Ultra Mastering (256 voices, 432/444 Hz concert pitch, 0.1-4.0x speed, ±24 transpose)
+  const eng = new SkyAudioEngine();
+  eng.setUltraAudioMaster(true);
+  assert.equal(eng.maxVoices, 256);
+
+  eng.setConcertTuningHz(432);
+  assert.equal(eng.concertTuningHz, 432);
+  assert.ok(Math.abs(eng.tuningDetuneCents - (-31.76665)) < 0.05);
+
+  eng.setConcertTuningHz(444);
+  assert.equal(eng.concertTuningHz, 444);
+  assert.ok(Math.abs(eng.tuningDetuneCents - 15.667) < 0.05);
+
+  eng.setConcertTuningHz(440);
+  assert.equal(eng.tuningDetuneCents, 0);
+
+  eng.setPlaybackRate(0.1);
+  assert.equal(eng.playbackRate, 0.1);
+  eng.setPlaybackRate(4.0);
+  assert.equal(eng.playbackRate, 4.0);
+
+  eng.setExtendedTranspose(false);
+  eng.setTranspose(20);
+  assert.equal(eng.transposeSemitones, 12);
+
+  eng.setExtendedTranspose(true);
+  eng.setTranspose(24);
+  assert.equal(eng.transposeSemitones, 24);
+  eng.setTranspose(-24);
+  assert.equal(eng.transposeSemitones, -24);
+
+  eng.setHumanizerEnabled(true);
+  const snap = eng.getTelemetrySnapshot();
+  assert.equal(snap.maxVoices, 256);
+  assert.equal(snap.ultraAudioMaster, true);
+  assert.equal(snap.concertTuningHz, 440);
 });

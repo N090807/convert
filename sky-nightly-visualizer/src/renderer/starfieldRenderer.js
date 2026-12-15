@@ -8,17 +8,19 @@ import { SKY_THEMES } from '../config/skyConstants.js';
 import { canvasManager } from './canvasManager.js';
 
 export class StarfieldRenderer {
-  constructor(canvas, count = 150) {
+  constructor(canvas, count = 260) {
     this.canvas = canvas;
     this.lastPerfSec = 0;
     this.theme = SKY_THEMES.night;
 
     this.effect = 'stars';
-    this.density = 1.0; // 0.2 .. 2.0
+    this.density = 1.0; // 0.2 .. 3.0
     this.speed = 1.0;   // 0.2 .. 2.5
     this.audioReactive = true;
     this.audioLevel = 0;
     this.accentRgb = '125, 211, 252';
+    this.ultraBg = false;
+    this._gradedWpCache = null;
 
     this.wallpaperImg = null;
     this.prevWallpaperImg = null;
@@ -41,7 +43,7 @@ export class StarfieldRenderer {
       vy: -0.005 - Math.random() * 0.009
     }));
 
-    this.petals = Array.from({ length: 72 }, () => ({
+    this.petals = Array.from({ length: 140 }, () => ({
       x: Math.random(),
       y: Math.random(),
       size: 4 + Math.random() * 6,
@@ -53,7 +55,7 @@ export class StarfieldRenderer {
       hueShift: Math.random()
     }));
 
-    this.meteors = Array.from({ length: 8 }, (_, idx) => ({
+    this.meteors = Array.from({ length: 16 }, (_, idx) => ({
       x: Math.random(),
       y: Math.random() * 0.45,
       len: 0.09 + Math.random() * 0.12,
@@ -62,7 +64,7 @@ export class StarfieldRenderer {
       maxLife: 0.9 + Math.random() * 0.7
     }));
 
-    this.rainDrops = Array.from({ length: 110 }, () => ({
+    this.rainDrops = Array.from({ length: 200 }, () => ({
       x: Math.random(),
       y: Math.random(),
       len: 14 + Math.random() * 24,
@@ -70,7 +72,7 @@ export class StarfieldRenderer {
       alpha: 0.15 + Math.random() * 0.32
     }));
 
-    this.snowFlakes = Array.from({ length: 100 }, () => ({
+    this.snowFlakes = Array.from({ length: 180 }, () => ({
       x: Math.random(),
       y: Math.random(),
       r: 1.2 + Math.random() * 2.8,
@@ -79,7 +81,7 @@ export class StarfieldRenderer {
       phase: Math.random() * Math.PI * 2
     }));
 
-    this.orbs = Array.from({ length: 18 }, (_, i) => ({
+    this.orbs = Array.from({ length: 32 }, (_, i) => ({
       x: Math.random(),
       y: Math.random(),
       r: 0.06 + Math.random() * 0.12,
@@ -154,11 +156,21 @@ export class StarfieldRenderer {
 
   setConfig({ effect, density, speed, audioReactive, accentRgb } = {}) {
     if (effect !== undefined) this.effect = effect;
-    if (density !== undefined) this.density = Math.max(0.2, Math.min(2.0, Number(density) / 100));
+    if (density !== undefined) this.density = Math.max(0.2, Math.min(3.0, Number(density) / 100));
     if (speed !== undefined) this.speed = Math.max(0.2, Math.min(2.5, Number(speed) / 100));
     if (audioReactive !== undefined) this.audioReactive = Boolean(audioReactive);
     if (accentRgb !== undefined) this.accentRgb = accentRgb;
     this._syncCanvasVisibility();
+  }
+
+  setUltraQuality(enabled) {
+    const next = Boolean(enabled);
+    if (this.ultraBg === next) return;
+    this.ultraBg = next;
+    this._gradedWpCache = null;
+    if (this.canvas) {
+      canvasManager.register(this.canvas, { maxDpr: next ? 4 : 1 });
+    }
   }
 
   setAudioLevel(level0to1) {
@@ -186,26 +198,94 @@ export class StarfieldRenderer {
     if (posY !== undefined && posY !== null) {
       this.wallpaperPosY = Math.max(0, Math.min(100, Number(posY)));
     }
+    this._gradedWpCache = null;
   }
 
-  _drawSingleCoverImage(ctx, img, width, height, posX, posY, alpha = 1) {
+  _getGradedWallpaperBitmap(img, targetW, targetH) {
+    if (typeof document === 'undefined' || !img) return null;
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
+    if (!iw || !ih || targetW < 8 || targetH < 8) return null;
+
+    const tw = Math.max(16, Math.min(3840, Math.round(targetW)));
+    const th = Math.max(16, Math.min(2160, Math.round(targetH)));
+    const srcTag = img.currentSrc || img.src || 'wp';
+    const key = `${srcTag}|${tw}x${th}|b${this.wallpaperBlur}|u${this.ultraBg ? 1 : 0}`;
+    if (this._gradedWpCache && this._gradedWpCache.key === key) {
+      return this._gradedWpCache.canvas;
+    }
+
+    const off = document.createElement('canvas');
+    off.width = tw;
+    off.height = th;
+    const octx = off.getContext('2d');
+    if (!octx) return null;
+
+    octx.imageSmoothingEnabled = true;
+    octx.imageSmoothingQuality = 'high';
+
+    // Progressive 2-step resampling when scaling dramatically (>1.8x or <0.5x) for crisp 4K bicubic fidelity
+    let drawSource = img;
+    const scaleRatio = Math.max(tw / iw, th / ih);
+    if (this.ultraBg && (scaleRatio > 1.8 || scaleRatio < 0.5)) {
+      const midW = Math.max(16, Math.min(3840, Math.round((iw + tw) * 0.5)));
+      const midH = Math.max(16, Math.min(2160, Math.round((ih + th) * 0.5)));
+      const midCanvas = document.createElement('canvas');
+      midCanvas.width = midW;
+      midCanvas.height = midH;
+      const mctx = midCanvas.getContext('2d');
+      if (mctx) {
+        mctx.imageSmoothingEnabled = true;
+        mctx.imageSmoothingQuality = 'high';
+        mctx.drawImage(img, 0, 0, midW, midH);
+        drawSource = midCanvas;
+      }
+    }
+
+    const filters = [];
+    if (this.wallpaperBlur > 0) filters.push(`blur(${this.wallpaperBlur}px)`);
+    if (this.ultraBg) filters.push('contrast(1.06) saturate(1.10) brightness(1.02)');
+    if (filters.length > 0 && 'filter' in octx) {
+      octx.filter = filters.join(' ');
+    }
+    octx.drawImage(drawSource, 0, 0, tw, th);
+    this._gradedWpCache = { key, canvas: off };
+    return off;
+  }
+
+  _drawSingleCoverImage(ctx, img, width, height, posX, posY, alpha = 1, tSec = 0) {
     if (!img || alpha <= 0) return;
     const iw = img.naturalWidth || img.width;
     const ih = img.naturalHeight || img.height;
     if (!iw || !ih) return;
-    const scale = Math.max(width / iw, height / ih);
+    const baseScale = Math.max(width / iw, height / ih);
+    const kbZoom = this.ultraBg ? (1.022 + 0.022 * Math.sin(tSec * 0.11)) : 1;
+    const scale = baseScale * kbZoom;
     const dw = iw * scale;
     const dh = ih * scale;
-    const dx = (width - dw) * (posX / 100);
-    const dy = (height - dh) * (posY / 100);
+    const driftX = this.ultraBg ? Math.sin(tSec * 0.07) * (dw - width) * 0.35 : 0;
+    const driftY = this.ultraBg ? Math.cos(tSec * 0.055) * (dh - height) * 0.35 : 0;
+    const dx = Math.min(0, Math.max(width - dw, (width - dw) * (posX / 100) + driftX));
+    const dy = Math.min(0, Math.max(height - dh, (height - dh) * (posY / 100) + driftY));
+
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     if (alpha < 1) ctx.globalAlpha = alpha;
-    if (this.wallpaperBlur > 0) ctx.filter = `blur(${this.wallpaperBlur}px)`;
-    ctx.drawImage(img, dx, dy, dw, dh);
+
+    const graded = (this.ultraBg || this.wallpaperBlur > 0)
+      ? this._getGradedWallpaperBitmap(img, dw, dh)
+      : null;
+    if (graded) {
+      ctx.drawImage(graded, dx, dy, dw, dh);
+    } else {
+      if (this.wallpaperBlur > 0) ctx.filter = `blur(${this.wallpaperBlur}px)`;
+      ctx.drawImage(img, dx, dy, dw, dh);
+    }
     ctx.restore();
   }
 
-  drawWallpaperToContext(ctx, width, height) {
+  drawWallpaperToContext(ctx, width, height, tSec = 0) {
     if (!this.wallpaperImg || !this.theme.showStars) return;
     let fadeT = 1;
     if (this.prevWallpaperImg && this.wallpaperFadeStartPerf > 0 && typeof performance !== 'undefined') {
@@ -221,10 +301,10 @@ export class StarfieldRenderer {
     }
 
     if (this.prevWallpaperImg && fadeT < 1) {
-      this._drawSingleCoverImage(ctx, this.prevWallpaperImg, width, height, this.prevWallpaperPosX, this.prevWallpaperPosY, 1);
-      this._drawSingleCoverImage(ctx, this.wallpaperImg, width, height, this.wallpaperPosX, this.wallpaperPosY, fadeT);
+      this._drawSingleCoverImage(ctx, this.prevWallpaperImg, width, height, this.prevWallpaperPosX, this.prevWallpaperPosY, 1, tSec);
+      this._drawSingleCoverImage(ctx, this.wallpaperImg, width, height, this.wallpaperPosX, this.wallpaperPosY, fadeT, tSec);
     } else {
-      this._drawSingleCoverImage(ctx, this.wallpaperImg, width, height, this.wallpaperPosX, this.wallpaperPosY, 1);
+      this._drawSingleCoverImage(ctx, this.wallpaperImg, width, height, this.wallpaperPosX, this.wallpaperPosY, 1, tSec);
     }
 
     if (this.wallpaperDim > 0) {
@@ -445,9 +525,45 @@ export class StarfieldRenderer {
     ctx.globalAlpha = prevAlpha;
   }
 
+  drawCosmos(ctx, width, height, tSec, dt) {
+    const beatBoost = this.audioReactive ? this.audioLevel * 0.16 : 0;
+    const ribbons = [
+      { yBase: 0.18, amp: 0.055, freq: 1.9, phase: 0.2, rgb: '52, 211, 153', alpha: 0.1 },
+      { yBase: 0.29, amp: 0.068, freq: 1.45, phase: 2.1, rgb: this.accentRgb || '56, 189, 248', alpha: 0.11 },
+      { yBase: 0.41, amp: 0.048, freq: 2.25, phase: 4.0, rgb: '192, 132, 252', alpha: 0.085 }
+    ];
+    const step = Math.max(24, width / 24);
+    for (let r = 0; r < ribbons.length; r++) {
+      const rb = ribbons[r];
+      const baseH = height * (0.14 + 0.045 * Math.min(2.2, this.density));
+      const a = Math.min(0.24, (rb.alpha + beatBoost) * Math.min(1.25, 0.72 + this.density * 0.28));
+      ctx.beginPath();
+      for (let x = 0; x <= width + step; x += step) {
+        const nx = x / width;
+        const wave = Math.sin(nx * Math.PI * rb.freq + tSec * 0.48 * this.speed + rb.phase) * height * rb.amp;
+        const y = height * rb.yBase + wave;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      for (let x = width + step; x >= -step; x -= step) {
+        const nx = x / width;
+        const wave = Math.sin(nx * Math.PI * rb.freq + tSec * 0.48 * this.speed + rb.phase) * height * rb.amp;
+        ctx.lineTo(x, height * rb.yBase + wave + baseH);
+      }
+      ctx.closePath();
+      ctx.fillStyle = `rgba(${rb.rgb}, ${a.toFixed(3)})`;
+      ctx.fill();
+    }
+    this.drawOrbs(ctx, width, height, tSec, dt);
+    this.drawMeteors(ctx, width, height, tSec, dt);
+  }
+
   drawEffect(ctx, width, height, tSec, dt) {
     if (!this.theme.showStars || this.effect === 'none') return;
     switch (this.effect) {
+      case 'cosmos':
+        this.drawCosmos(ctx, width, height, tSec, dt);
+        break;
       case 'aurora':
         this.drawAurora(ctx, width, height, tSec, dt);
         break;

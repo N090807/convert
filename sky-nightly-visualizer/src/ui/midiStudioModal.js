@@ -101,6 +101,7 @@ export class MidiStudioModal {
   }
 
   getDefaultOptions() {
+    const isExp = Boolean(store.getState().experimentalMode);
     return {
       style: this.state.style,
       mode: this.state.mode,
@@ -111,7 +112,8 @@ export class MidiStudioModal {
       softForteSplit: this.state.softForteSplit,
       normalizeModulation: this.state.normalizeModulation,
       usePedal: this.state.usePedal,
-      autoBalanceVolume: this.state.autoBalanceVolume
+      autoBalanceVolume: this.state.autoBalanceVolume,
+      quantTolMs: isExp ? 2.0 : undefined
     };
   }
 

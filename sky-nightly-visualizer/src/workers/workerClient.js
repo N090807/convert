@@ -11,7 +11,7 @@ import {
   sanitizeExportBaseName,
   stripTrailingInstrumentSuffix
 } from '../parser/skysheetExporter.js';
-import { encodeWavChannels16Bit } from '../audio/wavExporter.js';
+import { encodeWavChannels16Bit, encodeWavChannels32BitFloat } from '../audio/wavExporter.js';
 import { encodeFlacChannels16Bit, encodeMp3Channels } from '../audio/audioFormatEncoders.js';
 import {
   importSkysheetToComposerDoc,
@@ -110,6 +110,13 @@ async function runFallbackOperation(op, payload, onProgress) {
   if (op === 'wav:encode16') {
     const wavBuffer = encodeWavChannels16Bit(payload.channels, payload.sampleRate, (p) => {
       report(p, 'Đang đóng gói WAV 16-bit');
+    });
+    return { wavBuffer };
+  }
+
+  if (op === 'wav:encode32f') {
+    const wavBuffer = encodeWavChannels32BitFloat(payload.channels, payload.sampleRate, (p) => {
+      report(p, 'Đang đóng gói WAV 32-bit Float');
     });
     return { wavBuffer };
   }
@@ -284,6 +291,7 @@ async function runFallbackOperation(op, payload, onProgress) {
         normalizeModulation: options.normalizeModulation !== false,
         usePedal: fallbackSession.usePedal,
         autoBalanceVolume: options.autoBalanceVolume !== false,
+        quantTolMs: Number.isFinite(options.quantTolMs) ? options.quantTolMs : undefined,
         enabledTrackIds,
         trackInstrumentOverrides: options.trackInstrumentOverrides || {},
         auditedNotesOverride: fallbackSession.auditedNotes,
@@ -663,6 +671,17 @@ export const workerClient = {
     const transfer = copies.map((c) => c.buffer);
     const res = await runWorkerTask(
       'wav:encode16',
+      { channels: copies, sampleRate },
+      { transfer, onProgress }
+    );
+    return res.wavBuffer;
+  },
+
+  async encodeWav32Float(channels, sampleRate, onProgress = null) {
+    const copies = channels.map((ch) => (ch instanceof Float32Array ? ch.slice(0) : new Float32Array(ch)));
+    const transfer = copies.map((c) => c.buffer);
+    const res = await runWorkerTask(
+      'wav:encode32f',
       { channels: copies, sampleRate },
       { transfer, onProgress }
     );

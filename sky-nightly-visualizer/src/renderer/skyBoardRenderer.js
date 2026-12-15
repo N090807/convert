@@ -8,6 +8,7 @@
 import { DEFAULT_LIVE_HOLD_MS, KEY_SHAPES, QWERTY_LABELS } from '../config/skyConstants.js';
 import { DEFAULT_ACCENT_RGB, rgba } from '../config/palette.js';
 import { canvasManager } from './canvasManager.js';
+import { getBloomSprite } from './effectsRenderer.js';
 import { svgUse } from '../ui/dom.js';
 
 const POP_DURATION_MS = 220;
@@ -225,23 +226,23 @@ function getOrBuildStaticBoardCache(canvas, width, height, dpr, layout, mergedMo
   return offCanvas;
 }
 
-function insertNearestApproach(bucket, entry) {
-  if (bucket.length < MAX_APPROACH_RINGS_PER_KEY) {
+function insertNearestApproach(bucket, entry, maxRings = MAX_APPROACH_RINGS_PER_KEY) {
+  if (bucket.length < maxRings) {
     bucket.push(entry);
-    if (bucket.length === 2 && bucket[1].dtMs < bucket[0].dtMs) {
-      const tmp = bucket[0];
-      bucket[0] = bucket[1];
-      bucket[1] = tmp;
+    for (let i = bucket.length - 1; i > 0 && bucket[i].dtMs < bucket[i - 1].dtMs; i--) {
+      const tmp = bucket[i - 1];
+      bucket[i - 1] = bucket[i];
+      bucket[i] = tmp;
     }
     return;
   }
-  // Keep only the 2 nearest approaching rings so dense trills never spam stacked strokes
+  // Keep only the nearest approaching rings so dense trills stay crisp and bounded
   if (entry.dtMs < bucket[bucket.length - 1].dtMs) {
     bucket[bucket.length - 1] = entry;
-    if (bucket[1].dtMs < bucket[0].dtMs) {
-      const tmp = bucket[0];
-      bucket[0] = bucket[1];
-      bucket[1] = tmp;
+    for (let i = bucket.length - 1; i > 0 && bucket[i].dtMs < bucket[i - 1].dtMs; i--) {
+      const tmp = bucket[i - 1];
+      bucket[i - 1] = bucket[i];
+      bucket[i] = tmp;
     }
   }
 }
@@ -268,9 +269,12 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
     composerOverlay = null,
     practiceMode = false,
     particlesEnabled = false,
+    ultraFx = false,
     baseBlitted = false,
     nowPerf = performance.now()
   } = options;
+
+  const maxApproachRings = ultraFx ? 4 : MAX_APPROACH_RINGS_PER_KEY;
 
   const { cols, rows, keyCount } = resolveBoardGridLayout(boardShape, adaptBoardShape, maxKeyUsed, mergedMode);
   const { cell, gap, offsetX, offsetY } = computeGridMetrics(width, height, cols, rows);
@@ -312,7 +316,7 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
         apEntry.dtMs = item.dtMs;
         apEntry.layer = item.layer;
         apEntry.isHeldNote = isHeldNote;
-        insertNearestApproach(approachesBuckets[k], apEntry);
+        insertNearestApproach(approachesBuckets[k], apEntry, maxApproachRings);
       }
     } else if (item.dtMs <= 0) {
       const elapsedMs = -item.dtMs;
@@ -422,6 +426,9 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
   const waitBreath = 0.55 + 0.45 * Math.sin(nowPerf * 0.0055);
   const symLineW = Math.max(1.5, cell * 0.038);
   const symRadius = cell * 0.32;
+  let simultaneousFreshCount = 0;
+  let freshestChordAgeMs = Infinity;
+  let chordRgb = defaultRgb;
 
   for (let k = 0; k < keyCount; k++) {
     const keyHits = hitsBuckets[k];
@@ -507,8 +514,25 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
       const drawY = cy - drawCell * 0.5;
       const drawRad = radius * popScale;
 
-      // Soft flat outer glow pad behind active tiles (zero gradient / shadowBlur)
-      if (maxIntensity > 0.08) {
+      if (ultraFx && freshestStrikeMs <= 95) {
+        simultaneousFreshCount++;
+        if (freshestStrikeMs < freshestChordAgeMs) {
+          freshestChordAgeMs = freshestStrikeMs;
+          chordRgb = freshestRippleRgb;
+        }
+      }
+
+      // Soft outer bloom behind active tiles (sprite-blitted in Ultra HDR mode, flat pad normally)
+      if (ultraFx && maxIntensity > 0.05) {
+        const sprite = getBloomSprite(primaryRgb);
+        if (sprite) {
+          const bloomR = drawCell * (0.86 + 0.22 * maxIntensity);
+          const prevAlpha = ctx.globalAlpha;
+          ctx.globalAlpha = prevAlpha * Math.min(0.68, 0.52 * maxIntensity);
+          ctx.drawImage(sprite, cx - bloomR, cy - bloomR, bloomR * 2, bloomR * 2);
+          ctx.globalAlpha = prevAlpha;
+        }
+      } else if (maxIntensity > 0.08) {
         const pad = Math.max(3, cell * 0.075 * maxIntensity);
         roundRectPath(ctx, drawX - pad, drawY - pad, drawCell + pad * 2, drawCell + pad * 2, drawRad + pad * 0.7);
         ctx.fillStyle = rgba(primaryRgb, 0.2 * maxIntensity);
@@ -707,6 +731,16 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
 
           const tipX = cx + Math.cos(endAng) * arcR;
           const tipY = cy + Math.sin(endAng) * arcR;
+          if (ultraFx) {
+            const tipSprite = getBloomSprite(colRgb);
+            if (tipSprite) {
+              const tipGlowR = Math.max(7, cell * 0.17);
+              const prevA = ctx.globalAlpha;
+              ctx.globalAlpha = prevA * 0.82;
+              ctx.drawImage(tipSprite, tipX - tipGlowR, tipY - tipGlowR, tipGlowR * 2, tipGlowR * 2);
+              ctx.globalAlpha = prevA;
+            }
+          }
           ctx.beginPath();
           ctx.arc(tipX, tipY, Math.max(2.4, cell * 0.048), 0, Math.PI * 2);
           ctx.fillStyle = '#ffffff';
@@ -714,26 +748,57 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
         }
       }
 
-      // Single clean shape-matched hit ripple (gated by particlesEnabled)
+      // Shape-matched hit ripple (dual echo + 6 deterministic starlight micro-sparks in Ultra HDR mode)
       if (particlesEnabled && freshestRippleProg >= 0 && freshestRippleProg < 1 && maxIntensity > 0.02) {
-        const eased = 1 - Math.pow(1 - freshestRippleProg, 2);
-        const alpha = (1 - freshestRippleProg) * 0.55;
-        ctx.strokeStyle = rgba(freshestRippleRgb, alpha);
-        ctx.lineWidth = Math.max(1.3, cell * 0.032 * (1 - freshestRippleProg * 0.5));
-        if (keyShape === 'circle') {
-          const r = symRadius * (0.95 + eased * 0.7);
-          ctx.beginPath();
-          ctx.arc(cx, cy, r, 0, Math.PI * 2);
-          ctx.stroke();
-        } else {
-          const d = symRadius * (1.08 + eased * 0.72);
-          ctx.beginPath();
-          ctx.moveTo(cx, cy - d);
-          ctx.lineTo(cx + d, cy);
-          ctx.lineTo(cx, cy + d);
-          ctx.lineTo(cx - d, cy);
-          ctx.closePath();
-          ctx.stroke();
+        const drawRippleShape = (prog, alphaScale) => {
+          const eased = 1 - Math.pow(1 - prog, 2);
+          const alpha = (1 - prog) * alphaScale;
+          ctx.strokeStyle = rgba(freshestRippleRgb, alpha);
+          ctx.lineWidth = Math.max(1.3, cell * (ultraFx ? 0.038 : 0.032) * (1 - prog * 0.5));
+          if (keyShape === 'circle') {
+            const r = symRadius * (0.95 + eased * (ultraFx ? 0.85 : 0.7));
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.stroke();
+          } else {
+            const d = symRadius * (1.08 + eased * (ultraFx ? 0.88 : 0.72));
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - d);
+            ctx.lineTo(cx + d, cy);
+            ctx.lineTo(cx, cy + d);
+            ctx.lineTo(cx - d, cy);
+            ctx.closePath();
+            ctx.stroke();
+          }
+        };
+
+        drawRippleShape(freshestRippleProg, ultraFx ? 0.72 : 0.55);
+
+        if (ultraFx) {
+          const echoProg = freshestRippleProg - 0.18;
+          if (echoProg > 0 && echoProg < 1) {
+            drawRippleShape(echoProg, 0.45);
+          }
+          // 6 deterministic radial starlight micro-sparks (zero-GC, identical in live & offline 4K render)
+          const sparkEased = 1 - Math.pow(1 - freshestRippleProg, 2.2);
+          const sparkAlpha = (1 - freshestRippleProg) * (1 - freshestRippleProg) * 0.92;
+          if (sparkAlpha > 0.04) {
+            const baseAng = (k * 1.17) % (Math.PI * 2);
+            const maxTravel = cell * 0.68;
+            const sparkR = Math.max(1.2, cell * 0.034 * (1 - freshestRippleProg * 0.55));
+            for (let si = 0; si < 6; si++) {
+              const ang = baseAng + (si * Math.PI * 2) / 6 + (si % 2 === 0 ? 0.14 : -0.14);
+              const dist = cell * 0.24 + sparkEased * maxTravel * (0.78 + (si % 3) * 0.14);
+              const sx = cx + Math.cos(ang) * dist;
+              const sy = cy + Math.sin(ang) * dist;
+              ctx.beginPath();
+              ctx.arc(sx, sy, sparkR, 0, Math.PI * 2);
+              ctx.fillStyle = si % 2 === 0
+                ? `rgba(255, 255, 255, ${(sparkAlpha * 0.9).toFixed(3)})`
+                : rgba(freshestRippleRgb, sparkAlpha);
+              ctx.fill();
+            }
+          }
         }
       }
     }
@@ -770,6 +835,24 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
         }
       }
     }
+  }
+
+  // Ultra HDR Harmonic Chord Shockwave Aura when >= 5 keys strike simultaneously
+  if (ultraFx && particlesEnabled && simultaneousFreshCount >= 5 && freshestChordAgeMs < hitFadeMs) {
+    const chordProg = Math.max(0, Math.min(1, freshestChordAgeMs / Math.max(160, hitFadeMs * 0.9)));
+    const eased = 1 - Math.pow(1 - chordProg, 2.5);
+    const waveAlpha = (1 - chordProg) * 0.42;
+    const minSide = Math.min(width, height);
+    const boardCx = width * 0.5;
+    const boardCy = height * 0.5;
+    const ringR = minSide * (0.14 + eased * 0.46);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(boardCx, boardCy, ringR, 0, Math.PI * 2);
+    ctx.strokeStyle = rgba(chordRgb, waveAlpha);
+    ctx.lineWidth = Math.max(1.8, cell * 0.048 * (1 - chordProg * 0.55));
+    ctx.stroke();
+    ctx.restore();
   }
 }
 
