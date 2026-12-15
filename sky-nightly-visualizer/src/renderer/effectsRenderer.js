@@ -14,7 +14,9 @@ const bloomSpriteCache = new Map();
  */
 export function getBloomSprite(rgb = DEFAULT_ACCENT_RGB) {
   if (typeof document === 'undefined') return null;
-  const key = rgb || DEFAULT_ACCENT_RGB;
+  const key = Array.isArray(rgb)
+    ? `${rgb[0]}, ${rgb[1]}, ${rgb[2]}`
+    : (rgb || DEFAULT_ACCENT_RGB);
   const cached = bloomSpriteCache.get(key);
   if (cached) return cached;
   if (bloomSpriteCache.size >= 24) {
@@ -111,48 +113,67 @@ export class EffectsRenderer {
 }
 
 /**
- * Draw symmetrical center-outward audio spectrum bars onto any 2D context.
+ * Draw symmetrical center-outward audio spectrum bars with soft water-mirror reflection below.
  */
 export function drawSpectrumBar(ctx, freqData, x, y, width, height, accentRgb = DEFAULT_ACCENT_RGB, ultra = false) {
   if (!freqData || freqData.length === 0 || width < 20 || height < 4) return;
-  const barCount = ultra ? 64 : 28; // mirrored 128 bars in Ultra, 56 bars in normal mode
+  const barCount = ultra ? 64 : 32; // mirrored 128 bars in Ultra, 64 bars in normal mode
   const totalSlots = barCount * 2;
   const slotW = width / totalSlots;
   const barW = Math.max(ultra ? 1.5 : 2, slotW * (ultra ? 0.68 : 0.62));
   const cx = x + width / 2;
-  const midY = y + height / 2;
-  const spanRatio = ultra ? 0.86 : 0.72;
+  const baselineY = y + height * 0.66;
+  const maxUpperH = Math.max(2, height * 0.62);
+  const maxLowerH = Math.max(1.5, height * 0.30);
+  const spanRatio = ultra ? 0.86 : 0.74;
+  const hasRoundRect = typeof ctx.roundRect === 'function';
+
+  const fillBar = (bx, by, bw, bh, br) => {
+    ctx.beginPath();
+    if (hasRoundRect) {
+      ctx.roundRect(bx, by, bw, bh, br);
+    } else {
+      ctx.rect(bx, by, bw, bh);
+    }
+    ctx.fill();
+  };
 
   ctx.save();
+  // Subtle mirror horizon hairline
+  ctx.fillStyle = rgba(accentRgb, 0.18);
+  ctx.fillRect(x + width * 0.08, baselineY + 0.5, width * 0.84, 1);
+
   for (let i = 0; i < barCount; i++) {
     const binIdx = Math.min(freqData.length - 1, Math.floor((i / barCount) * (freqData.length * spanRatio)));
     const val = freqData[binIdx] / 255;
-    const h = Math.max(2, val * height * (ultra ? 0.96 : 0.92));
-    const alpha = (ultra ? 0.34 : 0.28) + val * 0.66;
-    ctx.fillStyle = rgba(accentRgb, alpha);
+    const upperH = Math.max(1.8, val * maxUpperH * (ultra ? 1.0 : 0.94));
+    const reflH = Math.max(1.2, val * maxLowerH);
+    const alpha = (ultra ? 0.40 : 0.34) + val * 0.60;
+    const reflAlpha = 0.10 + val * 0.20;
 
     const dx = i * slotW + (slotW - barW) * 0.5;
-    const radius = Math.min(barW / 2, h / 2);
+    const rx = cx + dx;
+    const lx = cx - dx - barW;
+    const radius = Math.min(barW / 2, upperH / 2);
 
-    // Right side
-    ctx.beginPath();
-    ctx.roundRect(cx + dx, midY - h / 2, barW, h, radius);
-    ctx.fill();
+    // Upper luminous bars (mirrored right & left)
+    ctx.fillStyle = rgba(accentRgb, alpha);
+    fillBar(rx, baselineY - upperH, barW, upperH, radius);
+    fillBar(lx, baselineY - upperH, barW, upperH, radius);
 
-    // Left mirrored side
-    ctx.beginPath();
-    ctx.roundRect(cx - dx - barW, midY - h / 2, barW, h, radius);
-    ctx.fill();
+    // Soft water-reflection bars below baseline
+    ctx.fillStyle = rgba(accentRgb, reflAlpha);
+    const reflRad = Math.min(barW / 2, reflH / 2);
+    fillBar(rx, baselineY + 1.5, barW, reflH, reflRad);
+    fillBar(lx, baselineY + 1.5, barW, reflH, reflRad);
 
-    if (ultra && val > 0.14) {
-      const capYTop = midY - h * 0.5 - 2.2;
-      const capYBot = midY + h * 0.5 + 0.8;
-      const capH = Math.min(2.2, Math.max(1.2, barW * 0.65));
-      ctx.fillStyle = `rgba(255, 255, 255, ${(0.35 + val * 0.6).toFixed(3)})`;
-      ctx.fillRect(cx + dx, capYTop, barW, capH);
-      ctx.fillRect(cx - dx - barW, capYTop, barW, capH);
-      ctx.fillRect(cx + dx, capYBot, barW, capH);
-      ctx.fillRect(cx - dx - barW, capYBot, barW, capH);
+    // Bright crown peak caps
+    if (val > 0.08) {
+      const capH = Math.min(2.4, Math.max(1.2, barW * 0.72));
+      const capY = baselineY - upperH - capH - 0.8;
+      ctx.fillStyle = rgba('255, 255, 255', (ultra ? 0.38 : 0.32) + val * 0.62);
+      ctx.fillRect(rx, capY, barW, capH);
+      ctx.fillRect(lx, capY, barW, capH);
     }
   }
   ctx.restore();

@@ -532,6 +532,7 @@ export default {
   "effect.rain": "빛의 비",
   "effect.snow": "눈",
   "effect.orbs": "빛 오브",
+  "effect.sunbeams": "햇살과 구름 안개",
   "effect.cosmos": "오로라와 유성 밤하늘",
   "effect.none": "없음",
   "kbd.yuiop": "Y U I O P / H J K L ; / N M , . /",

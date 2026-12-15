@@ -532,6 +532,7 @@ export default {
   "effect.rain": "Mưa ánh sáng",
   "effect.snow": "Tuyết rơi",
   "effect.orbs": "Vòng sáng nhịp nhạc",
+  "effect.sunbeams": "Tia nắng & Sương mây",
   "effect.cosmos": "Bầu trời cực quang & sao băng",
   "effect.none": "Tắt hiệu ứng động",
   "kbd.yuiop": "Y U I O P / H J K L ; / N M , . /",

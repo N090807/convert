@@ -170,24 +170,63 @@ function drawSkySymbol(ctx, shape, cx, cy, r, strokeStyle, fillRgba, lineWidth) 
 function drawIdleTile(ctx, x, y, cell, radius, keyShape, labelText, labelFont) {
   const cx = x + cell * 0.5;
   const cy = y + cell * 0.5;
+  const isRoot = keyShape === 'root';
+  const inset = Math.max(1.5, cell * 0.055);
+  const innerRad = Math.max(2, radius - inset);
 
+  // Translucent crystal glass base body
   roundRectPath(ctx, x, y, cell, cell, radius);
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+  ctx.fillStyle = isRoot ? 'rgba(18, 30, 58, 0.84)' : 'rgba(13, 21, 42, 0.78)';
   ctx.fill();
-  ctx.lineWidth = 1.1;
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+
+  if (isRoot) {
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.038)';
+    ctx.fill();
+  }
+
+  // Upper crystal facet sheen
+  roundRectPath(ctx, x + inset, y + inset, cell - inset * 2, cell * 0.42, innerRad);
+  ctx.fillStyle = isRoot ? 'rgba(254, 249, 195, 0.075)' : 'rgba(226, 232, 240, 0.052)';
+  ctx.fill();
+
+  // Bottom inner depth bevel
+  roundRectPath(ctx, x + inset, y + cell * 0.66, cell - inset * 2, Math.max(2, cell * 0.34 - inset), innerRad);
+  ctx.fillStyle = 'rgba(3, 7, 18, 0.28)';
+  ctx.fill();
+
+  // Outer crystal bevel border
+  roundRectPath(ctx, x, y, cell, cell, radius);
+  ctx.lineWidth = isRoot ? 1.35 : 1.1;
+  ctx.strokeStyle = isRoot ? 'rgba(186, 230, 253, 0.38)' : 'rgba(148, 163, 184, 0.24)';
   ctx.stroke();
 
-  const symColor = keyShape === 'root'
-    ? 'rgba(241, 245, 249, 0.88)'
-    : 'rgba(226, 232, 240, 0.68)';
+  // Top specular rim gleam line
+  ctx.beginPath();
+  ctx.moveTo(x + radius * 0.85, y + 1.2);
+  ctx.lineTo(x + cell - radius * 0.85, y + 1.2);
+  ctx.strokeStyle = isRoot ? 'rgba(254, 240, 138, 0.44)' : 'rgba(226, 232, 240, 0.28)';
+  ctx.lineWidth = Math.max(1, cell * 0.022);
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  if (isRoot) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, cell * 0.35, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  const symColor = isRoot
+    ? 'rgba(248, 250, 252, 0.94)'
+    : 'rgba(226, 232, 240, 0.72)';
   drawSkySymbol(ctx, keyShape, cx, cy, cell * 0.32, symColor, null, Math.max(1.5, cell * 0.038));
 
   if (labelText) {
     ctx.font = labelFont;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(241, 245, 249, 0.78)';
+    ctx.fillStyle = isRoot ? 'rgba(254, 249, 195, 0.88)' : 'rgba(241, 245, 249, 0.78)';
     ctx.fillText(labelText, cx, cy + 0.5);
   }
 }
@@ -198,7 +237,7 @@ function getOrBuildStaticBoardCache(canvas, width, height, dpr, layout, mergedMo
   const ph = Math.max(1, Math.round(height * dpr));
   const activeLabels = Array.isArray(keyLabels) && keyLabels.length > 0 ? keyLabels : QWERTY_LABELS;
   const labelsSig = showKeyLabels ? activeLabels.join('') : '0';
-  const sig = `${pw}x${ph}@${dpr}|${layout.cols}x${layout.rows}:${layout.keyCount}|${mergedMode ? 1 : 0}|${singleLayerColor || ''}|${labelsSig}`;
+  const sig = `v2crystal|${pw}x${ph}@${dpr}|${layout.cols}x${layout.rows}:${layout.keyCount}|${mergedMode ? 1 : 0}|${singleLayerColor || ''}|${labelsSig}`;
 
   let entry = staticBoardCache.get(canvas);
   if (entry && entry.sig === sig) {
@@ -278,6 +317,7 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
     practiceMode = false,
     particlesEnabled = false,
     ultraFx = false,
+    liteMode = false,
     constellationEnabled = false,
     ambientGlowEnabled = false,
     baseBlitted = false,
@@ -591,16 +631,20 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
         }
       }
 
-      // Soft outer bloom behind active tiles (sprite-blitted in Ultra HDR mode, flat pad normally)
-      if (ultraFx && maxIntensity > 0.05) {
-        const sprite = getBloomSprite(primaryRgb);
-        if (sprite) {
-          const bloomR = drawCell * (0.86 + 0.22 * maxIntensity);
-          const prevAlpha = ctx.globalAlpha;
-          ctx.globalAlpha = prevAlpha * Math.min(0.68, 0.52 * maxIntensity);
-          ctx.drawImage(sprite, cx - bloomR, cy - bloomR, bloomR * 2, bloomR * 2);
-          ctx.globalAlpha = prevAlpha;
-        }
+      // Soft outer bloom behind active tiles (sprite-blitted in normal & Ultra mode; flat pad in lite mode)
+      const bloomSprite = (!liteMode && (ultraFx ? maxIntensity > 0.05 : maxIntensity > 0.06))
+        ? getBloomSprite(primaryRgb)
+        : null;
+      if (bloomSprite && typeof ctx.drawImage === 'function') {
+        const bloomR = ultraFx
+          ? drawCell * (0.88 + 0.24 * maxIntensity)
+          : drawCell * (0.78 + 0.18 * maxIntensity);
+        const prevAlpha = ctx.globalAlpha;
+        ctx.globalAlpha = prevAlpha * (ultraFx
+          ? Math.min(0.68, 0.56 * maxIntensity)
+          : Math.min(0.46, 0.34 * maxIntensity));
+        ctx.drawImage(bloomSprite, cx - bloomR, cy - bloomR, bloomR * 2, bloomR * 2);
+        ctx.globalAlpha = prevAlpha;
       } else if (maxIntensity > 0.08) {
         const pad = Math.max(3, cell * 0.075 * maxIntensity);
         roundRectPath(ctx, drawX - pad, drawY - pad, drawCell + pad * 2, drawCell + pad * 2, drawRad + pad * 0.7);
@@ -608,14 +652,14 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
         ctx.fill();
       }
 
-      // Opaque dark base underneath when scaling over cached base tile
+      // Opaque dark crystal base underneath when scaling over cached base tile
       roundRectPath(ctx, drawX, drawY, drawCell, drawCell, drawRad);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+      ctx.fillStyle = 'rgba(13, 21, 42, 0.88)';
       ctx.fill();
 
       // Dynamic tile tint fill
       if (maxIntensity > 0.008) {
-        ctx.fillStyle = rgba(primaryRgb, (isHolding ? 0.5 : 0.44) * maxIntensity);
+        ctx.fillStyle = rgba(primaryRgb, (isHolding ? 0.52 : 0.45) * maxIntensity);
         ctx.fill();
       } else if (isCompOnset) {
         ctx.fillStyle = rgba(defaultRgb, 0.28);
@@ -629,6 +673,32 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
       } else if (isNextPreview) {
         ctx.fillStyle = 'rgba(125, 211, 252, 0.09)';
         ctx.fill();
+      }
+
+      // Active crystal inner upper refraction facet & bright top specular rim
+      if (!liteMode && maxIntensity > 0.04) {
+        const activeInset = Math.max(2, drawCell * 0.06);
+        roundRectPath(
+          ctx,
+          drawX + activeInset,
+          drawY + activeInset,
+          drawCell - activeInset * 2,
+          drawCell * 0.40,
+          Math.max(2, drawRad - activeInset)
+        );
+        ctx.fillStyle = rgba('255, 255, 255', 0.13 * maxIntensity);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(drawX + drawRad * 0.85, drawY + 1.4);
+        ctx.lineTo(drawX + drawCell - drawRad * 0.85, drawY + 1.4);
+        ctx.strokeStyle = rgba('255, 255, 255', 0.52 * maxIntensity);
+        ctx.lineWidth = Math.max(1.2, cell * 0.028);
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        // Re-establish tile outline path for border stroke below
+        roundRectPath(ctx, drawX, drawY, drawCell, drawCell, drawRad);
       }
 
       // Dynamic tile border
@@ -802,7 +872,7 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
           const tipY = cy + Math.sin(endAng) * arcR;
           if (ultraFx) {
             const tipSprite = getBloomSprite(colRgb);
-            if (tipSprite) {
+            if (tipSprite && typeof ctx.drawImage === 'function') {
               const tipGlowR = Math.max(7, cell * 0.17);
               const prevA = ctx.globalAlpha;
               ctx.globalAlpha = prevA * 0.82;
@@ -843,6 +913,46 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
 
         drawRippleShape(freshestRippleProg, ultraFx ? 0.72 : 0.55);
 
+        // 4-point starlight cross glint on fresh hits + deterministic rising starlight embers
+        if (!liteMode) {
+          if (freshestRippleProg < 0.55) {
+            const glintFade = (1 - freshestRippleProg / 0.55) * (ultraFx ? 0.55 : 0.34);
+            const armLen = symRadius * (0.6 + freshestRippleProg * 0.9);
+            const armW = Math.max(1.2, cell * 0.032) * (1 - freshestRippleProg);
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - armLen);
+            ctx.lineTo(cx + armW, cy - armW);
+            ctx.lineTo(cx + armLen, cy);
+            ctx.lineTo(cx + armW, cy + armW);
+            ctx.lineTo(cx, cy + armLen);
+            ctx.lineTo(cx - armW, cy + armW);
+            ctx.lineTo(cx - armLen, cy);
+            ctx.lineTo(cx - armW, cy - armW);
+            ctx.closePath();
+            ctx.fillStyle = rgba('255, 255, 255', glintFade);
+            ctx.fill();
+          }
+
+          const emberCount = ultraFx ? 8 : 4;
+          const emberEased = 1 - Math.pow(1 - freshestRippleProg, 1.85);
+          const emberAlpha = (1 - freshestRippleProg) * (1 - freshestRippleProg) * (ultraFx ? 0.86 : 0.68);
+          if (emberAlpha > 0.04) {
+            const emberR = Math.max(1.1, cell * 0.028 * (1 - freshestRippleProg * 0.55));
+            for (let ei = 0; ei < emberCount; ei++) {
+              const lane = (ei / Math.max(1, emberCount - 1)) - 0.5;
+              const sway = Math.sin(freshestRippleProg * 5.2 + ei * 1.9 + k) * cell * 0.09;
+              const ex = cx + lane * cell * 0.66 + sway;
+              const ey = cy - cell * (0.14 + emberEased * (0.52 + (ei % 3) * 0.16));
+              ctx.beginPath();
+              ctx.arc(ex, ey, emberR, 0, Math.PI * 2);
+              ctx.fillStyle = ei % 2 === 0
+                ? rgba('255, 255, 255', emberAlpha * 0.92)
+                : rgba(freshestRippleRgb, emberAlpha);
+              ctx.fill();
+            }
+          }
+        }
+
         if (ultraFx) {
           const echoProg = freshestRippleProg - 0.18;
           if (echoProg > 0 && echoProg < 1) {
@@ -872,7 +982,7 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
       }
     }
 
-    // Approach rings (max 2 nearest per key)
+    // Approach rings (max 2 nearest per key; dual crystal glow ring when !liteMode)
     if (showApproach && keyApproaches.length > 0) {
       const startR = cell * 0.62;
       const endR = cell * 0.34;
@@ -884,11 +994,16 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
         const alpha = (1 - ratio) * 0.82 + 0.12;
         const apRgb = ap.layer.rgb || defaultRgb;
 
-        ctx.strokeStyle = rgba(apRgb, alpha);
-        ctx.lineWidth = lineW;
-
         if (mergedMode && ap.layer.icon === 'border') {
           const s = currR * 1.65;
+          if (!liteMode) {
+            ctx.strokeStyle = rgba(apRgb, alpha * 0.24);
+            ctx.lineWidth = lineW * 2.3;
+            roundRectPath(ctx, cx - s * 0.5, cy - s * 0.5, s, s, s * 0.24);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = rgba(apRgb, alpha);
+          ctx.lineWidth = lineW;
           roundRectPath(ctx, cx - s * 0.5, cy - s * 0.5, s, s, s * 0.24);
           ctx.stroke();
           continue;
@@ -896,6 +1011,15 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
         if (mergedMode && ap.layer.icon === 'line') {
           ctx.setLineDash(DASH_LINE_ICON);
         }
+        if (!liteMode) {
+          ctx.strokeStyle = rgba(apRgb, alpha * 0.24);
+          ctx.lineWidth = lineW * 2.3;
+          ctx.beginPath();
+          ctx.arc(cx, cy, currR, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = rgba(apRgb, alpha);
+        ctx.lineWidth = lineW;
         ctx.beginPath();
         ctx.arc(cx, cy, currR, 0, Math.PI * 2);
         ctx.stroke();
@@ -909,7 +1033,7 @@ export function renderSkyBoardToContext(ctx, width, height, options) {
   // Ambient Glow Aura synced to dominant active instrument color
   if (ambientGlowEnabled && boardMaxIntensity > 0.04) {
     const auraSprite = getBloomSprite(boardDominantRgb);
-    if (auraSprite) {
+    if (auraSprite && typeof ctx.drawImage === 'function') {
       const auraR = Math.max(width, height) * 0.56;
       const prevA = ctx.globalAlpha;
       ctx.globalAlpha = prevA * Math.min(0.16, 0.16 * boardMaxIntensity);

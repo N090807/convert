@@ -1223,6 +1223,7 @@ export class VideoRecorder {
         keyLabels,
         particlesEnabled: s.particlesEnabled,
         ultraFx,
+        liteMode: false,
         constellationEnabled,
         ambientGlowEnabled,
         nowPerf: perfNow
@@ -1363,6 +1364,7 @@ export class VideoRecorder {
           maxKeyUsed: layer.maxKeyUsed,
           particlesEnabled: s.particlesEnabled,
           ultraFx,
+          liteMode: false,
           constellationEnabled,
           ambientGlowEnabled,
           nowPerf: perfNow
@@ -1547,8 +1549,23 @@ export class VideoRecorder {
   drawCardContainer(ctx, x, y, w, h, borderColor, glowing, refDim = 600) {
     const radius = Math.max(12, Math.min(24, Math.round(refDim * 0.032)));
     ctx.save();
-    ctx.fillStyle = glowing ? 'rgba(20, 31, 58, 0.88)' : 'rgba(12, 20, 42, 0.74)';
+    ctx.fillStyle = glowing ? 'rgba(18, 29, 56, 0.88)' : 'rgba(11, 19, 40, 0.76)';
     this.fillRoundRect(ctx, x, y, w, h, radius);
+
+    // Subtle bottom inner depth shading
+    const depthH = Math.max(8, Math.round(h * 0.14));
+    ctx.fillStyle = 'rgba(2, 6, 18, 0.24)';
+    this.fillRoundRect(ctx, x + 2, y + h - depthH - 1, Math.max(4, w - 4), depthH, Math.max(4, radius - 2));
+
+    // Top crystal specular inner rim highlight matching web glass cards
+    ctx.beginPath();
+    ctx.moveTo(x + radius * 0.85, y + 1.5);
+    ctx.lineTo(x + w - radius * 0.85, y + 1.5);
+    ctx.strokeStyle = glowing ? 'rgba(255, 255, 255, 0.28)' : 'rgba(226, 232, 240, 0.14)';
+    ctx.lineWidth = glowing ? 1.5 : 1;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
     if (glowing) {
       // Fast alpha outer halo (zero ctx.shadowBlur CPU stall)
       const prevAlpha = ctx.globalAlpha;

@@ -532,6 +532,7 @@ export default {
   "effect.rain": "Light Rain",
   "effect.snow": "Snow",
   "effect.orbs": "Ambient Orbs",
+  "effect.sunbeams": "Sunbeams & Cloud Mist",
   "effect.cosmos": "Aurora & Meteor Sky",
   "effect.none": "None",
   "kbd.yuiop": "Y U I O P / H J K L ; / N M , . /",

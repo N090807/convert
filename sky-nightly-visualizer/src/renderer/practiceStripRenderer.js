@@ -9,6 +9,7 @@
  */
 
 import { canvasManager } from './canvasManager.js';
+import { KEY_SHAPES } from '../config/skyConstants.js';
 import { DEFAULT_ACCENT_RGB, rgba } from '../config/palette.js';
 import { drawLivingStrikeBar } from './waterfallFx.js';
 import { t } from '../i18n/index.js';
@@ -153,15 +154,23 @@ export function renderPracticeStrip(canvas, {
       ctx.fillRect(x - GAP * 0.5, y - 3, m.stride, 2);
     }
 
-    // Airy translucent frame card
+    // Airy translucent crystal frame card
     ctx.save();
     roundRectPath(ctx, x, y, m.cellW, m.cellH, 10);
     if (isTarget) {
-      const pulse = 0.2 + 0.06 * Math.sin(perfNow * 0.007);
+      const pulse = 0.22 + 0.06 * Math.sin(perfNow * 0.007);
       ctx.fillStyle = rgba(rgb, pulse);
       ctx.fill();
-      ctx.strokeStyle = rgba(rgb, 0.94);
+      ctx.strokeStyle = rgba(rgb, 0.96);
       ctx.lineWidth = 1.9;
+      ctx.stroke();
+      // Top crystal specular highlight line on active target card
+      ctx.beginPath();
+      ctx.moveTo(x + 9, y + 1.2);
+      ctx.lineTo(x + m.cellW - 9, y + 1.2);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
+      ctx.lineWidth = 1.2;
+      ctx.lineCap = 'round';
       ctx.stroke();
     } else if (isPast) {
       ctx.fillStyle = 'rgba(15, 23, 44, 0.18)';
@@ -170,9 +179,16 @@ export function renderPracticeStrip(canvas, {
       ctx.lineWidth = 1;
       ctx.stroke();
     } else {
-      ctx.fillStyle = 'rgba(15, 23, 44, 0.44)';
+      ctx.fillStyle = 'rgba(15, 23, 44, 0.46)';
       ctx.fill();
-      ctx.strokeStyle = inLoop ? rgba(LOOP_GOLD_RGB, 0.36) : 'rgba(148, 163, 184, 0.22)';
+      ctx.strokeStyle = inLoop ? rgba(LOOP_GOLD_RGB, 0.36) : 'rgba(148, 163, 184, 0.24)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      // Subtle top rim gleam on upcoming chord cards
+      ctx.beginPath();
+      ctx.moveTo(x + 9, y + 1);
+      ctx.lineTo(x + m.cellW - 9, y + 1);
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.16)';
       ctx.lineWidth = 1;
       ctx.stroke();
     }
@@ -196,14 +212,36 @@ export function renderPracticeStrip(canvas, {
 
       ctx.save();
       if (isHit) {
+        const kShape = KEY_SHAPES[k % KEY_SHAPES.length];
         if (isTarget) {
-          roundRectPath(ctx, gx - sqSize * 0.78, gy - sqSize * 0.78, sqSize * 1.56, sqSize * 1.56, Math.max(3, sqSize * 0.42));
-          ctx.fillStyle = rgba(rgb, 0.24);
+          roundRectPath(ctx, gx - sqSize * 0.8, gy - sqSize * 0.8, sqSize * 1.6, sqSize * 1.6, Math.max(3, sqSize * 0.44));
+          ctx.fillStyle = rgba(rgb, 0.26);
           ctx.fill();
         }
-        roundRectPath(ctx, gx - sqSize / 2, gy - sqSize / 2, sqSize, sqSize, Math.max(2, sqSize * 0.26));
         ctx.fillStyle = rgba(rgb, isPast ? 0.35 : 0.96);
-        ctx.fill();
+        if (isTarget && kShape === 'circle') {
+          ctx.beginPath();
+          ctx.arc(gx, gy, sqSize * 0.54, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (isTarget && (kShape === 'diamond' || kShape === 'root')) {
+          const dr = sqSize * 0.62;
+          ctx.beginPath();
+          ctx.moveTo(gx, gy - dr);
+          ctx.lineTo(gx + dr, gy);
+          ctx.lineTo(gx, gy + dr);
+          ctx.lineTo(gx - dr, gy);
+          ctx.closePath();
+          ctx.fill();
+          if (kShape === 'root') {
+            ctx.beginPath();
+            ctx.arc(gx, gy, dr * 0.35, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+            ctx.fill();
+          }
+        } else {
+          roundRectPath(ctx, gx - sqSize / 2, gy - sqSize / 2, sqSize, sqSize, Math.max(2, sqSize * 0.26));
+          ctx.fill();
+        }
       } else {
         ctx.beginPath();
         ctx.arc(gx, gy, 1.5, 0, Math.PI * 2);

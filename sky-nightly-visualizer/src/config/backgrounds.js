@@ -32,7 +32,7 @@ export const BUILTIN_BACKGROUNDS = [
     label: '03 · Thảo nguyên Ánh sáng',
     posX: 58,
     posY: 64,
-    effect: 'orbs'
+    effect: 'sunbeams'
   },
   {
     id: 'wind-paths-flight',
@@ -64,7 +64,7 @@ export const BUILTIN_BACKGROUNDS = [
     label: '07 · Thánh đường Đàn Hạc Mây',
     posX: 50,
     posY: 52,
-    effect: 'stars'
+    effect: 'sunbeams'
   },
   {
     id: 'crimson-lake-piano',

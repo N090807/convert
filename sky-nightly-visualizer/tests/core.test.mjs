@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 import { WaterfallFxPool } from '../src/renderer/waterfallFx.js';
 import { renderSkyBoardToContext, computeGridMetrics, createLayerIconBadgeElement } from '../src/renderer/skyBoardRenderer.js';
+import { StarfieldRenderer } from '../src/renderer/starfieldRenderer.js';
+import { drawSpectrumBar } from '../src/renderer/effectsRenderer.js';
 import { clearChildren, svgUse, setIcon } from '../src/ui/dom.js';
 import { setButtonIconText } from '../src/ui/icons.js';
 import {
@@ -1776,4 +1778,190 @@ test('Body Resonance toggle & Constellation + Ambient Glow board rendering work 
   });
 
   assert.ok(quadCurveCalls >= 4, `expected constellation threads to draw outer+inner quadratic curves for 2 melody links, got ${quadCurveCalls}`);
+});
+
+test('Crystal Sky keys, dual approach rings, and rising embers remain zero-gradient and zero-clip in Ultra and Lite modes', () => {
+  const counts = { radial: 0, linear: 0, clip: 0, lighter: 0, fills: 0, strokes: 0 };
+  let compositeOp = 'source-over';
+  const noop = () => {};
+  const spyCtx = {
+    save: noop,
+    restore: noop,
+    clearRect: noop,
+    fillRect: () => { counts.fills++; },
+    strokeRect: () => { counts.strokes++; },
+    beginPath: noop,
+    closePath: noop,
+    moveTo: noop,
+    lineTo: noop,
+    arc: noop,
+    arcTo: noop,
+    rect: noop,
+    roundRect: noop,
+    quadraticCurveTo: noop,
+    translate: noop,
+    scale: noop,
+    rotate: noop,
+    setLineDash: noop,
+    setTransform: noop,
+    fillText: noop,
+    fill: () => { counts.fills++; },
+    stroke: () => { counts.strokes++; },
+    clip: () => { counts.clip++; },
+    createRadialGradient: () => {
+      counts.radial++;
+      return { addColorStop: noop };
+    },
+    createLinearGradient: () => {
+      counts.linear++;
+      return { addColorStop: noop };
+    },
+    get globalCompositeOperation() {
+      return compositeOp;
+    },
+    set globalCompositeOperation(v) {
+      compositeOp = v;
+      if (v === 'lighter') counts.lighter++;
+    },
+    globalAlpha: 1,
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    lineCap: 'butt',
+    lineJoin: 'miter',
+    font: '',
+    textAlign: 'left',
+    textBaseline: 'alphabetic'
+  };
+
+  const layer = { index: 0, color: '#7dd3fc', rgb: [125, 211, 252], icon: 'border', sustainEnabled: true };
+  const notesWindow = [
+    { dtMs: 220, note: { key: 0, isHeld: false, durationMs: 0 }, layer },
+    { dtMs: -25, note: { key: 7, isHeld: false, durationMs: 0 }, layer },
+    { dtMs: -140, note: { key: 14, isHeld: true, durationMs: 600 }, layer }
+  ];
+
+  // Ultra / Full crystal path
+  renderSkyBoardToContext(spyCtx, 480, 290, {
+    notesWindow,
+    showApproach: true,
+    approachWindowMs: 650,
+    hitFadeMs: 420,
+    mergedMode: false,
+    singleLayerColor: layer.color,
+    singleLayerRgb: layer.rgb,
+    globalSustain: true,
+    showKeyLabels: true,
+    particlesEnabled: true,
+    ultraFx: true,
+    liteMode: false,
+    constellationEnabled: true,
+    ambientGlowEnabled: true,
+    baseBlitted: false,
+    nowPerf: 1500
+  });
+
+  // Lite fallback path
+  renderSkyBoardToContext(spyCtx, 480, 290, {
+    notesWindow,
+    showApproach: true,
+    approachWindowMs: 650,
+    hitFadeMs: 420,
+    mergedMode: false,
+    singleLayerColor: layer.color,
+    singleLayerRgb: layer.rgb,
+    globalSustain: true,
+    showKeyLabels: false,
+    particlesEnabled: true,
+    ultraFx: false,
+    liteMode: true,
+    baseBlitted: false,
+    nowPerf: 1516
+  });
+
+  assert.ok(counts.fills > 20 && counts.strokes > 10, 'crystal board should draw facets, borders, and approach rings');
+  assert.equal(counts.radial, 0, 'must not call createRadialGradient per frame');
+  assert.equal(counts.linear, 0, 'must not call createLinearGradient per frame');
+  assert.equal(counts.clip, 0, 'must not call clip() per frame');
+  assert.equal(counts.lighter, 0, 'must not use lighter globalCompositeOperation');
+});
+
+test('StarfieldRenderer draws sunbeams and upgraded parallax sky effects cleanly in normal and lite modes', () => {
+  const sf = new StarfieldRenderer(null, 40);
+  sf.setConfig({ audioReactive: true });
+  sf.setAudioLevel(0.6);
+  sf.meteors[0].life = 0.4;
+
+  const modes = ['sunbeams', 'aurora', 'sakura', 'stars', 'meteor', 'cosmos'];
+  for (const lite of [false, true]) {
+    sf.setLiteMode(lite);
+    assert.equal(sf.liteMode, lite);
+
+    for (const mode of modes) {
+      let draws = 0;
+      const noop = () => {};
+      const mockCtx = {
+        globalAlpha: 1,
+        fillStyle: '',
+        strokeStyle: '',
+        lineWidth: 1,
+        lineCap: 'butt',
+        save: noop,
+        restore: noop,
+        translate: noop,
+        rotate: noop,
+        scale: noop,
+        beginPath: noop,
+        closePath: noop,
+        moveTo: noop,
+        lineTo: noop,
+        quadraticCurveTo: noop,
+        arc: noop,
+        fillRect: () => { draws++; },
+        fill: () => { draws++; },
+        stroke: () => { draws++; }
+      };
+
+      sf.setEffect(mode);
+      sf.drawEffect(mockCtx, 1280, 720, 2.5, 0.016);
+      assert.ok(draws > 0, `expected StarfieldRenderer mode "${mode}" (lite=${lite}) to issue draw calls`);
+    }
+  }
+});
+
+test('drawSpectrumBar renders upper waveform bars and mirrored water reflection below baseline', () => {
+  const rects = [];
+  let horizonLines = 0;
+  const mockCtx = {
+    fillStyle: '',
+    save() {},
+    restore() {},
+    beginPath() {},
+    roundRect(x, y, w, h) {
+      rects.push({ x, y, w, h });
+    },
+    rect(x, y, w, h) {
+      rects.push({ x, y, w, h });
+    },
+    fillRect() {
+      horizonLines++;
+    },
+    fill() {}
+  };
+
+  const freqData = new Uint8Array(64);
+  for (let i = 0; i < freqData.length; i++) {
+    freqData[i] = 90 + ((i * 7) % 140);
+  }
+
+  const y = 100;
+  const h = 60;
+  const baselineY = y + h * 0.66;
+  drawSpectrumBar(mockCtx, freqData, 0, y, 400, h, '125, 211, 252', false);
+
+  const upperBars = rects.filter((r) => r.y < baselineY);
+  const reflectionBars = rects.filter((r) => r.y >= baselineY);
+  assert.ok(horizonLines >= 1, 'should draw subtle mirror horizon hairline');
+  assert.ok(upperBars.length >= 64, `expected at least 64 upper mirrored bars, got ${upperBars.length}`);
+  assert.ok(reflectionBars.length >= 64, `expected at least 64 lower water-reflection bars, got ${reflectionBars.length}`);
 });

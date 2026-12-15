@@ -138,9 +138,15 @@ html.mobile-lite *::after {
 html.mobile-lite #sky-wallpaper .sky-wp-layer {
   filter: none !important;
 }
-html.mobile-lite .layer-card {
+html.mobile-lite header,
+html.mobile-lite .controls-dock,
+html.mobile-lite .layer-card,
+html.mobile-lite .layer-card.active-layer,
+html.mobile-lite .practice-topbar,
+html.mobile-lite .practice-strip-wrap,
+html.mobile-lite .practice-hud-bar {
   will-change: auto;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22) !important;
 }
 
 input[type="file"] {

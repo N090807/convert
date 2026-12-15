@@ -751,6 +751,7 @@ async function bootstrap() {
   engine.setPracticeWaitMode(saved.practiceWaitMode, -1);
 
   const starfield = new StarfieldRenderer(el.skyBg);
+  starfield.setLiteMode(initialLiteActive);
   starfield.setEffect(initBgEffect);
   applyThemeToDocument(saved.themeId, starfield);
 
@@ -885,6 +886,7 @@ async function bootstrap() {
         perfGovernor.reset();
         document.documentElement.classList.remove('mobile-lite');
         canvasManager.setMobileLiteMode(false);
+        starfield.setLiteMode(false);
         engine.setMobileAudioProfile({
           liteActive: false,
           tier: devicePerfProfile.tier,
@@ -907,6 +909,7 @@ async function bootstrap() {
       const liteActive = isLiteProfileActive(perfMode, devicePerfProfile);
       document.documentElement.classList.toggle('mobile-lite', liteActive);
       canvasManager.setMobileLiteMode(liteActive);
+      starfield.setLiteMode(liteActive);
 
       const postCur = store.getState();
       if (perfMode === 'lite') {
@@ -991,6 +994,7 @@ async function bootstrap() {
         perfGovernor.reset();
         document.documentElement.classList.remove('mobile-lite');
         canvasManager.setMobileLiteMode(false);
+        starfield.setLiteMode(false);
         engine.setMobileAudioProfile({ liteActive: false, tier: devicePerfProfile.tier, shedLevel: 0 });
         engine.setSpeakerSafeMode(false);
 
@@ -1043,6 +1047,7 @@ async function bootstrap() {
       const liteActive = isLiteProfileActive(restoredPerf, devicePerfProfile);
       document.documentElement.classList.toggle('mobile-lite', liteActive);
       canvasManager.setMobileLiteMode(liteActive);
+      starfield.setLiteMode(liteActive);
       engine.setMobileAudioProfile({ liteActive, tier: devicePerfProfile.tier, shedLevel: perfGovernor.shedLevel });
       engine.setSpeakerSafeMode(restoredSpeakerSafe);
       engine.setExtendedTranspose(false);
@@ -2567,6 +2572,7 @@ async function bootstrap() {
     if (perfDir.liteActive !== lastSyncedAudioLite || perfDir.shedLevel !== lastSyncedAudioShed) {
       lastSyncedAudioLite = perfDir.liteActive;
       lastSyncedAudioShed = perfDir.shedLevel;
+      starfield.setLiteMode(perfDir.liteActive);
       engine.setMobileAudioProfile({
         liteActive: perfDir.liteActive,
         tier: devicePerfProfile.tier,
@@ -2878,6 +2884,7 @@ async function bootstrap() {
                 practiceMode: l === practiceLayerIdx,
                 particlesEnabled: perfDir.effectiveParticles,
                 ultraFx: ultraFxActive,
+                liteMode: perfDir.liteActive,
                 constellationEnabled: constellationActive,
                 ambientGlowEnabled: ambientGlowActive,
                 nowPerf: perfNow
@@ -2909,6 +2916,7 @@ async function bootstrap() {
               waitingKeys: s.waitingKeys,
               particlesEnabled: perfDir.effectiveParticles,
               ultraFx: ultraFxActive,
+              liteMode: perfDir.liteActive,
               constellationEnabled: constellationActive,
               ambientGlowEnabled: ambientGlowActive,
               nowPerf: perfNow

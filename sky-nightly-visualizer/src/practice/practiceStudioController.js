@@ -1147,6 +1147,7 @@ export class PracticeStudioController {
         practiceMode: true,
         particlesEnabled: s.particlesEnabled,
         ultraFx,
+        liteMode: Boolean(this.actions?.isMobileLiteActive?.()),
         constellationEnabled: Boolean(s.experimentalMode && s.expConstellation),
         ambientGlowEnabled: Boolean(s.experimentalMode && s.expAmbientGlow),
         nowPerf: perfNow

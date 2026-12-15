@@ -34,6 +34,7 @@ body.practice-active .controls-dock {
   border-radius: var(--radius);
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
+  box-shadow: var(--glass-rim), var(--card-shadow);
   backdrop-filter: blur(var(--card-blur, 12px));
   flex-shrink: 0;
 }
@@ -144,6 +145,7 @@ body.practice-active .controls-dock {
   border-radius: var(--radius);
   background: var(--bg-surface-soft, rgba(12, 19, 38, 0.28));
   border: 1px solid var(--border-subtle);
+  box-shadow: var(--glass-rim), var(--card-shadow);
   backdrop-filter: blur(calc(var(--card-blur, 12px) * 0.5));
   padding: 5px 8px;
   cursor: grab;
@@ -178,6 +180,7 @@ body.practice-active .controls-dock {
   border-radius: var(--radius);
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
+  box-shadow: var(--glass-rim), var(--card-shadow);
   backdrop-filter: blur(var(--card-blur, 12px));
   flex-shrink: 0;
   touch-action: pan-y;

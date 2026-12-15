@@ -532,6 +532,7 @@ export default {
   "effect.rain": "光の雨",
   "effect.snow": "雪",
   "effect.orbs": "光のオーブ",
+  "effect.sunbeams": "光の筋と雲霧",
   "effect.cosmos": "オーロラと流星の夜空",
   "effect.none": "なし",
   "kbd.yuiop": "Y U I O P / H J K L ; / N M , . /",

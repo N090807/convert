@@ -532,6 +532,7 @@ export default {
   "effect.rain": "光雨",
   "effect.snow": "飘雪",
   "effect.orbs": "律动光晕",
+  "effect.sunbeams": "阳光与云雾",
   "effect.cosmos": "极光与流星夜空",
   "effect.none": "无",
   "kbd.yuiop": "Y U I O P / H J K L ; / N M , . /",

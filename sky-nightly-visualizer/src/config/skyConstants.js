@@ -214,6 +214,7 @@ export const BG_EFFECT_MODES = {
   rain: { id: 'rain', label: 'Mưa ánh sáng' },
   snow: { id: 'snow', label: 'Tuyết rơi' },
   orbs: { id: 'orbs', label: 'Vòng sáng nhịp nhạc' },
+  sunbeams: { id: 'sunbeams', label: 'Tia nắng & Sương mây' },
   cosmos: { id: 'cosmos', label: 'Bầu trời cực quang & sao băng' },
   none: { id: 'none', label: 'Tắt hiệu ứng động' }
 };

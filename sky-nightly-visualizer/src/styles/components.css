@@ -1057,12 +1057,13 @@ body.free-play-active .multi-grid.cols-1 .layer-sub {
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius);
+  box-shadow: var(--glass-rim), var(--card-shadow);
   backdrop-filter: blur(calc(var(--card-blur, 0px) * 0.65));
   padding: 8px 10px;
   min-height: 0;
   position: relative;
   overflow: hidden;
-  transition: opacity 0.18s linear, border-color 0.16s ease;
+  transition: opacity 0.18s linear, border-color 0.16s ease, box-shadow 0.2s ease;
 }
 /* Disable multi-pass GPU backdrop-filter blur on 2+ card grids so animated canvases never re-blur backdrop */
 .multi-grid:not(.cols-1):not(.focus-mode) .layer-card {
@@ -1085,7 +1086,7 @@ body.free-play-active .multi-grid.cols-1 .layer-sub {
   opacity: 1;
   background: var(--bg-card-active);
   border-color: var(--layer-color, var(--accent));
-  box-shadow: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 24px -6px rgba(0, 0, 0, 0.45), 0 0 18px -6px var(--layer-color, rgba(125, 211, 252, 0.45));
 }
 .layer-card.muted-layer {
   opacity: 0.28;
@@ -1449,7 +1450,7 @@ body.free-play-active .multi-grid.cols-1 .layer-sub {
 }
 .legend-chip.active-layer {
   border-color: var(--layer-color);
-  box-shadow: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 12px -4px var(--layer-color, rgba(125, 211, 252, 0.45));
 }
 .legend-chip.muted-layer {
   opacity: 0.35;

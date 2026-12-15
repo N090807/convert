@@ -6,6 +6,27 @@ import { rgba } from '../config/palette.js';
 import { yieldToMain } from '../utils/asyncYield.js';
 import { canvasManager } from './canvasManager.js';
 
+function drawDensityNote(ctx, x, y, drawH, rw, rgb, isRibbon) {
+  const r = Math.min(drawH * 0.5, 2.2);
+  if (isRibbon) {
+    ctx.fillStyle = rgba(rgb, 0.52);
+    if (typeof ctx.roundRect === 'function') {
+      ctx.beginPath();
+      ctx.roundRect(x, y, rw, drawH, r);
+      ctx.fill();
+    } else {
+      ctx.fillRect(x, y, rw, drawH);
+    }
+    ctx.fillStyle = rgba('255, 255, 255', 0.42);
+    ctx.fillRect(x + 1, y, Math.max(1, rw - 2), Math.max(0.7, drawH * 0.28));
+    ctx.fillStyle = rgba(rgb, 0.98);
+    ctx.fillRect(x, y, 2.2, drawH);
+  } else {
+    ctx.fillStyle = rgba(rgb, 0.84);
+    ctx.fillRect(x, y, 2.2, drawH);
+  }
+}
+
 export function buildTimelineDensityBitmap(song, globalSustainEnabled) {
   const w = 1200;
   const h = 60;
@@ -30,17 +51,8 @@ export function buildTimelineDensityBitmap(song, globalSustainEnabled) {
     const x = Math.floor((n.time / song.durationMs) * w);
     const y = 4 + n.layer * bandH;
     const isRibbon = globalSustainEnabled && layer.sustainEnabled && n.isHeld && n.durationMs >= 150;
-
-    if (isRibbon) {
-      const rw = Math.max(3, Math.ceil((n.durationMs / song.durationMs) * w));
-      ctx.fillStyle = rgba(layer.rgb, 0.45);
-      ctx.fillRect(x, y, rw, drawH);
-      ctx.fillStyle = rgba(layer.rgb, 0.95);
-      ctx.fillRect(x, y, 2, drawH);
-    } else {
-      ctx.fillStyle = rgba(layer.rgb, 0.78);
-      ctx.fillRect(x, y, 2, drawH);
-    }
+    const rw = isRibbon ? Math.max(3, Math.ceil((n.durationMs / song.durationMs) * w)) : 2.2;
+    drawDensityNote(ctx, x, y, drawH, rw, layer.rgb, isRibbon);
   }
   return off;
 }
@@ -78,17 +90,8 @@ export async function buildTimelineDensityBitmapAsync(song, globalSustainEnabled
       const x = Math.floor((n.time / song.durationMs) * w);
       const y = 4 + n.layer * bandH;
       const isRibbon = globalSustainEnabled && layer.sustainEnabled && n.isHeld && n.durationMs >= 150;
-
-      if (isRibbon) {
-        const rw = Math.max(3, Math.ceil((n.durationMs / song.durationMs) * w));
-        ctx.fillStyle = rgba(layer.rgb, 0.45);
-        ctx.fillRect(x, y, rw, drawH);
-        ctx.fillStyle = rgba(layer.rgb, 0.95);
-        ctx.fillRect(x, y, 2, drawH);
-      } else {
-        ctx.fillStyle = rgba(layer.rgb, 0.78);
-        ctx.fillRect(x, y, 2, drawH);
-      }
+      const rw = isRibbon ? Math.max(3, Math.ceil((n.durationMs / song.durationMs) * w)) : 2.2;
+      drawDensityNote(ctx, x, y, drawH, rw, layer.rgb, isRibbon);
     }
     if (end < notes.length) {
       await yieldToMain();
@@ -129,9 +132,13 @@ export function renderTimeline(canvas, nowMs, song, bitmap, loopState) {
 
   ctx.clearRect(0, 0, width, height);
 
-  // Played fill
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.13)';
+  // Played fill + subtle top crystal sheen
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
   ctx.fillRect(0, 0, px, height);
+  if (px > 2) {
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.24)';
+    ctx.fillRect(0, 0, px, 1.5);
+  }
 
   // A-B Loop region & markers
   if (song && loopState) {
@@ -157,9 +164,20 @@ export function renderTimeline(canvas, nowMs, song, bitmap, loopState) {
     ctx.drawImage(bitmap, 0, 0, width, height);
   }
 
-  // Playhead (zero-blur dual-rect glow: eliminates expensive Gaussian shadowBlur every frame)
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.32)';
-  ctx.fillRect(Math.max(0, px - 2.6), 0, 5.4, height);
+  // Multi-pass luminous playhead needle + diamond cap (zero Gaussian shadowBlur)
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+  ctx.fillRect(Math.max(0, px - 5.5), 0, 11, height);
+  ctx.fillStyle = 'rgba(125, 211, 252, 0.36)';
+  ctx.fillRect(Math.max(0, px - 2.4), 0, 4.8, height);
   ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(Math.max(0, px - 1), 0, 2.2, height);
+  ctx.fillRect(Math.max(0, px - 1), 0, 2, height);
+  const capR = Math.min(4.2, Math.max(2.6, height * 0.14));
+  ctx.beginPath();
+  ctx.moveTo(px, 0.5);
+  ctx.lineTo(px + capR, capR + 0.5);
+  ctx.lineTo(px, capR * 2 + 0.5);
+  ctx.lineTo(px - capR, capR + 0.5);
+  ctx.closePath();
+  ctx.fillStyle = '#e0f2fe';
+  ctx.fill();
 }
