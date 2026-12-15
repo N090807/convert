@@ -243,9 +243,9 @@ export class MidiStudioModal {
   populateSelects() {
     this.refreshPitchSelectLabels();
     if (this.el.midiPolyphonySelect) {
-      const curPoly = this.el.midiPolyphonySelect.value || '3';
+      const curPoly = this.el.midiPolyphonySelect.value !== '' ? this.el.midiPolyphonySelect.value : '3';
       this.el.midiPolyphonySelect.querySelectorAll('option').forEach((opt) => {
-        opt.textContent = t('midi.polyOption', { n: opt.value });
+        opt.textContent = opt.value === '0' ? t('common.unlimited') : t('midi.polyOption', { n: opt.value });
       });
       this.el.midiPolyphonySelect.value = curPoly;
     }
@@ -389,7 +389,11 @@ export class MidiStudioModal {
     });
 
     this.el.midiPolyphonySelect?.addEventListener('change', (e) => {
-      this.state.maxPolyphony = Number(e.target.value) || 3;
+      const raw = e.target.value;
+      const parsed = Number(raw);
+      this.state.maxPolyphony = raw === '0' || parsed === 0
+        ? 0
+        : (Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : 3);
       this.recomputePreview();
     });
 

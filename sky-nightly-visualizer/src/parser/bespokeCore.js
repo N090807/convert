@@ -1616,10 +1616,40 @@ function decodeV3MaskIndices(maskHex) {
 }
 
 /**
+ * Normalize Solo polyphony setting (`1..8` or `0`/`'unlimited'` -> up to 15 keys).
+ * Explicitly handles falsy `0` / `'0'` so Unlimited never falls back to `3`.
+ */
+export function normalizeSoloPolyphony(raw, fallback = 3) {
+  if (
+    raw === 0 ||
+    raw === '0' ||
+    raw === Infinity ||
+    (typeof raw === 'string' && raw.trim().toLowerCase() === 'unlimited')
+  ) {
+    return { maxPolyphony: 15, isUnlimitedPoly: true, optionValue: 0 };
+  }
+  if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) {
+    const fb = Math.max(1, Math.min(15, Math.round(Number(fallback) || 3)));
+    return { maxPolyphony: fb, isUnlimitedPoly: fb >= 15, optionValue: fb >= 15 ? 0 : fb };
+  }
+  const n = Number(raw);
+  if (!Number.isFinite(n)) {
+    const fb = Math.max(1, Math.min(15, Math.round(Number(fallback) || 3)));
+    return { maxPolyphony: fb, isUnlimitedPoly: fb >= 15, optionValue: fb >= 15 ? 0 : fb };
+  }
+  const rounded = Math.round(n);
+  if (rounded <= 0 || rounded >= 15) {
+    return { maxPolyphony: 15, isUnlimitedPoly: true, optionValue: 0 };
+  }
+  return { maxPolyphony: Math.max(1, Math.min(14, rounded)), isUnlimitedPoly: false, optionValue: Math.max(1, Math.min(14, rounded)) };
+}
+
+/**
  * Hard 14-Invariant Validator (`INV-1..INV-14`) for Hybrid (v3 + v5) Skysheet JSON.
  */
 export function validate14Invariants(songData, opts = {}) {
   const isSolo = Boolean(opts.isSolo);
+  const { maxPolyphony: soloPoly, isUnlimitedPoly: isUnlimitedSolo } = normalizeSoloPolyphony(opts.soloPolyphony, 3);
   const strictHybrid = opts.strictHybrid !== false;
   const maxTolMs = Number.isFinite(opts.maxTolMs) ? opts.maxTolMs : 6.0;
   const ornamentLinks = Array.isArray(opts.ornamentLinks) ? opts.ornamentLinks : null;
@@ -1646,7 +1676,8 @@ export function validate14Invariants(songData, opts = {}) {
     brokenOrnaments: 0,
     maxErrorMs: Number.isFinite(opts.maxErrorMs) ? opts.maxErrorMs : 0,
     soloHarshClashes: 0,
-    layerSemitoneClashes: 0
+    layerSemitoneClashes: 0,
+    maxSimultaneousKeys: 0
   };
 
   const song = Array.isArray(songData) ? songData[0] : songData;
@@ -1749,6 +1780,10 @@ export function validate14Invariants(songData, opts = {}) {
         if (c + h > activeHoldEnd) activeHoldEnd = c + h;
       }
 
+      if (entries.length > metrics.maxSimultaneousKeys) {
+        metrics.maxSimultaneousKeys = entries.length;
+      }
+
       if (spec.pitched && entries.length >= 2) {
         const sorted = entries.slice().sort((a, b) => a.keyIdx - b.keyIdx);
         for (let i = 0; i < sorted.length; i++) {
@@ -1756,7 +1791,11 @@ export function validate14Invariants(songData, opts = {}) {
             const dk = Math.abs(sorted[j].keyIdx - sorted[i].keyIdx);
             const dm = Math.abs(sorted[j].midi - sorted[i].midi);
             if (isSolo) {
-              if (dk === 1 || HARSH_SOLO_SEMITONES.has(dm)) metrics.soloHarshClashes++;
+              if (soloPoly <= 4) {
+                if (dk === 1 || HARSH_SOLO_SEMITONES.has(dm)) metrics.soloHarshClashes++;
+              } else if (!isUnlimitedSolo) {
+                if (dm === 1 || dm === 13) metrics.soloHarshClashes++;
+              }
             } else if (dm === 1) {
               metrics.layerSemitoneClashes++;
             }

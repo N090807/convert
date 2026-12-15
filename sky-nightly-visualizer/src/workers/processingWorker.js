@@ -73,7 +73,9 @@ function runConvertFromSession(options) {
     mode: options.mode || '1pitch',
     rootPitch: options.rootPitch || 'AUTO',
     soloInstrument: options.soloInstrument || 'GrandPiano',
-    maxPolyphony: Number(options.maxPolyphony) || 3,
+    maxPolyphony: (options.maxPolyphony === 0 || options.maxPolyphony === '0' || options.maxPolyphony === 'unlimited')
+      ? 0
+      : (Number(options.maxPolyphony) || 3),
     maxLayers: (options.maxLayers === 0 || options.maxLayers === '0' || options.maxLayers === 'unlimited')
       ? 0
       : (Number(options.maxLayers) || 12),

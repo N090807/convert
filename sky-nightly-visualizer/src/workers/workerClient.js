@@ -274,11 +274,14 @@ async function runFallbackOperation(op, payload, onProgress) {
         mode: options.mode || '1pitch',
         rootPitch: options.rootPitch || 'AUTO',
         soloInstrument: options.soloInstrument || 'GrandPiano',
-        maxPolyphony: Number(options.maxPolyphony) || 3,
+        maxPolyphony: (options.maxPolyphony === 0 || options.maxPolyphony === '0' || options.maxPolyphony === 'unlimited')
+          ? 0
+          : (Number(options.maxPolyphony) || 3),
         maxLayers: (options.maxLayers === 0 || options.maxLayers === '0' || options.maxLayers === 'unlimited')
           ? 0
           : (Number(options.maxLayers) || 12),
         softForteSplit: Boolean(options.softForteSplit),
+        normalizeModulation: options.normalizeModulation !== false,
         usePedal: fallbackSession.usePedal,
         autoBalanceVolume: options.autoBalanceVolume !== false,
         enabledTrackIds,

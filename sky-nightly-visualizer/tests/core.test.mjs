@@ -43,6 +43,7 @@ import {
   detectAndLinkOrnaments,
   enforceV5SustainLaws,
   formatHumanTabsMarkdown,
+  normalizeSoloPolyphony,
   validate14Invariants
 } from '../src/parser/midiParser.js';
 import { auditNotesWithMonoPcm } from '../src/audio/midiWavAudit.js';
@@ -1408,4 +1409,78 @@ test('Safe zero-innerHTML DOM & SVG sprite helpers work cleanly in headless envi
 
   setIcon(mockBtn, 'close', 13);
   assert.equal(mockBtn.textContent, '');
+});
+
+test('Multi-finger Solo (5, 6, 7, 8 & Unlimited/0) fixes falsy-0 trap, emits dense chords, and passes 14/14 invariants', () => {
+  assert.deepEqual(normalizeSoloPolyphony(0), { maxPolyphony: 15, isUnlimitedPoly: true, optionValue: 0 });
+  assert.deepEqual(normalizeSoloPolyphony('0'), { maxPolyphony: 15, isUnlimitedPoly: true, optionValue: 0 });
+  assert.deepEqual(normalizeSoloPolyphony('unlimited'), { maxPolyphony: 15, isUnlimitedPoly: true, optionValue: 0 });
+  assert.deepEqual(normalizeSoloPolyphony(6), { maxPolyphony: 6, isUnlimitedPoly: false, optionValue: 6 });
+  assert.deepEqual(normalizeSoloPolyphony(undefined, 3), { maxPolyphony: 3, isUnlimitedPoly: false, optionValue: 3 });
+
+  // Build minimal Format-0 SMF containing two 12-note C-major piano chords
+  const vlq = (v) => {
+    const out = [v & 0x7f];
+    let x = v >> 7;
+    while (x > 0) {
+      out.push((x & 0x7f) | 0x80);
+      x >>= 7;
+    }
+    return out.reverse();
+  };
+  const evs = [[0, [0xff, 0x51, 0x03, 0x07, 0xa1, 0x20]]];
+  const chords = [
+    [0, [48, 55, 60, 62, 64, 65, 67, 69, 71, 72, 76, 79]],
+    [960, [50, 57, 62, 64, 65, 67, 69, 71, 72, 74, 77, 81]]
+  ];
+  for (const [tk, notes] of chords) {
+    for (const m of notes) {
+      evs.push([tk, [0x90, m, 96]]);
+      evs.push([tk + 720, [0x80, m, 0]]);
+    }
+  }
+  evs.sort((a, b) => a[0] - b[0]);
+  const body = [];
+  let prev = 0;
+  for (const [tk, raw] of evs) {
+    body.push(...vlq(Math.max(0, tk - prev)), ...raw);
+    prev = tk;
+  }
+  body.push(0x00, 0xff, 0x2f, 0x00);
+  const trkLen = body.length;
+  const smfBytes = new Uint8Array([
+    0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xe0,
+    0x4d, 0x54, 0x72, 0x6b, (trkLen >>> 24) & 255, (trkLen >>> 16) & 255, (trkLen >>> 8) & 255, trkLen & 255,
+    ...body
+  ]);
+  const ab = smfBytes.buffer;
+
+  const peaks = {};
+  const counts = {};
+  for (const poly of [3, 5, 6, 7, 8, 0]) {
+    const dual = convertMidiDualStyles(ab, 'DenseChord.mid', {
+      mode: 'solo',
+      rootPitch: 'C',
+      soloInstrument: 'GrandPiano',
+      maxPolyphony: poly
+    });
+    const enh = dual.enhanced;
+    assert.equal(enh.report.invariantOk, true, `enhanced poly=${poly} errors: ${JSON.stringify(enh.report.invariantErrors)}`);
+    assert.equal(enh.report.invariantsPassed, 14);
+    assert.equal(enh.report.unlimitedPolyphony, poly === 0);
+    peaks[poly] = enh.report.maxSimultaneousKeys;
+    counts[poly] = enh.report.noteCount;
+
+    const cls = dual.classic;
+    assert.equal(cls.report.invariantsPassed, 14, `classic poly=${poly} invariants failed`);
+    assert.ok(cls.report.maxSimultaneousKeys >= (poly === 0 ? 10 : Math.min(poly, 5)), `classic poly=${poly} peak=${cls.report.maxSimultaneousKeys}`);
+  }
+
+  assert.ok(peaks[3] <= 3, `poly=3 peak should be <=3, got ${peaks[3]}`);
+  assert.ok(peaks[5] >= 5, `poly=5 peak should be >=5, got ${peaks[5]}`);
+  assert.ok(peaks[6] >= 6, `poly=6 peak should be >=6, got ${peaks[6]}`);
+  assert.ok(peaks[7] >= 7, `poly=7 peak should be >=7, got ${peaks[7]}`);
+  assert.ok(peaks[8] >= 8, `poly=8 peak should be >=8, got ${peaks[8]}`);
+  assert.ok(peaks[0] >= 10, `unlimited peak should be >=10, got ${peaks[0]}`);
+  assert.ok(counts[3] < counts[5] && counts[5] <= counts[6] && counts[6] <= counts[7] && counts[7] <= counts[8] && counts[8] < counts[0]);
 });

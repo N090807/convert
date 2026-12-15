@@ -27,6 +27,7 @@ import {
   detectAndLinkOrnaments,
   enforceV5SustainLaws,
   formatHumanTabsMarkdown,
+  normalizeSoloPolyphony,
   routeTrackAcrossRegisterTiers,
   scoreSoloConcertPitchInstruments,
   solve1PitchHarmonyViterbi,
@@ -41,6 +42,7 @@ export {
   detectAndLinkOrnaments,
   enforceV5SustainLaws,
   formatHumanTabsMarkdown,
+  normalizeSoloPolyphony,
   validate14Invariants
 };
 
@@ -2859,7 +2861,8 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
   const softForte = Boolean(options.softForteSplit);
   const velocitySplit = Number.isFinite(options.velocitySplit) ? options.velocitySplit : 72;
   const soloInstName = options.soloInstrument || 'GrandPiano';
-  const maxPolyphony = Math.max(1, Math.min(4, Number(options.maxPolyphony) || 3));
+  const { maxPolyphony, isUnlimitedPoly } = normalizeSoloPolyphony(options.maxPolyphony, 3);
+  const isRichSolo = maxPolyphony >= 5;
   const rawMaxLayers = options.maxLayers;
   const isUnlimitedLayers =
     rawMaxLayers === 0 ||
@@ -3015,9 +3018,12 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
 
     const colsSorted = [...byCol.keys()].sort((a, b) => a - b);
     const colEntries = new Map(); // col -> [{ midi, keyIdx, holdCols, pedalExtended, role, noteId }]
+    const rhChordByCol = new Map(); // col -> secondary simultaneous RH chord notes (used when maxPolyphony >= 5)
+    const usedLeadIds = new Set();
     const rhColsSet = new Set();
     const lastUpperKeyMs = new Map();
     let activeSoloMelEndCol = -1;
+    const upperRepeatMs = isUnlimitedPoly ? 22 : (isRichSolo ? 38 : 50);
 
     // Reserve columns belonging to linked RH grace notes so interlude inner promotion does not block them
     const reservedGraceCols = new Set();
@@ -3053,12 +3059,17 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
         leadNote = innerList[bestIdx];
       }
 
+      if (isRichSolo && melList.length > 1) {
+        const extraRh = melList.filter((n) => !leadNote || n.noteId !== leadNote.noteId);
+        if (extraRh.length > 0) rhChordByCol.set(col, extraRh);
+      }
+
       if (leadNote) {
         const baseM = resolvedMap.get(leadNote.noteId) ?? leadNote.midi;
         const sh = shiftByNoteId.has(leadNote.noteId) ? shiftByNoteId.get(leadNote.noteId) : getNearestMelShift(col);
         const shifted = foldMidiIntoOctaveRange(baseM + sh, instLow, instHigh);
         const { keyIdx, actualMidi } = midiToSkyKeyWithError(shifted, spec, rootSemi);
-        if (colMs - (lastUpperKeyMs.get(keyIdx) ?? -1e9) >= 50) {
+        if (colMs - (lastUpperKeyMs.get(keyIdx) ?? -1e9) >= upperRepeatMs) {
           if (!colEntries.has(col)) colEntries.set(col, []);
           colEntries.get(col).push({
             midi: actualMidi,
@@ -3068,6 +3079,7 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
             role: 'melody',
             noteId: leadNote.noteId
           });
+          usedLeadIds.add(leadNote.noteId);
           rhColsSet.add(col);
           lastUpperKeyMs.set(keyIdx, colMs);
           emittedNotePos.set(leadNote.noteId, { col, midi: actualMidi, keyIdx });
@@ -3105,11 +3117,17 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
         const c = candCols[ci];
         const existing = colEntries.get(c) || [];
         if (maxPolyphony === 1 && existing.length > 0) continue;
-        const clashes = existing.some((e) =>
-          e.keyIdx === kG ||
-          Math.abs(e.keyIdx - kG) === 1 ||
-          HARSH_SOLO_INTERVALS.has(Math.abs(e.midi - mG))
-        );
+        const clashes = existing.some((e) => {
+          if (e.keyIdx === kG) return true;
+          if (!isRichSolo) {
+            return Math.abs(e.keyIdx - kG) === 1 || HARSH_SOLO_INTERVALS.has(Math.abs(e.midi - mG));
+          }
+          if (!isUnlimitedPoly) {
+            const dm = Math.abs(e.midi - mG);
+            return dm === 1 || dm === 13;
+          }
+          return false;
+        });
         if (!clashes) {
           chosenCol = c;
           break;
@@ -3131,8 +3149,8 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
       emittedNotePos.set(gNote.noteId, { col: chosenCol, midi: mG, keyIdx: kG });
     }
 
-    // Pass S3: Two-Zone Crystal Clean LH Accompaniment (when maxPolyphony >= 2)
-    if (maxPolyphony >= 2) {
+    // Pass S3: Accompaniment & Full-Detail Multi-Finger Voicing (when maxPolyphony >= 2)
+    if (maxPolyphony >= 2 && !isRichSolo) {
       const rhColsSorted = [...rhColsSet].sort((a, b) => a - b);
       const findNearestRhCol = (col) => {
         if (rhColsSorted.length === 0) return -1;
@@ -3349,9 +3367,307 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
           colEntries.set(lastCol, cleanedLast);
         }
       }
+    } else if (isRichSolo) {
+      // Pass S3 (Rich Multi-Finger 5..8 & Unlimited 15-Key Full-Detail Solver)
+      const rhColsSorted = [...rhColsSet].sort((a, b) => a - b);
+      const findNearestRhCol = (col) => {
+        if (rhColsSorted.length === 0) return -1;
+        let lo = 0;
+        let hi = rhColsSorted.length - 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          if (rhColsSorted[mid] < col) lo = mid + 1;
+          else hi = mid;
+        }
+        let best = rhColsSorted[lo];
+        if (
+          lo > 0 &&
+          Math.abs(grid.colTimesMs[col] - grid.colTimesMs[rhColsSorted[lo - 1]]) <
+            Math.abs(grid.colTimesMs[best] - grid.colTimesMs[col])
+        ) {
+          best = rhColsSorted[lo - 1];
+        }
+        return best;
+      };
+
+      const stutterTolMs = isUnlimitedPoly ? 24 : 38;
+      const keyCooldownMs = isUnlimitedPoly ? 22 : (maxPolyphony >= 7 ? 42 : 60);
+      const richByCol = new Map(); // col -> { bass: [], rhChord: [], inner: [] }
+      const beatMs = 60000 / Math.max(40, parsed.dominantBpm || grid.bpm);
+
+      for (let ci = 0; ci < colsSorted.length; ci++) {
+        const col = colsSorted[ci];
+        const bucket = byCol.get(col);
+        const colMs = grid.colTimesMs[col] || 0;
+        const bassList = bucket
+          .filter((n) => n.role === 'bass' && !usedLeadIds.has(n.noteId))
+          .sort((a, b) => (a.midi - b.midi) || (b.velocity - a.velocity));
+        const rhExtraList = (rhChordByCol.get(col) || [])
+          .filter((n) => !usedLeadIds.has(n.noteId))
+          .sort((a, b) => (b.midi - a.midi) || (b.velocity - a.velocity));
+        const innerList = bucket
+          .filter((n) => n.role === 'inner' && !usedLeadIds.has(n.noteId))
+          .sort((a, b) => (b.velocity - a.velocity) || (b.midi - a.midi));
+
+        let bassTargetCol = col;
+        if (
+          !rhColsSet.has(col) &&
+          !graceColSet.has(col) &&
+          rhExtraList.length === 0 &&
+          bassList.length > 0 &&
+          (grid.columnTempos[col] || 0) >= 4
+        ) {
+          const nearRh = findNearestRhCol(col);
+          if (nearRh >= 0 && !graceColSet.has(nearRh)) {
+            const dt = Math.abs(colMs - (grid.colTimesMs[nearRh] || 0));
+            const beatRem = colMs % beatMs;
+            const onMainBeat = beatRem <= 18 || (beatMs - beatRem) <= 18;
+            if (dt > 0 && dt <= stutterTolMs && !onMainBeat) {
+              const targetHasBass = richByCol.get(nearRh)?.bass?.length > 0;
+              if (!targetHasBass) {
+                bassTargetCol = nearRh;
+                microStuttersMerged++;
+              }
+            }
+          }
+        }
+
+        if (bassList.length > 0) {
+          if (!richByCol.has(bassTargetCol)) richByCol.set(bassTargetCol, { bass: [], rhChord: [], inner: [] });
+          const bSlot = richByCol.get(bassTargetCol);
+          for (let i = 0; i < bassList.length; i++) bSlot.bass.push(bassList[i]);
+        }
+        if (rhExtraList.length > 0 || innerList.length > 0) {
+          if (!richByCol.has(col)) richByCol.set(col, { bass: [], rhChord: [], inner: [] });
+          const cSlot = richByCol.get(col);
+          for (let i = 0; i < rhExtraList.length; i++) cSlot.rhChord.push(rhExtraList[i]);
+          for (let i = 0; i < innerList.length; i++) cSlot.inner.push(innerList[i]);
+        }
+      }
+
+      const allCols = [...new Set([...colsSorted, ...colEntries.keys(), ...richByCol.keys()])].sort((a, b) => a - b);
+      const lastRichKeyMs = new Map();
+
+      for (let ci = 0; ci < allCols.length; ci++) {
+        const col = allCols[ci];
+        const colMs = grid.colTimesMs[col] || 0;
+        const existingAtCol = colEntries.get(col) || [];
+        if (graceColSet.has(col)) {
+          for (let ei = 0; ei < existingAtCol.length; ei++) {
+            lastRichKeyMs.set(existingAtCol[ei].keyIdx, colMs);
+          }
+          continue;
+        }
+        const stepToNextMs = (ci + 1 < allCols.length) ? ((grid.colTimesMs[allCols[ci + 1]] || 0) - colMs) : 300;
+        const stepFromPrevMs = (ci > 0) ? (colMs - (grid.colTimesMs[allCols[ci - 1]] || 0)) : 300;
+        const localFastStep = Math.min(stepToNextMs, stepFromPrevMs);
+        const effCap = isUnlimitedPoly
+          ? spec.keyCount
+          : (localFastStep < 45
+              ? Math.max(3, Math.ceil(maxPolyphony * 0.6))
+              : (localFastStep < 80 ? Math.max(4, maxPolyphony - 1) : maxPolyphony));
+
+        const slot = richByCol.get(col);
+        if (!slot) {
+          for (let ei = 0; ei < existingAtCol.length; ei++) {
+            lastRichKeyMs.set(existingAtCol[ei].keyIdx, colMs);
+          }
+          continue;
+        }
+
+        if (!colEntries.has(col)) colEntries.set(col, []);
+        const curArr = colEntries.get(col);
+        if (curArr.length >= effCap) {
+          for (let ei = 0; ei < curArr.length; ei++) {
+            lastRichKeyMs.set(curArr[ei].keyIdx, colMs);
+          }
+          continue;
+        }
+
+        const upperEntries = curArr.filter((e) => e.role === 'melody' || e.role === 'grace');
+        const hasLead = upperEntries.length > 0;
+        const leadKey = hasLead ? Math.max(...upperEntries.map((e) => e.keyIdx)) : (spec.keyCount - 1);
+        const leadMidi = hasLead ? Math.max(...upperEntries.map((e) => e.midi)) : null;
+        const subCeilingKey = hasLead ? Math.max(0, leadKey - 1) : (spec.keyCount - 1);
+        const colShift = getNearestMelShift(col);
+
+        const chosenKeys = new Set(curArr.map((e) => e.keyIdx));
+        const chosenPcs = new Set(curArr.map((e) => ((e.midi % 12) + 12) % 12));
+
+        // Build unified candidate list (primary bass, secondary bass, rhChord, inner)
+        const candidates = [];
+        for (let bi = 0; bi < slot.bass.length; bi++) {
+          const bn = slot.bass[bi];
+          const resM = resolvedMap.get(bn.noteId);
+          const rawM = resM === null || resM === undefined ? bn.midi : resM;
+          const bassCeilKey = Math.min(bi === 0 ? 6 : 9, subCeilingKey);
+          const bm = foldMidiIntoOctaveRange(rawM, instLow, keyMidi(bassCeilKey));
+          const { keyIdx, actualMidi } = midiToSkyKeyWithError(bm, spec, rootSemi);
+          candidates.push({
+            note: bn,
+            role: 'bass',
+            subRole: bi === 0 ? 'bassRoot' : 'bassExtra',
+            prefKey: Math.min(keyIdx, bassCeilKey),
+            actualMidi,
+            basePriority: bi === 0 ? 72 : 38,
+            allowAboveLead: false
+          });
+        }
+        for (let ri = 0; ri < slot.rhChord.length; ri++) {
+          const rn = slot.rhChord[ri];
+          const resM = resolvedMap.get(rn.noteId);
+          const rawM = resM === null || resM === undefined ? rn.midi : resM;
+          const rm = foldMidiIntoOctaveRange(rawM + colShift, instLow, keyMidi(subCeilingKey));
+          const { keyIdx, actualMidi } = midiToSkyKeyWithError(rm, spec, rootSemi);
+          candidates.push({
+            note: rn,
+            role: 'inner',
+            subRole: 'rhChord',
+            prefKey: keyIdx,
+            actualMidi,
+            basePriority: 52,
+            allowAboveLead: isUnlimitedPoly
+          });
+        }
+        for (let ii = 0; ii < slot.inner.length; ii++) {
+          const inn = slot.inner[ii];
+          const resM = resolvedMap.get(inn.noteId);
+          const rawM = resM === null || resM === undefined ? inn.midi : resM;
+          const im = foldMidiIntoOctaveRange(rawM + colShift, instLow, keyMidi(subCeilingKey));
+          const { keyIdx, actualMidi } = midiToSkyKeyWithError(im, spec, rootSemi);
+          candidates.push({
+            note: inn,
+            role: 'inner',
+            subRole: 'inner',
+            prefKey: keyIdx,
+            actualMidi,
+            basePriority: 24,
+            allowAboveLead: isUnlimitedPoly && !hasLead
+          });
+        }
+
+        const fitsTier = (kIdx, mVal, tier) => {
+          if (chosenKeys.has(kIdx)) return false;
+          if (colMs - (lastRichKeyMs.get(kIdx) ?? -1e9) < keyCooldownMs) return false;
+          if (tier === 1) {
+            for (let i = 0; i < curArr.length; i++) {
+              const dk = Math.abs(kIdx - curArr[i].keyIdx);
+              const dm = Math.abs(mVal - curArr[i].midi);
+              if (dk === 1 || HARSH_SOLO_INTERVALS.has(dm)) return false;
+            }
+            return true;
+          }
+          if (tier === 2) {
+            for (let i = 0; i < curArr.length; i++) {
+              const dm = Math.abs(mVal - curArr[i].midi);
+              if (dm === 1 || dm === 13) return false;
+            }
+            return true;
+          }
+          // Tier 3 (Unlimited exact distinct keys 0..14)
+          return true;
+        };
+
+        const resolveCandidateKey = (cand, tier) => {
+          const maxK = cand.allowAboveLead ? (spec.keyCount - 1) : subCeilingKey;
+          const k0 = Math.max(0, Math.min(maxK, cand.prefKey));
+          const m0 = keyMidi(k0);
+          if (fitsTier(k0, m0, tier)) return { keyIdx: k0, actualMidi: m0 };
+
+          // Octave rescue: check k0 - 7 and k0 + 7 within allowed span to preserve chord/octave fullness
+          const octAlts = [k0 - 7, k0 + 7];
+          for (let oi = 0; oi < octAlts.length; oi++) {
+            const ak = octAlts[oi];
+            if (ak < 0 || ak > maxK) continue;
+            const am = keyMidi(ak);
+            if (fitsTier(ak, am, tier)) return { keyIdx: ak, actualMidi: am };
+          }
+          return null;
+        };
+
+        const admittedIdx = new Set();
+        const maxTier = isUnlimitedPoly ? 3 : 2;
+        for (let tier = 1; tier <= maxTier && curArr.length < effCap; tier++) {
+          let progressed = true;
+          while (progressed && curArr.length < effCap) {
+            progressed = false;
+            let bestCi = -1;
+            let bestScore = -1e9;
+            let bestPlaced = null;
+
+            for (let k = 0; k < candidates.length; k++) {
+              if (admittedIdx.has(k)) continue;
+              const cand = candidates[k];
+              let placed = resolveCandidateKey(cand, tier);
+              // For Unlimited Tier 3, prefer octave-opening away from dm===1/13 before accepting raw close cluster
+              if (tier === 3 && placed) {
+                const hasRawHalfStep = curArr.some((e) => {
+                  const dm = Math.abs(placed.actualMidi - e.midi);
+                  return dm === 1 || dm === 13;
+                });
+                if (hasRawHalfStep) {
+                  const cleanAlt = resolveCandidateKey(cand, 2);
+                  if (cleanAlt) placed = cleanAlt;
+                }
+              }
+              if (!placed) continue;
+
+              const pc = ((placed.actualMidi % 12) + 12) % 12;
+              const pcBonus = !chosenPcs.has(pc) ? 26 : 0;
+              const consBonus = (leadMidi !== null && CONSONANT_SOLO_INTERVALS.has(leadMidi - placed.actualMidi)) ? 18 : 0;
+              const velScore = (cand.note.velocity ?? 80) * 0.35;
+              const score = cand.basePriority + pcBonus + consBonus + velScore;
+              if (score > bestScore) {
+                bestScore = score;
+                bestCi = k;
+                bestPlaced = placed;
+              }
+            }
+
+            if (bestCi >= 0 && bestPlaced) {
+              const cand = candidates[bestCi];
+              admittedIdx.add(bestCi);
+              curArr.push({
+                midi: bestPlaced.actualMidi,
+                keyIdx: bestPlaced.keyIdx,
+                holdCols: cand.note.holdCols,
+                pedalExtended: Boolean(cand.note.pedalExtended),
+                role: cand.role,
+                noteId: cand.note.noteId
+              });
+              chosenKeys.add(bestPlaced.keyIdx);
+              chosenPcs.add(((bestPlaced.actualMidi % 12) + 12) % 12);
+              lastRichKeyMs.set(bestPlaced.keyIdx, colMs);
+              progressed = true;
+            }
+          }
+        }
+        for (let ei = 0; ei < upperEntries.length; ei++) {
+          lastRichKeyMs.set(upperEntries[ei].keyIdx, colMs);
+        }
+      }
+
+      // Pass S4 (Rich Solo): Keep full ending chord, trimming only harsh m2/m9 when not Unlimited
+      const finalCols = [...colEntries.keys()].sort((a, b) => a - b);
+      if (finalCols.length > 0 && !isUnlimitedPoly) {
+        const lastCol = finalCols[finalCols.length - 1];
+        const lastArr = colEntries.get(lastCol);
+        if (lastArr && lastArr.length >= 2) {
+          lastArr.sort((a, b) => b.midi - a.midi);
+          const cleanedLast = [lastArr[0]];
+          for (let i = 1; i < lastArr.length; i++) {
+            const clash = cleanedLast.some((k) => {
+              const dm = Math.abs(k.midi - lastArr[i].midi);
+              return dm === 1 || dm === 13;
+            });
+            if (!clash) cleanedLast.push(lastArr[i]);
+          }
+          colEntries.set(lastCol, cleanedLast);
+        }
+      }
     }
 
-    // Pass S5: Flatten with absolute INV-14 guard (0 adjacent keys, 0 harsh {1, 2, 11, 13} clashes)
+    // Pass S5: Flatten with polyphony-aware INV-14 guard
     const rawEntries = [];
     const rolePrio = { melody: 4, grace: 3, bass: 2, inner: 1 };
     const finalSortedCols = [...colEntries.keys()].sort((a, b) => a - b);
@@ -3361,11 +3677,17 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
       const kept = [];
       for (let i = 0; i < arr.length; i++) {
         const cur = arr[i];
-        const clashes = kept.some((k) =>
-          k.keyIdx === cur.keyIdx ||
-          Math.abs(k.keyIdx - cur.keyIdx) === 1 ||
-          HARSH_SOLO_INTERVALS.has(Math.abs(k.midi - cur.midi))
-        );
+        const clashes = kept.some((k) => {
+          if (k.keyIdx === cur.keyIdx) return true;
+          if (!isRichSolo) {
+            return Math.abs(k.keyIdx - cur.keyIdx) === 1 || HARSH_SOLO_INTERVALS.has(Math.abs(k.midi - cur.midi));
+          }
+          if (!isUnlimitedPoly) {
+            const dm = Math.abs(k.midi - cur.midi);
+            return dm === 1 || dm === 13;
+          }
+          return false;
+        });
         if (clashes) {
           clashesAvoided++;
           continue;
@@ -3766,6 +4088,7 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
 
   const invReport = validate14Invariants(skysheetJson, {
     isSolo: mode === 'solo',
+    soloPolyphony: maxPolyphony,
     strictHybrid: true,
     ornamentLinks: verifiedOrnaments,
     maxErrorMs: grid.maxErrorMs,
@@ -3787,6 +4110,9 @@ export function convertMidiBufferWithReport(arrayBuffer, fileName = 'MIDI Song',
     style: 'enhanced',
     mode,
     unlimitedLayers: isUnlimitedLayers,
+    maxPolyphony: isUnlimitedPoly ? 0 : maxPolyphony,
+    unlimitedPolyphony: isUnlimitedPoly,
+    maxSimultaneousKeys: invReport.metrics.maxSimultaneousKeys || 0,
     rootPitch,
     autoRootPitch,
     bpm: grid.bpm,

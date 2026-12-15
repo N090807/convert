@@ -20,7 +20,7 @@ import {
 } from '../config/instruments.js';
 import { midiToSkyKey } from './skysheetParser.js';
 import { encodeV3Layers, parseMidiBinary } from './midiParser.js';
-import { enforceV5SustainLaws, validate14Invariants } from './bespokeCore.js';
+import { enforceV5SustainLaws, normalizeSoloPolyphony, validate14Invariants } from './bespokeCore.js';
 
 const PITCH_NAMES_BY_SEMITONE = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 const SKY_MAJOR_INTERVALS = new Set([0, 2, 4, 5, 7, 9, 11]);
@@ -679,7 +679,8 @@ export function convertMidiClassicWithReport(arrayBuffer, fileName = 'MIDI Song'
   const velocitySplit = Number.isFinite(options.velocitySplit) ? options.velocitySplit : 72;
   const rawSoloInst = options.soloInstrument || 'GrandPiano';
   const soloInstName = String(rawSoloInst).toUpperCase() === 'AUTO' ? 'GrandPiano' : rawSoloInst;
-  const maxPolyphony = Math.max(1, Math.min(4, Number(options.maxPolyphony) || 3));
+  const { maxPolyphony, isUnlimitedPoly } = normalizeSoloPolyphony(options.maxPolyphony, 3);
+  const isRichSolo = maxPolyphony >= 5;
   const rawMaxLayers = options.maxLayers;
   const isUnlimitedLayers =
     rawMaxLayers === 0 ||
@@ -760,11 +761,19 @@ export function convertMidiClassicWithReport(arrayBuffer, fileName = 'MIDI Song'
       const bucket = byCol.get(col);
       const colMs = grid.colTimesMs[col];
       const tc = grid.columnTempos[col] || 0;
-      const cap = Math.max(1, Math.min(maxPolyphony, tc >= 2 ? 2 : maxPolyphony));
+      const cap = isUnlimitedPoly
+        ? spec.keyCount
+        : (isRichSolo ? maxPolyphony : Math.max(1, Math.min(maxPolyphony, tc >= 2 ? 2 : maxPolyphony)));
+      const keyRepeatMs = isUnlimitedPoly ? 22 : (isRichSolo ? 42 : 55);
+      const bassCooldownMs = isUnlimitedPoly ? 0 : (isRichSolo ? 60 : 280);
 
-      const melList = bucket.filter((n) => n.role === 'melody');
-      const bassList = bucket.filter((n) => n.role === 'bass');
-      const innerList = bucket.filter((n) => n.role === 'inner').sort((a, b) => b.velocity - a.velocity);
+      const melList = bucket.filter((n) => n.role === 'melody').sort((a, b) => (b.midi - a.midi) || (b.velocity - a.velocity));
+      const bassList = bucket.filter((n) => n.role === 'bass').sort((a, b) => (a.midi - b.midi) || (b.velocity - a.velocity));
+      const rhExtra = isRichSolo && melList.length > 1 ? melList.slice(1) : [];
+      const innerList = [
+        ...rhExtra,
+        ...bucket.filter((n) => n.role === 'inner')
+      ].sort((a, b) => b.velocity - a.velocity);
 
       const chosenMidis = [];
       const chosenKeys = new Set();
@@ -777,7 +786,7 @@ export function convertMidiClassicWithReport(arrayBuffer, fileName = 'MIDI Song'
         while (shifted > instHigh) shifted -= 12;
         const res = resolveAccidentalClassic(shifted, spec, rootSemi, 'melody', mn.durMs, [], chordPcs, prevMelOrig, prevMelMapped);
         if (res) {
-          if (colMs - (lastKeyTimeMs.get(res.keyIdx) ?? -1e9) >= 55) {
+          if (colMs - (lastKeyTimeMs.get(res.keyIdx) ?? -1e9) >= keyRepeatMs) {
             rawEntries.push([col, res.actualMidi, mn.holdCols]);
             chosenMidis.push(res.actualMidi);
             chosenKeys.add(res.keyIdx);
@@ -790,16 +799,20 @@ export function convertMidiClassicWithReport(arrayBuffer, fileName = 'MIDI Song'
         }
       }
 
-      if (bassList.length > 0 && chosenKeys.size < cap && (colMs - lastBassMs >= 280 || chosenKeys.size === 0)) {
-        const bn = bassList[0];
+      const bassLimit = isRichSolo ? bassList.length : Math.min(1, bassList.length);
+      for (let bi = 0; bi < bassLimit && chosenKeys.size < cap; bi++) {
+        if (bi === 0 && !(colMs - lastBassMs >= bassCooldownMs || chosenKeys.size === 0)) break;
+        const bn = bassList[bi];
         let bm = bn.midi;
-        const ceiling = chosenMidis.length > 0 ? Math.min(...chosenMidis) - 3 : instLow + 12;
+        const ceiling = isRichSolo
+          ? (chosenMidis.length > 0 ? Math.max(instLow, Math.max(...chosenMidis) - 2) : instHigh)
+          : (chosenMidis.length > 0 ? Math.min(...chosenMidis) - 3 : instLow + 12);
         while (bm < instLow) bm += 12;
         while (bm > Math.min(instHigh, ceiling) && bm - 12 >= instLow) bm -= 12;
-        if (bm <= instHigh && (chosenMidis.length === 0 || bm <= Math.min(...chosenMidis) - 3)) {
+        if (bm <= instHigh && (isRichSolo || chosenMidis.length === 0 || bm <= Math.min(...chosenMidis) - 3)) {
           const res = resolveAccidentalClassic(bm, spec, rootSemi, 'bass', bn.durMs, chosenMidis, chordPcs, null, null);
           if (res) {
-            if (!chosenKeys.has(res.keyIdx) && colMs - (lastKeyTimeMs.get(res.keyIdx) ?? -1e9) >= 55) {
+            if (!chosenKeys.has(res.keyIdx) && colMs - (lastKeyTimeMs.get(res.keyIdx) ?? -1e9) >= keyRepeatMs) {
               rawEntries.push([col, res.actualMidi, bn.holdCols]);
               chosenMidis.push(res.actualMidi);
               chosenKeys.add(res.keyIdx);
@@ -814,7 +827,7 @@ export function convertMidiClassicWithReport(arrayBuffer, fileName = 'MIDI Song'
 
       for (let ii = 0; ii < innerList.length && chosenKeys.size < cap; ii++) {
         const inn = innerList[ii];
-        let im = inn.midi;
+        let im = inn.midi + (isRichSolo ? (melShiftByCol.get(col) || 0) : 0);
         while (im < instLow) im += 12;
         while (im > instHigh) im -= 12;
         const res = resolveAccidentalClassic(im, spec, rootSemi, 'inner', inn.durMs, chosenMidis, chordPcs, null, null);
@@ -822,16 +835,33 @@ export function convertMidiClassicWithReport(arrayBuffer, fileName = 'MIDI Song'
           droppedClashingInner++;
           continue;
         }
-        const clashes = chosenMidis.some((cm) => Math.abs(res.actualMidi - cm) === 1 || Math.abs(res.actualMidi - cm) === 13);
-        if (clashes) {
-          droppedClashingInner++;
-          continue;
+        if (!isUnlimitedPoly) {
+          const clashes = chosenMidis.some((cm) => Math.abs(res.actualMidi - cm) === 1 || Math.abs(res.actualMidi - cm) === 13);
+          if (clashes) {
+            droppedClashingInner++;
+            continue;
+          }
         }
-        if (!chosenKeys.has(res.keyIdx) && colMs - (lastKeyTimeMs.get(res.keyIdx) ?? -1e9) >= 55) {
-          rawEntries.push([col, res.actualMidi, inn.holdCols]);
-          chosenMidis.push(res.actualMidi);
-          chosenKeys.add(res.keyIdx);
-          lastKeyTimeMs.set(res.keyIdx, colMs);
+        let targetKey = res.keyIdx;
+        let targetMidi = res.actualMidi;
+        if (chosenKeys.has(targetKey) && isRichSolo) {
+          for (const altK of [targetKey - 7, targetKey + 7]) {
+            if (altK >= 0 && altK < spec.keyCount && !chosenKeys.has(altK)) {
+              const altM = spec.baseMidi + rootSemi + spec.keySemitones[altK];
+              const altClash = !isUnlimitedPoly && chosenMidis.some((cm) => Math.abs(altM - cm) === 1 || Math.abs(altM - cm) === 13);
+              if (!altClash) {
+                targetKey = altK;
+                targetMidi = altM;
+                break;
+              }
+            }
+          }
+        }
+        if (!chosenKeys.has(targetKey) && colMs - (lastKeyTimeMs.get(targetKey) ?? -1e9) >= keyRepeatMs) {
+          rawEntries.push([col, targetMidi, inn.holdCols]);
+          chosenMidis.push(targetMidi);
+          chosenKeys.add(targetKey);
+          lastKeyTimeMs.set(targetKey, colMs);
         }
         if (res.wasAccidental) accidentalsResolved++;
         if (res.clashAvoided) clashesAvoided++;
@@ -1027,6 +1057,7 @@ export function convertMidiClassicWithReport(arrayBuffer, fileName = 'MIDI Song'
 
   const invReport = validate14Invariants(skysheetJson, {
     isSolo: mode === 'solo',
+    soloPolyphony: maxPolyphony,
     strictHybrid: true
   });
 
@@ -1045,6 +1076,9 @@ export function convertMidiClassicWithReport(arrayBuffer, fileName = 'MIDI Song'
     style: 'classic',
     mode,
     unlimitedLayers: isUnlimitedLayers,
+    maxPolyphony: isUnlimitedPoly ? 0 : maxPolyphony,
+    unlimitedPolyphony: isUnlimitedPoly,
+    maxSimultaneousKeys: invReport.metrics.maxSimultaneousKeys || 0,
     rootPitch,
     autoRootPitch,
     bpm: grid.bpm,
