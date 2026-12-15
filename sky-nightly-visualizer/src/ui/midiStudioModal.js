@@ -475,12 +475,12 @@ export class MidiStudioModal {
       const chosenRes = await this.resolveResultForDirectExport('Lưu bản nhạc (.json)');
       if (!chosenRes) return;
       const { skysheetJson } = chosenRes;
-      await taskProgress.run('Xuất Hybrid Skysheet (.json)', async (update) => {
+      await taskProgress.run('Lưu bản nhạc (.json)', async (update) => {
         update(45, 'Đang tạo tệp JSON');
         await waitNextPaint();
         const outName = exportModifiedSkysheet(skysheetJson, null, true, this.state.fileName);
         update(100, outName);
-        showToast(`Đã tải Hybrid Skysheet: ${outName}`, { type: 'success' });
+        showToast(`Đã lưu bản nhạc: ${outName}`, { type: 'success' });
       });
     });
 
@@ -490,11 +490,11 @@ export class MidiStudioModal {
       if (!chosenRes) return;
       const { skysheetJson } = chosenRes;
       await taskProgress.run('Xuất Sky Nightly (.skysheet)', async (update) => {
-        update(45, 'Đang đóng gói v5');
+        update(45, 'Đang tạo tệp .skysheet');
         await waitNextPaint();
         const outName = exportPureV5Skysheet(skysheetJson, null, true, this.state.fileName);
         update(100, outName);
-        showToast(`Đã tải .skysheet (v5): ${outName}`, { type: 'success' });
+        showToast(`Đã lưu tệp Sky Nightly: ${outName}`, { type: 'success' });
       });
     });
 
@@ -506,7 +506,7 @@ export class MidiStudioModal {
         this.setActionButtonsEnabled(false);
         const { skysheetJson } = chosenRes;
         const res = await taskProgress.run('Tách từng đàn (.zip)', async (update) => {
-          this.setInlineProgress(true, 10, 'Đang tách từng tầng khớp 0ms');
+          this.setInlineProgress(true, 10, 'Đang tách riêng từng đàn');
           return workerClient.buildSplitZip(skysheetJson, null, true, this.state.fileName, (pct, stage) => {
             update(pct, stage);
             this.setInlineProgress(true, pct, stage);
@@ -515,7 +515,7 @@ export class MidiStudioModal {
         const blob = new Blob([res.zipBuffer], { type: 'application/zip' });
         triggerBlobDownload(blob, res.outName);
         this.finishInlineProgress('Đã xuất tệp ZIP');
-        showToast(`Đã tải ${res.count} tầng khớp 0ms: ${res.outName}`, { type: 'success' });
+        showToast(`Đã tách ${res.count} đàn thành tệp .zip: ${res.outName}`, { type: 'success' });
       } catch (err) {
         this.setInlineProgress(false);
         showToast(`Lỗi xuất ZIP: ${err.message}`, { type: 'error' });
@@ -743,7 +743,7 @@ export class MidiStudioModal {
     this.setActionButtonsEnabled(false);
     this.setInlineProgress(true, 6, `Đang giải mã ${file.name}`);
 
-    const prog = taskProgress.start('Đối chiếu audio gốc (FFT)', file.name, 6, { silentPill: true });
+    const prog = taskProgress.start('Đang phân tích tệp nhạc gốc', file.name, 6, { silentPill: true });
     let ctx = null;
     try {
       await waitNextPaint();
@@ -1070,8 +1070,8 @@ export class MidiStudioModal {
       this.el.midiSourceName.textContent = displayTitle;
       this.el.midiSourceName.title = displayTitle;
     }
-    const pedalTag = s.hasPedalEvents ? ' · Có CC64 Pedal' : '';
-    const tempoTag = s.tempoChangeCount > 1 ? ` · ${s.tempoChangeCount} mốc tempo` : '';
+    const pedalTag = s.hasPedalEvents ? ' · Có bàn đạp ngân' : '';
+    const tempoTag = s.tempoChangeCount > 1 ? ` · ${s.tempoChangeCount} lần đổi nhịp` : '';
     const metaText = `${formatTime(s.durationMs)} · ${s.dominantBpm} BPM · ${s.sourceTracks.length} track · ${s.totalNotes.toLocaleString()} nốt gốc${pedalTag}${tempoTag}`;
     if (this.el.midiSourceMeta) {
       this.el.midiSourceMeta.textContent = metaText;
@@ -1099,11 +1099,11 @@ export class MidiStudioModal {
       } else if (on && this.state.auditStats) {
         const st = this.state.auditStats;
         this.el.midiAudioMeta.textContent =
-          `WAV gốc (${st.audioDurationSec}s) · Lọc ${st.ghostNotesRemoved} nốt chìm · Gọn ${st.pedalTailsTrimmed} đuôi ngân`;
+          `Bản gốc (${st.audioDurationSec}s) · Bỏ ${st.ghostNotesRemoved} nốt thừa · Gọn ${st.pedalTailsTrimmed} nốt ngân`;
       } else if (on) {
-        this.el.midiAudioMeta.textContent = 'Đang bật — chọn tệp .mid để tạo WAV gốc & lọc nốt thừa';
+        this.el.midiAudioMeta.textContent = 'Đang bật — chọn tệp .mid để tạo âm thanh gốc và lọc nốt thừa';
       } else {
-        this.el.midiAudioMeta.textContent = 'Tạo âm thanh gốc từ MIDI hoặc gắn WAV/MP3 gốc để lọc âm phổ FFT';
+        this.el.midiAudioMeta.textContent = 'Bật để nghe thử tiếng gốc, hoặc gắn tệp nhạc ngoài để lọc nốt chuẩn hơn';
       }
     }
     this.syncPreviewBtn();

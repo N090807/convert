@@ -95,12 +95,12 @@ export const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5];
 export const CONCERT_TUNINGS = [432, 440, 444];
 
 export const REVERB_PRESETS = {
-  off: { id: 'off', label: 'Tắt Reverb', duration: 1.0, decay: 3.0, damp: 0.5, defaultWet: 0 },
-  prairie: { id: 'prairie', label: 'Prairie (Thoáng sáng)', duration: 1.5, decay: 3.1, damp: 0.35, defaultWet: 24 },
-  forest: { id: 'forest', label: 'Hidden Forest (Ấm dịu)', duration: 2.2, decay: 2.6, damp: 0.62, defaultWet: 30 },
-  valley: { id: 'valley', label: 'Valley Temple (Đại sảnh 3.8s)', duration: 3.8, decay: 1.85, damp: 0.50, defaultWet: 44 },
-  vault: { id: 'vault', label: 'Vault (Huyền ảo 4.8s)', duration: 4.8, decay: 1.45, damp: 0.45, defaultWet: 52 },
-  sanctuary: { id: 'sanctuary', label: 'Starlight Sanctuary (6.8s)', duration: 6.8, decay: 1.28, damp: 0.38, shimmer: true, defaultWet: 56 }
+  off: { id: 'off', label: 'Tắt tiếng vang', duration: 1.0, decay: 3.0, damp: 0.5, defaultWet: 0 },
+  prairie: { id: 'prairie', label: 'Thảo nguyên (Sáng)', duration: 1.5, decay: 3.1, damp: 0.35, defaultWet: 24 },
+  forest: { id: 'forest', label: 'Rừng ẩn (Ấm)', duration: 2.2, decay: 2.6, damp: 0.62, defaultWet: 30 },
+  valley: { id: 'valley', label: 'Đền thung lũng (Vang vừa)', duration: 3.8, decay: 1.85, damp: 0.50, defaultWet: 44 },
+  vault: { id: 'vault', label: 'Tháp cổ (Vang sâu)', duration: 4.8, decay: 1.45, damp: 0.45, defaultWet: 52 },
+  sanctuary: { id: 'sanctuary', label: 'Thánh đường lớn (Vang rộng)', duration: 6.8, decay: 1.28, damp: 0.38, shimmer: true, defaultWet: 56 }
 };
 
 export const SKY_THEMES = {
@@ -176,7 +176,7 @@ export const SKY_THEMES = {
   },
   custom: {
     id: 'custom',
-    label: 'Tự phối màu nền (Custom)',
+    label: 'Tự chọn màu',
     bgTop: '#132044',
     bgMid: '#0c1429',
     bgDeep: '#050814',
@@ -186,7 +186,7 @@ export const SKY_THEMES = {
   },
   'chroma-green': {
     id: 'chroma-green',
-    label: 'Chroma Key (Phông xanh)',
+    label: 'Phông xanh tách nền',
     bgTop: '#00b140',
     bgMid: '#00b140',
     bgDeep: '#00b140',
@@ -196,7 +196,7 @@ export const SKY_THEMES = {
   },
   'oled-black': {
     id: 'oled-black',
-    label: 'OLED Pure Black (Đen tuyền)',
+    label: 'Đen tuyền',
     bgTop: '#000000',
     bgMid: '#000000',
     bgDeep: '#000000',
@@ -208,13 +208,13 @@ export const SKY_THEMES = {
 
 export const BG_EFFECT_MODES = {
   stars: { id: 'stars', label: 'Sao đêm & Đom đóm' },
-  aurora: { id: 'aurora', label: 'Dải Cực quang uốn lượn' },
-  sakura: { id: 'sakura', label: 'Cánh hoa anh đào bay' },
-  meteor: { id: 'meteor', label: 'Mưa sao băng' },
+  aurora: { id: 'aurora', label: 'Cực quang' },
+  sakura: { id: 'sakura', label: 'Hoa anh đào' },
+  meteor: { id: 'meteor', label: 'Sao băng' },
   rain: { id: 'rain', label: 'Mưa ánh sáng' },
-  snow: { id: 'snow', label: 'Tuyết sao rơi' },
-  orbs: { id: 'orbs', label: 'Hào quang nhịp nhạc' },
-  cosmos: { id: 'cosmos', label: 'Grand Cosmos (Đa tầng)' },
+  snow: { id: 'snow', label: 'Tuyết rơi' },
+  orbs: { id: 'orbs', label: 'Vòng sáng nhịp nhạc' },
+  cosmos: { id: 'cosmos', label: 'Bầu trời cực quang & sao băng' },
   none: { id: 'none', label: 'Tắt hiệu ứng động' }
 };
 

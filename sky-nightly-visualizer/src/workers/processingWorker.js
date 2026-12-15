@@ -102,7 +102,7 @@ async function handleOperation(op, payload, reportProgress) {
 
   if (op === 'midi:studioLoad') {
     const { buffer, fileName, options = {}, autoWavEnabled = false } = payload;
-    reportProgress(12, 'Đang đọc dữ liệu nhị phân MIDI');
+    reportProgress(12, 'Đang đọc tệp MIDI');
     studioSession.buffer = buffer;
     studioSession.fileName = fileName || 'MIDI Song.mid';
     studioSession.usePedal = options.usePedal !== false;
@@ -167,7 +167,7 @@ async function handleOperation(op, payload, reportProgress) {
     let wavSampleRate = 0;
 
     if (pedalChanged) {
-      reportProgress(14, 'Đang cập nhật dữ liệu pedal CC64');
+      reportProgress(14, 'Đang cập nhật độ ngân bàn đạp');
       studioSession.usePedal = options.usePedal !== false;
       studioSession.synthesizedWav = null;
       studioSession.auditedNotes = null;
@@ -442,7 +442,7 @@ async function handleOperation(op, payload, reportProgress) {
   if (op === 'wav:encode16') {
     const { channels, sampleRate } = payload;
     const wavBuffer = encodeWavChannels16Bit(channels, sampleRate, (p) => {
-      reportProgress(p, 'Đang đóng gói WAV 16-bit');
+      reportProgress(p, 'Đang lưu tệp WAV');
     });
     transfer.push(wavBuffer);
     return { data: { wavBuffer }, transfer };
@@ -451,7 +451,7 @@ async function handleOperation(op, payload, reportProgress) {
   if (op === 'wav:encode32f') {
     const { channels, sampleRate } = payload;
     const wavBuffer = encodeWavChannels32BitFloat(channels, sampleRate, (p) => {
-      reportProgress(p, 'Đang đóng gói WAV 32-bit Float');
+      reportProgress(p, 'Đang lưu tệp WAV chất lượng cao');
     });
     transfer.push(wavBuffer);
     return { data: { wavBuffer }, transfer };
@@ -461,7 +461,7 @@ async function handleOperation(op, payload, reportProgress) {
     const { channels, sampleRate, kbps = 192 } = payload;
     const mp3Buffer = await encodeMp3Channels(channels, sampleRate, {
       kbps,
-      onProgress: (p) => reportProgress(p, `Đang nén MP3 ${kbps} kbps`)
+      onProgress: (p) => reportProgress(p, 'Đang lưu tệp MP3')
     });
     transfer.push(mp3Buffer);
     return { data: { audioBuffer: mp3Buffer }, transfer };
@@ -470,7 +470,7 @@ async function handleOperation(op, payload, reportProgress) {
   if (op === 'audio:encodeFlac') {
     const { channels, sampleRate } = payload;
     const flacBuffer = encodeFlacChannels16Bit(channels, sampleRate, (p) => {
-      reportProgress(p, 'Đang nén FLAC Lossless');
+      reportProgress(p, 'Đang lưu tệp FLAC');
     });
     transfer.push(flacBuffer);
     return { data: { audioBuffer: flacBuffer }, transfer };
@@ -488,12 +488,12 @@ async function handleOperation(op, payload, reportProgress) {
 
   if (op === 'export:splitZip') {
     const { rawJson, songSnapshot, reverbEnabled, sourceFileName } = payload;
-    reportProgress(18, 'Đang tách từng tầng khớp 0ms');
+    reportProgress(18, 'Đang tách riêng từng đàn');
     const entries = buildSplitLayersEntries(rawJson, songSnapshot, reverbEnabled, sourceFileName);
     if (entries.length === 0) {
-      throw new Error('Bài nhạc hiện tại chưa có dữ liệu tracks[] v5 để tách tầng.');
+      throw new Error('Bài nhạc hiện tại chưa có nhiều đàn để tách riêng.');
     }
-    reportProgress(64, `Đang đóng gói ${entries.length} tầng (.zip)`);
+    reportProgress(64, `Đang nén ${entries.length} đàn vào tệp .zip`);
     const zipBytes = buildZipUint8Array(entries);
     const cleanTitle = stripTrailingInstrumentSuffix(
       songSnapshot?.name || cleanFileBaseTitle(sourceFileName) || 'skysheet'
@@ -509,7 +509,7 @@ async function handleOperation(op, payload, reportProgress) {
 
   if (op === 'json:parse') {
     const { text } = payload;
-    reportProgress(35, 'Đang phân tích JSON Skysheet');
+    reportProgress(35, 'Đang đọc tệp bản nhạc');
     const rawJson = JSON.parse(text);
     reportProgress(100, 'Hoàn tất đọc tệp');
     return { data: { rawJson }, transfer };
@@ -517,7 +517,7 @@ async function handleOperation(op, payload, reportProgress) {
 
   if (op === 'composer:import') {
     const { rawJson, songSnapshot } = payload;
-    reportProgress(30, 'Đang dựng dữ liệu Sheet Studio');
+    reportProgress(30, 'Đang mở trình chỉnh sửa');
     const doc = importSkysheetToComposerDoc(rawJson, songSnapshot);
     reportProgress(100, 'Sẵn sàng chỉnh sửa');
     return { data: { doc }, transfer };
@@ -525,16 +525,16 @@ async function handleOperation(op, payload, reportProgress) {
 
   if (op === 'composer:compile') {
     const { doc, startOffsetMs = 100 } = payload;
-    reportProgress(35, 'Đang biên dịch Hybrid Skysheet v5');
+    reportProgress(35, 'Đang lưu bản nhạc');
     const hybridJson = compileComposerDocToHybrid(doc, startOffsetMs);
-    reportProgress(100, 'Hoàn tất biên dịch');
+    reportProgress(100, 'Hoàn tất');
     return { data: { hybridJson }, transfer };
   }
 
   if (op === 'composer:quantizeLive') {
-    reportProgress(30, 'Đang lượng tử hóa nhịp 1/2/4/8');
+    reportProgress(30, 'Đang căn nhịp các nốt');
     const result = quantizeLiveRecordingToHybrid(payload);
-    reportProgress(100, 'Hoàn tất tạo sheet');
+    reportProgress(100, 'Hoàn tất tạo bản nhạc');
     return { data: result, transfer };
   }
 

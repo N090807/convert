@@ -336,13 +336,13 @@ export function autoSynthesizeAndAuditMidi(parsedMidi, opts = {}) {
   const { mono, sampleRate, durationSec } = synthesizeMidiToMonoPcm(parsedMidi, {
     ...opts,
     onProgress: onProgress
-      ? (p) => onProgress(Math.round(p * 0.55), 'Đang tổng hợp WAV 12 bán cung')
+      ? (p) => onProgress(Math.round(p * 0.55), 'Đang tạo âm thanh mẫu')
       : null
   });
   const { auditedNotes, stats } = auditNotesWithMonoPcm(parsedMidi.notes, mono, sampleRate, {
     ...opts,
     onProgress: onProgress
-      ? (p) => onProgress(55 + Math.round(p * 0.45), 'Đang lọc âm phổ Goertzel')
+      ? (p) => onProgress(55 + Math.round(p * 0.45), 'Đang lọc các nốt thừa')
       : null
   });
   return {
@@ -471,7 +471,7 @@ export function auditNotesWithMonoPcm(notes, mono, sr, opts = {}) {
   if (onProgress) onProgress(0, 'Đang căn chỉnh mốc âm thanh');
   const audioDurSec = mono.length / sr;
   const offsetSec = estimateOnsetOffsetSec(notes, mono, sr);
-  if (onProgress) onProgress(10, 'Đang phân tích Dual-Window FFT');
+  if (onProgress) onProgress(10, 'Đang dò nốt từ tệp nhạc gốc');
 
   // Dual-Window FFT sizes adapted to sample rate (Fast ~46ms, Fine ~185ms, Hammer ~23ms)
   const nFast = sr > 28000 ? 2048 : 1024;
@@ -517,7 +517,7 @@ export function auditNotesWithMonoPcm(notes, mono, sr, opts = {}) {
       const pct = Math.min(10 + mainSpanPct, 10 + Math.round((i / totalNotes) * mainSpanPct));
       if (pct > lastPct) {
         lastPct = pct;
-        onProgress(pct, 'Đang phân tích Dual-Window FFT');
+        onProgress(pct, 'Đang dò nốt từ tệp nhạc gốc');
       }
     }
 

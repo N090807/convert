@@ -1689,7 +1689,7 @@ async function bootstrap() {
       );
       store.emit('samples:updated');
       if (decodedCount > 0) {
-        showToast(`Đã nạp & lưu cache ${decodedCount} mẫu âm thanh (${instrumentsFound.length} nhạc cụ)`, { type: 'success' });
+        showToast(`Đã nạp ${decodedCount} âm thanh (${instrumentsFound.length} nhạc cụ)`, { type: 'success' });
       } else {
         showToast('Không tìm thấy tệp 0..20.mp3 hợp lệ trong thư mục đã chọn', { duration: 3500, type: 'warn' });
       }
@@ -1799,7 +1799,7 @@ async function bootstrap() {
       if (res.deviceName) {
         showToast(`Đã kết nối USB MIDI: ${res.deviceName}`, { type: 'success' });
       } else {
-        showToast('Web MIDI sẵn sàng — Hãy cắm thiết bị MIDI vào máy', { type: 'info' });
+        showToast('Đã sẵn sàng nhận đàn MIDI rời qua cáp USB', { type: 'info' });
       }
     },
 
@@ -1865,7 +1865,7 @@ async function bootstrap() {
         const targetSong = s.song;
         try {
           const synth = await taskProgress.run(
-            'Tạo WAV đối chiếu từ MIDI',
+            'Tạo âm thanh gốc từ MIDI',
             (update) => workerClient.synthesizeMidiWav(
               s.lazyMidiBuffer,
               s.lazyMidiName || s.sourceFileName || 'MIDI Song.mid',
@@ -1879,12 +1879,12 @@ async function bootstrap() {
             store.setState({ lazyMidiBuffer: null, hasReferenceWav: true }, null);
           }
         } catch (err) {
-          showToast(`Không thể tạo WAV đối chiếu: ${err.message}`, { type: 'error' });
+          showToast(`Không thể tạo âm thanh gốc: ${err.message}`, { type: 'error' });
           return;
         }
       }
       if (!engine.hasReferenceWav()) {
-        showToast('Bài nhạc này không có dữ liệu MIDI gốc để so sánh WAV', { type: 'warn' });
+        showToast('Bài nhạc này không có bản MIDI gốc để nghe đối chiếu', { type: 'warn' });
         return;
       }
       const next = !store.getState().compareWavActive;
@@ -1893,7 +1893,7 @@ async function bootstrap() {
         hasReferenceWav: engine.hasReferenceWav(),
         compareWavActive: active
       });
-      showToast(active ? 'Đang nghe đối chiếu WAV gốc từ MIDI' : 'Đã quay lại âm thanh Sky');
+      showToast(active ? 'Đang nghe bản nhạc gốc từ MIDI' : 'Đã quay lại tiếng đàn Sky');
     },
 
     async setLayerInstrument(idx, newInstrumentName) {
@@ -2017,12 +2017,12 @@ async function bootstrap() {
       const chosen = await actions.ensureStyleSelectedForAction('Lưu bản nhạc (.json)');
       if (!chosen) return;
       const s = store.getState();
-      await taskProgress.run('Xuất Hybrid JSON (.json)', async (update) => {
-        update(42, 'Đang chuẩn hóa dữ liệu');
+      await taskProgress.run('Lưu bản nhạc (.json)', async (update) => {
+        update(42, 'Đang chuẩn bị dữ liệu');
         await yieldToMain();
         const outName = exportModifiedSkysheet(s.rawJson, s.song, engine.reverbEnabled, s.sourceFileName);
         update(100, outName);
-        showToast(`Đã xuất tệp Hybrid JSON: ${outName}`, { type: 'success' });
+        showToast(`Đã lưu bản nhạc: ${outName}`, { type: 'success' });
       });
     },
 
@@ -2035,17 +2035,17 @@ async function bootstrap() {
       if (!chosen) return;
       const s = store.getState();
       await taskProgress.run('Xuất Sky Nightly (.skysheet)', async (update) => {
-        update(42, 'Đang đóng gói v5');
+        update(42, 'Đang tạo tệp .skysheet');
         await yieldToMain();
         const outName = exportPureV5Skysheet(s.rawJson, s.song, engine.reverbEnabled, s.sourceFileName);
         update(100, outName);
-        showToast(`Đã xuất .skysheet (v5): ${outName}`, { type: 'success' });
+        showToast(`Đã lưu tệp .skysheet: ${outName}`, { type: 'success' });
       });
     },
 
     async exportLayersZip() {
       if (!store.getState().song) {
-        showToast('Hãy mở tệp Skysheet trước khi tách tầng .zip', { type: 'warn' });
+        showToast('Hãy mở tệp Skysheet trước khi tách đàn .zip', { type: 'warn' });
         return;
       }
       const chosen = await actions.ensureStyleSelectedForAction('Tách từng đàn (.zip)');
@@ -2059,7 +2059,7 @@ async function bootstrap() {
         );
         const blob = new Blob([res.zipBuffer], { type: 'application/zip' });
         triggerBlobDownload(blob, res.outName);
-        showToast(`Đã xuất ${res.count} tầng khớp 0ms: ${res.outName}`, { type: 'success' });
+        showToast(`Đã tách ${res.count} đàn thành tệp .zip: ${res.outName}`, { type: 'success' });
       } catch (err) {
         showToast(`Không thể tách tầng .zip: ${err.message}`, { type: 'error' });
       }
@@ -2127,13 +2127,11 @@ async function bootstrap() {
         const ultraAudio = Boolean(s.experimentalMode && s.expAudioMaster);
         const mp3Kbps = ultraAudio ? 320 : 192;
         const wav32Float = fmt === 'wav' && ultraAudio;
-        const qualityTag = fmt === 'wav' && wav32Float
-          ? ' (96kHz 32-bit Ultra)'
-          : (fmt === 'mp3' && ultraAudio ? ' (320kbps Ultra)' : '');
+        const qualityTag = ultraAudio ? ' (chất lượng cao)' : '';
         const { blob, ext } = await taskProgress.run(
           `Xuất âm thanh (.${fmt})${qualityTag}`,
           async (update) => {
-            update(2, 'Kiểm tra bộ mẫu âm thanh');
+            update(2, 'Đang kiểm tra âm thanh nhạc cụ');
             await ensureCachedSamplesRestored();
             return renderSongToAudioBlob(engine, fmt, {
               song: targetSong,
@@ -2151,14 +2149,14 @@ async function bootstrap() {
           },
           { detail: targetSong.name }
         );
-        const suffix = wav32Float ? '_ultra96k32f' : (ultraAudio && fmt === 'mp3' ? '_320k' : '_mix');
+        const suffix = wav32Float ? '_hq' : (ultraAudio && fmt === 'mp3' ? '_320k' : '_mix');
         const outName = `${sanitizeExportBaseName(targetSong.name, sourceFileNameOverride || s.sourceFileName)}${suffix}.${ext}`;
         triggerBlobDownload(blob, outName);
         const mb = (blob.size / (1024 * 1024)).toFixed(1);
-        showToast(`Đã xuất ${fmtUpper}${qualityTag}: ${outName} (${mb} MB)`, { duration: 3800, type: 'success' });
+        showToast(`Đã lưu tệp ${fmtUpper}${qualityTag}: ${outName} (${mb} MB)`, { duration: 3800, type: 'success' });
       } catch (err) {
         reportRuntimeError(`exportAudio:${fmt}`, err);
-        showToast(`Lỗi kết xuất ${fmtUpper}: ${err.message}`, { duration: 4000, type: 'error' });
+        showToast(`Không thể xuất tệp ${fmtUpper}: ${err.message}`, { duration: 4000, type: 'error' });
       } finally {
         if (btnEl) {
           btnEl.disabled = false;
@@ -2356,7 +2354,7 @@ async function bootstrap() {
       if (nextRate !== playbackRate) {
         engine.setPlaybackRate(nextRate);
         store.setState({ playbackRate: nextRate }, 'settings:changed');
-        showToast(`Progressive Loop: tốc độ ${nextRate}x`);
+        showToast(`Lặp tăng tốc: ${nextRate}x`);
       }
     }
   };
@@ -2567,17 +2565,16 @@ async function bootstrap() {
       }
     }
 
-    // Live Telemetry HUD (~4Hz pure textContent update when Experimental Telemetry is active)
+    // Live frame rate & audio indicator (~4Hz pure textContent update)
     if (s.experimentalMode && s.expTelemetryHud && el.telemetryHud && (perfNow - lastTelemetryPerf >= 250)) {
       lastTelemetryPerf = perfNow;
       const snap = engine.getTelemetrySnapshot();
       const fpsNow = emaFrameMs > 0.5 ? Math.round(1000 / emaFrameMs) : 0;
-      const srTxt = snap.sampleRate > 0
-        ? `${(snap.sampleRate / 1000).toFixed(snap.sampleRate % 1000 === 0 ? 0 : 1)}kHz`
-        : 'standby';
-      const latTxt = snap.latencyMs > 0 ? `${snap.latencyMs.toFixed(1)}ms` : '--';
-      const hzTag = snap.concertTuningHz !== 440 ? ` · A4=${snap.concertTuningHz}` : '';
-      el.telemetryHud.textContent = `${fpsNow} FPS · ${emaFrameMs.toFixed(1)}ms · ${snap.activeVoices}/${snap.maxVoices}v (pk ${snap.peakVoices}) · ${srTxt} · ${latTxt} · ${canvasManager.dpr.toFixed(2)}x DPR${hzTag} · ULTRA`;
+      const srPart = snap.sampleRate > 0
+        ? ` · ${(snap.sampleRate / 1000).toFixed(snap.sampleRate % 1000 === 0 ? 0 : 1)}kHz`
+        : '';
+      const hzPart = snap.concertTuningHz !== 440 ? ` · ${snap.concertTuningHz}Hz` : '';
+      el.telemetryHud.textContent = `${fpsNow} FPS · ${snap.activeVoices}/${snap.maxVoices} nốt${srPart} · Nét ${canvasManager.dpr.toFixed(1)}x${hzPart}`;
     }
 
     if (s.composerActive && composer?.active) {

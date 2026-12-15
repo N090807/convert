@@ -1232,12 +1232,12 @@ export class ComposerStudioController {
     const docName = this.history.doc.name;
     const reverbFlag = Boolean(this.history.doc.reverb);
     const hybrid = await taskProgress.run(
-      'Xuất Hybrid JSON (.json)',
+      'Lưu bản nhạc (.json)',
       (update) => workerClient.compileComposerDoc(this.history.doc, 100, (pct, stage) => update(pct, stage)),
       { detail: docName }
     );
     const outName = exportModifiedSkysheet(hybrid, null, reverbFlag, docName);
-    showToast(`Đã xuất tệp Hybrid JSON: ${outName}`, { type: 'success' });
+    showToast(`Đã lưu bản nhạc: ${outName}`, { type: 'success' });
   }
 
   async exportV5() {
@@ -1249,7 +1249,7 @@ export class ComposerStudioController {
       { detail: docName }
     );
     const outName = exportPureV5Skysheet(hybrid, null, reverbFlag, docName);
-    showToast(`Đã xuất .skysheet (v5): ${outName}`, { type: 'success' });
+    showToast(`Đã lưu tệp .skysheet: ${outName}`, { type: 'success' });
   }
 
   async exportMidi() {

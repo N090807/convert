@@ -158,7 +158,7 @@ export class VideoRecorder {
       s = store.getState();
     }
     if (typeof MediaRecorder === 'undefined' || typeof this.canvas.captureStream !== 'function') {
-      showToast('Trình duyệt không hỗ trợ ghi hình MediaRecorder', { type: 'error' });
+      showToast('Trình duyệt hiện tại không hỗ trợ quay video trực tiếp', { type: 'error' });
       return;
     }
 
@@ -249,17 +249,15 @@ export class VideoRecorder {
     store.setState({ isRecording: true, recordingElapsedSec: 0 }, null);
     this.syncRecordingUI();
 
-    const codecLabel = isMp4
-      ? (mimeType.includes('av01') ? 'MP4 AV1' : 'MP4 H.264')
-      : (mimeType.includes('vp8') ? 'VP8 nhẹ' : (mimeType.includes('vp9') ? 'VP9' : 'WebM'));
+    const resLabel = s.videoResolution === '2160p' ? '4K' : s.videoResolution;
     if (s.song.isFreePlay) {
-      showToast(`Đang quay Đánh tự do (${s.videoResolution} · ${targetFps}fps · ${codecLabel}) — Bấm Dừng khi xong`, 3200);
+      showToast(`Đang quay Đánh tự do (${resLabel} · ${targetFps}fps) — Bấm Dừng khi xong`, 3200);
     } else {
       this.engine.pause();
       this.engine.seek(0);
       this.engine.play();
       store.emit('playback:state', { isPlaying: true });
-      showToast(`Đang quay ${s.videoResolution} · ${targetFps}fps (${codecLabel})...`, 2400);
+      showToast(`Đang quay video ${resLabel} · ${targetFps}fps...`, 2400);
     }
   }
 
@@ -267,19 +265,19 @@ export class VideoRecorder {
     if (this._offlineExporting) return;
     let s = store.getState();
     if (!s.song) {
-      showToast('Hãy mở tệp Skysheet .json/.mid trước khi kết xuất MP4', { type: 'warn' });
+      showToast('Hãy mở một bài nhạc trước khi xuất video MP4', { type: 'warn' });
       return;
     }
     if (s.song.isFreePlay) {
-      showToast('Chế độ Đánh tự do dùng Quay trực tiếp; Kết xuất MP4 chuẩn áp dụng cho bài nhạc đã tải.', { type: 'warn' });
+      showToast('Đánh tự do chỉ dùng Quay trực tiếp. Muốn xuất video MP4 mượt, hãy mở một bài nhạc có sẵn.', { type: 'warn' });
       return;
     }
     if (!isOfflineMp4Supported()) {
-      showToast('Trình duyệt chưa hỗ trợ WebCodecs — hãy dùng Quay trực tiếp (.mp4/.webm).', { type: 'error', duration: 4200 });
+      showToast('Trình duyệt này chưa hỗ trợ xuất MP4 tự động — hãy dùng nút Quay trực tiếp hoặc mở bằng Chrome/Edge mới.', { type: 'error', duration: 4500 });
       return;
     }
     if (!s.phoneStudio && typeof this.actions?.ensureStyleSelectedForAction === 'function') {
-      const picked = await this.actions.ensureStyleSelectedForAction('Kết xuất MP4 chuẩn');
+      const picked = await this.actions.ensureStyleSelectedForAction('Xuất video MP4 mượt');
       if (!picked) return;
       s = store.getState();
     }
@@ -298,7 +296,7 @@ export class VideoRecorder {
       const resLabel = s.videoResolution === '2160p' ? '4K' : s.videoResolution;
       const fpsLabel = s.videoFps === 120 ? 120 : (s.videoFps === 60 ? 60 : 30);
       const result = await taskProgress.run(
-        `Kết xuất MP4 chuẩn (${resLabel} · ${fpsLabel}fps)`,
+        `Xuất video MP4 mượt (${resLabel} · ${fpsLabel}fps)`,
         (update) => exportOfflineMp4Master({
           engine: this.engine,
           videoRecorder: this,
@@ -306,19 +304,19 @@ export class VideoRecorder {
           state: s,
           onProgress: (pct, detail) => update(pct, detail)
         }),
-        { detail: 'Đang chuẩn bị WebCodecs...', initialPct: 3 }
+        { detail: 'Đang chuẩn bị video...', initialPct: 3 }
       );
 
       const base = sanitizeExportBaseName(s.song.name, s.sourceFileName);
-      const outName = `${base}_${result.ratio}_${s.videoResolution}_${result.fps}fps_master.mp4`;
+      const outName = `${base}_${result.ratio}_${s.videoResolution}_${result.fps}fps.mp4`;
       triggerBlobDownload(result.blob, outName);
       const mb = (result.blob.size / (1024 * 1024)).toFixed(1);
       showToast(
-        `Đã kết xuất MP4 chuẩn: ${outName} (${mb} MB · ${result.width}x${result.height} · ${result.codecLabel})`,
+        `Đã lưu video MP4: ${outName} (${mb} MB · ${result.width}x${result.height})`,
         { type: 'success', duration: 5000 }
       );
     } catch (err) {
-      showToast(`Lỗi kết xuất MP4: ${err?.message || err}`, { type: 'error', duration: 4500 });
+      showToast(`Không thể xuất video MP4: ${err?.message || err}`, { type: 'error', duration: 4500 });
     } finally {
       this._offlineExporting = false;
       if (this.el.phoneOfflineMp4Btn) this.el.phoneOfflineMp4Btn.disabled = false;

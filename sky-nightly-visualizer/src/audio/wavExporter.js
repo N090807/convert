@@ -139,7 +139,7 @@ export async function renderSongToStereoPcm(engine, opts = {}) {
   const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   if (!OfflineCtx) throw new Error('Trình duyệt không hỗ trợ OfflineAudioContext.');
 
-  if (onProgress) onProgress(3, 'Kiểm tra bộ mẫu nhạc cụ Sky');
+  if (onProgress) onProgress(3, 'Đang kiểm tra âm thanh nhạc cụ');
   if (typeof location !== 'undefined' && location.protocol !== 'file:' && typeof engine.autoFetchSamples === 'function') {
     const instNames = [...new Set(targetSong.layers.map((l) => l.name).filter(Boolean))];
     const missing = instNames.filter((n) => !engine.hasSampleForInstrument(n));
@@ -150,7 +150,7 @@ export async function renderSongToStereoPcm(engine, opts = {}) {
     }
   }
 
-  if (onProgress) onProgress(6, 'Đang khởi tạo bộ trộn offline');
+  if (onProgress) onProgress(6, 'Đang chuẩn bị ghép âm thanh');
 
   const ultraMaster = Boolean(opts.ultraMaster);
   const requestedRate = Number(opts.sampleRate);
@@ -315,7 +315,7 @@ export async function renderSongToStereoPcm(engine, opts = {}) {
     }
   }
 
-  if (onProgress) onProgress(40, 'Đang kết xuất âm thanh');
+  if (onProgress) onProgress(40, 'Đang ghép âm thanh');
   let renderPct = 40;
   const estRenderMs = Math.max(800, Math.min(12000, songDurSec * 28));
   const stepMs = 140;
@@ -323,7 +323,7 @@ export async function renderSongToStereoPcm(engine, opts = {}) {
     ? setInterval(() => {
         const step = (74 - renderPct) * Math.min(0.18, stepMs / estRenderMs + 0.04);
         renderPct = Math.min(74, renderPct + Math.max(0.4, step));
-        onProgress(Math.round(renderPct), 'Đang kết xuất âm thanh');
+        onProgress(Math.round(renderPct), 'Đang ghép âm thanh');
       }, stepMs)
     : null;
 
@@ -361,8 +361,8 @@ export async function renderSongToAudioBlob(engine, format = 'wav', opts = {}) {
 
   if (fmt === 'mp3') {
     const kbps = opts.kbps || (ultraMaster ? 320 : 192);
-    if (onProgress) onProgress(76, `Đang nén MP3 ${kbps} kbps`);
-    const mapPct = onProgress ? (p) => onProgress(76 + Math.round(p * 0.24), `Đang nén MP3 ${kbps} kbps`) : null;
+    if (onProgress) onProgress(76, 'Đang lưu tệp MP3');
+    const mapPct = onProgress ? (p) => onProgress(76 + Math.round(p * 0.24), 'Đang lưu tệp MP3') : null;
     const buf = encodeOffThread
       ? await encodeOffThread(channels, sampleRate, mapPct)
       : await encodeMp3Channels(channels, sampleRate, { kbps, onProgress: mapPct });
@@ -371,8 +371,8 @@ export async function renderSongToAudioBlob(engine, format = 'wav', opts = {}) {
   }
 
   if (fmt === 'flac') {
-    if (onProgress) onProgress(76, 'Đang nén FLAC Lossless');
-    const mapPct = onProgress ? (p) => onProgress(76 + Math.round(p * 0.24), 'Đang nén FLAC Lossless') : null;
+    if (onProgress) onProgress(76, 'Đang lưu tệp FLAC');
+    const mapPct = onProgress ? (p) => onProgress(76 + Math.round(p * 0.24), 'Đang lưu tệp FLAC') : null;
     const buf = encodeOffThread
       ? await encodeOffThread(channels, sampleRate, mapPct)
       : encodeFlacChannels16Bit(channels, sampleRate, mapPct);
@@ -381,8 +381,8 @@ export async function renderSongToAudioBlob(engine, format = 'wav', opts = {}) {
   }
 
   const wavLabel = wav32Float
-    ? `Đang đóng gói WAV 32-bit Float (${Math.round(sampleRate / 1000)} kHz)`
-    : 'Đang đóng gói WAV 16-bit';
+    ? 'Đang lưu tệp WAV chất lượng cao'
+    : 'Đang lưu tệp WAV';
   if (onProgress) onProgress(76, wavLabel);
   const mapPct = onProgress ? (p) => onProgress(76 + Math.round(p * 0.24), wavLabel) : null;
   const wavBuffer = encodeOffThread

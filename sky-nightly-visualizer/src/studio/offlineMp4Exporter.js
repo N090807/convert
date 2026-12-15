@@ -216,10 +216,10 @@ export async function exportOfflineMp4Master({
   shouldCancel = null
 }) {
   if (!isOfflineMp4Supported()) {
-    throw new Error('Trình duyệt hiện tại chưa hỗ trợ WebCodecs (VideoEncoder/AudioEncoder). Hãy dùng Chrome/Edge phiên bản mới.');
+    throw new Error('Trình duyệt hiện tại chưa hỗ trợ xuất video MP4 tự động. Hãy dùng Chrome hoặc Edge bản mới.');
   }
   if (!song || song.isFreePlay) {
-    throw new Error('Kết xuất MP4 chuẩn chỉ hỗ trợ bài nhạc Skysheet/MIDI đã tải.');
+    throw new Error('Xuất video MP4 mượt chỉ dùng cho bài nhạc đã tải.');
   }
 
   const isUltra = Boolean(state.experimentalMode);
@@ -230,11 +230,11 @@ export async function exportOfflineMp4Master({
   const fpsBitrateMult = targetFps >= 120 ? 1.3 : (targetFps <= 30 ? 0.72 : 1.0);
   const targetBitrate = Math.min(90_000_000, Math.round(dims.bitrate * fpsBitrateMult));
 
-  if (onProgress) onProgress(2, `Kiểm tra bộ mã hóa ${dims.width}x${dims.height} @ ${targetFps}fps`);
+  if (onProgress) onProgress(2, `Đang chuẩn bị video ${dims.width}x${dims.height} (${targetFps}fps)`);
 
   const videoSpec = await probeVideoEncoderConfig(dims.width, dims.height, targetFps, targetBitrate);
   if (!videoSpec) {
-    throw new Error(`Không tìm thấy bộ mã hóa phần cứng/phần mềm cho ${dims.width}x${dims.height} @ ${targetFps}fps.`);
+    throw new Error(`Máy hiện tại chưa hỗ trợ xuất video cỡ ${dims.width}x${dims.height} ở mức ${targetFps}fps. Hãy thử chọn độ phân giải hoặc FPS thấp hơn.`);
   }
 
   // 1. Render master 48 kHz stereo PCM audio offline (0% -> 24%)
@@ -244,12 +244,12 @@ export async function exportOfflineMp4Master({
     ultraMaster: ultraAudio,
     onProgress: (pct, detail) => {
       if (onProgress) {
-        onProgress(Math.min(24, Math.round(3 + (pct / 100) * 21)), detail || 'Đang kết xuất âm thanh chuẩn 48kHz');
+        onProgress(Math.min(24, Math.round(3 + (pct / 100) * 21)), detail || 'Đang tạo âm thanh cho video');
       }
     }
   });
 
-  if (shouldCancel?.()) throw new Error('Đã hủy kết xuất MP4.');
+  if (shouldCancel?.()) throw new Error('Đã hủy xuất video MP4.');
 
   const chL = pcmRes.channels[0];
   const chR = pcmRes.channels[1] || pcmRes.channels[0];
@@ -260,10 +260,10 @@ export async function exportOfflineMp4Master({
 
   const audioSpec = await probeAudioEncoderConfig(sampleRate, numChannels, ultraAudio);
   if (!audioSpec) {
-    throw new Error('Trình duyệt không hỗ trợ mã hóa âm thanh AAC/Opus cho MP4.');
+    throw new Error('Trình duyệt không hỗ trợ tạo phần tiếng cho tệp MP4.');
   }
 
-  if (onProgress) onProgress(26, 'Đang nạp bộ đóng gói MP4...');
+  if (onProgress) onProgress(26, 'Đang chuẩn bị tạo tệp MP4...');
   const { Muxer, ArrayBufferTarget } = await import('mp4-muxer');
 
   const target = new ArrayBufferTarget();
@@ -298,7 +298,7 @@ export async function exportOfflineMp4Master({
   audioEncoder.configure(audioSpec.config);
 
   // 2. Encode audio track completely (26% -> 34%)
-  if (onProgress) onProgress(27, `Mã hóa âm thanh ${audioSpec.label} 48kHz`);
+  if (onProgress) onProgress(27, 'Đang xử lý phần tiếng...');
   const chunkFrames = 1024;
   const planarBuf = new Float32Array(chunkFrames * numChannels);
   let lastYield = performance.now();
@@ -308,7 +308,7 @@ export async function exportOfflineMp4Master({
     if (shouldCancel?.()) {
       videoEncoder.close();
       audioEncoder.close();
-      throw new Error('Đã hủy kết xuất MP4.');
+      throw new Error('Đã hủy xuất video MP4.');
     }
     const count = Math.min(chunkFrames, totalAudioFrames - offset);
     const dataBuf = count === chunkFrames ? planarBuf : new Float32Array(count * numChannels);
@@ -334,7 +334,7 @@ export async function exportOfflineMp4Master({
       lastYield = performance.now();
       if (onProgress) {
         const aPct = 27 + Math.round((offset / totalAudioFrames) * 7);
-        onProgress(aPct, `Mã hóa âm thanh ${audioSpec.label}`);
+        onProgress(aPct, 'Đang xử lý phần tiếng...');
       }
       await new Promise((r) => setTimeout(r, 0));
     }
@@ -349,7 +349,7 @@ export async function exportOfflineMp4Master({
   const renderCtx = renderCanvas.getContext('2d', { alpha: false });
   if (!renderCtx) {
     videoEncoder.close();
-    throw new Error('Không thể khởi tạo 2D Canvas để kết xuất MP4.');
+    throw new Error('Không thể tạo khung vẽ video trên thiết bị này.');
   }
 
   const totalVideoFrames = Math.max(1, Math.ceil(totalDurationSec * targetFps));
@@ -380,7 +380,7 @@ export async function exportOfflineMp4Master({
     for (let f = 0; f < totalVideoFrames; f++) {
       if (encoderErr) throw encoderErr;
       if (shouldCancel?.()) {
-        throw new Error('Đã hủy kết xuất MP4.');
+        throw new Error('Đã hủy xuất video MP4.');
       }
 
       const tSec = f / targetFps;
@@ -481,13 +481,13 @@ export async function exportOfflineMp4Master({
         lastProgressUpdate = nowP;
         if (onProgress) {
           const pct = 34 + Math.round(((f + 1) / totalVideoFrames) * 62);
-          onProgress(pct, `Khung hình ${(f + 1).toLocaleString()} / ${totalVideoFrames.toLocaleString()} (${targetFps}fps)`);
+          onProgress(pct, `Đang vẽ khung hình ${(f + 1).toLocaleString()} / ${totalVideoFrames.toLocaleString()}`);
         }
         await new Promise((r) => setTimeout(r, 0));
       }
     }
 
-    if (onProgress) onProgress(97, 'Đang đóng gói tệp .MP4 chuẩn...');
+    if (onProgress) onProgress(97, 'Đang lưu tệp MP4...');
     await videoEncoder.flush();
     if (encoderErr) throw encoderErr;
     muxer.finalize();
@@ -498,7 +498,7 @@ export async function exportOfflineMp4Master({
     videoRecorder.starfield?.setAudioLevel?.(0);
   }
 
-  if (onProgress) onProgress(100, 'Hoàn tất MP4 Master');
+  if (onProgress) onProgress(100, 'Hoàn tất');
   const blob = new Blob([target.buffer], { type: 'video/mp4' });
   return {
     blob,

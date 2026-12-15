@@ -230,7 +230,7 @@ export class SheetRecorder {
     const title = `Bản thu ${hh}${mm}`;
 
     const { hybridJson, stats } = await taskProgress.run(
-      'Lượng tử hóa bản thu',
+      'Đang căn nhịp bản thu',
       (update) => workerClient.quantizeLiveRecording(
         {
           events: captured,
