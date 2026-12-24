@@ -19,6 +19,15 @@ import { midiToSkyKey } from '../parser/skysheetParser.js';
 export const COMPOSER_PITCH_NAMES = PITCH_NAMES;
 const LAYER_ICONS = ['border', 'line', 'circle'];
 const MAX_HISTORY = 60;
+export const COMPOSER_MIN_BPM = 20;
+export const COMPOSER_MAX_BPM = 2000;
+const RECORDED_GRID_BPM = 60000;
+
+export function normalizeComposerBpm(value, fallback = 120) {
+  const bpm = Number(value);
+  if (!Number.isFinite(bpm) || value == null || String(value).trim() === '') return fallback;
+  return Math.max(COMPOSER_MIN_BPM, Math.min(COMPOSER_MAX_BPM, bpm));
+}
 
 /**
  * Encode layer indices into Sky v3 hex bitmask (`encodeV3Layers`).
@@ -136,7 +145,9 @@ export function normalizeLayerNotes(notes, keyCount = 15, allowHold = true) {
     const id = `${col}:${key}`;
     const prev = map.get(id);
     if (!prev || holdCols > prev.holdCols) {
-      map.set(id, { col, key, holdCols });
+      const note = { col, key, holdCols };
+      if (n.residual) note.residual = n.residual;
+      map.set(id, note);
     }
   }
   const sorted = [...map.values()].sort((a, b) => (a.col - b.col) || (a.key - b.key));
@@ -165,7 +176,7 @@ export function createBlankComposerDoc({
   const spec = getComposerInstSpec(instrument);
   const safeCols = Math.max(8, Math.round(columns));
   const safePitch = normalizePitchName(pitch, 'C');
-  const safeBpm = Math.max(40, Math.min(400, Math.round(Number(bpm) || 120)));
+  const safeBpm = normalizeComposerBpm(bpm);
   return {
     name: String(name || 'Bản nhạc mới').trim() || 'Bản nhạc mới',
     bpm: safeBpm,
@@ -218,7 +229,9 @@ export function importSkysheetToComposerDoc(rawJson, parsedSong = null) {
 
   const rootPitch = normalizePitchName(song.pitch || parsedSong?.pitch || 'C', 'C');
   const rootSemi = PITCH_OFFSETS[rootPitch] ?? 0;
-  const bpm = Math.max(40, Math.min(400, Number(song.bpm || parsedSong?.bpm) || 120));
+  // Recorded v5 tracks use a millisecond clock, not a musical tempo.
+  const grid = Number(song.bpm) === RECORDED_GRID_BPM && song.data?.recordedGrid;
+  const bpm = grid ? RECORDED_GRID_BPM : normalizeComposerBpm(song.bpm ?? parsedSong?.bpm);
   const reverb = Boolean(song.reverb);
   const name = String(parsedSong?.name || song.name || 'Bản nhạc').trim() || 'Bản nhạc';
 
@@ -298,7 +311,7 @@ export function importSkysheetToComposerDoc(rawJson, parsedSong = null) {
     };
   });
 
-  let maxCol = Math.max(15, columnTempos.length - 1);
+  let maxCol = Math.max(grid ? 0 : 15, columnTempos.length - 1);
 
   if (hasTracks && song.tracks.some((tr) => Array.isArray(tr?.notes) && tr.notes.length > 0)) {
     for (let li = 0; li < song.tracks.length; li++) {
@@ -321,7 +334,10 @@ export function importSkysheetToComposerDoc(rawJson, parsedSong = null) {
         const holdCols = entry.length >= 3 ? Math.max(1, Math.round(Number(entry[2]) || 1)) : 1;
         const key = midiToSkyKey(midi, origSpec.baseMidi, effSemi, origSpec.keySemitones);
         if (col + holdCols - 1 > maxCol) maxCol = col + holdCols - 1;
-        parsedNotes.push({ col, key: Math.min(curSpec.keyCount - 1, key), holdCols });
+        const note = { col, key: Math.min(curSpec.keyCount - 1, key), holdCols };
+        const residual = grid?.residuals?.[li]?.[ni];
+        if (Array.isArray(residual)) note.residual = residual.slice(0, 2);
+        parsedNotes.push(note);
       }
       layer.notes = normalizeLayerNotes(parsedNotes, curSpec.keyCount, true);
     }
@@ -386,6 +402,7 @@ export function importSkysheetToComposerDoc(rawJson, parsedSong = null) {
   return {
     name,
     bpm,
+    ...(grid ? { gridOrigin: Number.isFinite(grid.origin) ? grid.origin : 100 } : {}),
     pitch: rootPitch,
     reverb,
     columnTempos,
@@ -398,8 +415,9 @@ export function importSkysheetToComposerDoc(rawJson, parsedSong = null) {
  * Compile ComposerDoc to strict Hybrid (v3 + v5) JSON satisfying INV-1..INV-8.
  */
 export function compileComposerDocToHybrid(doc, startOffsetMs = 100, { preserveSolo = false } = {}) {
-  const bpm = Math.max(40, Math.min(400, Number(doc.bpm) || 120));
-  const cleanBpm = Number.isInteger(bpm) ? bpm : Math.round(bpm * 100) / 100;
+  const recorded = doc.bpm === RECORDED_GRID_BPM && Number.isFinite(doc.gridOrigin);
+  const cleanBpm = recorded ? RECORDED_GRID_BPM : normalizeComposerBpm(doc.bpm);
+  const residuals = [];
   const rootPitch = normalizePitchName(doc.pitch || 'C', 'C');
   const rootSemi = PITCH_OFFSETS[rootPitch] ?? 0;
 
@@ -423,8 +441,9 @@ export function compileComposerDocToHybrid(doc, startOffsetMs = 100, { preserveS
     columnTempos[c] = [0, 1, 2, 3].includes(tc) ? tc : 0;
   }
 
-  const colTimesMs = computeColumnTimesMs(cleanBpm, columnTempos, startOffsetMs);
-  const colKeyLayers = Array.from({ length: numCols }, () => new Map());
+  // Preserve v5 track timing directly. Dense v3 maps would cost one Map per millisecond.
+  const colTimesMs = recorded ? null : computeColumnTimesMs(cleanBpm, columnTempos, startOffsetMs);
+  const colKeyLayers = recorded ? null : Array.from({ length: numCols }, () => new Map());
   const songNoteRows = [];
   const instrumentsOut = [];
   const tracksOut = [];
@@ -456,6 +475,7 @@ export function compileComposerDocToHybrid(doc, startOffsetMs = 100, { preserveS
 
     const normalized = normalizeLayerNotes(layer.notes || [], spec.keyCount, true);
     const trackNotes = [];
+    if (recorded) residuals.push({});
     for (let ni = 0; ni < normalized.length; ni++) {
       const n = normalized[ni];
       const midi = skyKeyToExactMidi(n.key, spec, effSemi);
@@ -463,6 +483,14 @@ export function compileComposerDocToHybrid(doc, startOffsetMs = 100, { preserveS
         trackNotes.push([n.col, midi, n.holdCols]);
       } else {
         trackNotes.push([n.col, midi]);
+      }
+      if (recorded) {
+        if (n.residual) {
+          const [offset, duration] = n.residual;
+          const unchanged = Math.max(1, Math.round(duration)) === n.holdCols;
+          residuals[li][ni] = [offset, unchanged ? duration : (n.holdCols > 1 ? n.holdCols : 0)];
+        }
+        continue;
       }
       const keyMap = colKeyLayers[n.col];
       if (!keyMap.has(n.key)) keyMap.set(n.key, []);
@@ -477,8 +505,8 @@ export function compileComposerDocToHybrid(doc, startOffsetMs = 100, { preserveS
     });
   }
 
-  const columnsOut = new Array(numCols);
-  for (let c = 0; c < numCols; c++) {
+  const columnsOut = new Array(recorded ? 0 : numCols);
+  for (let c = 0; c < columnsOut.length; c++) {
     const keyMap = colKeyLayers[c];
     const sortedKeys = [...keyMap.keys()].sort((a, b) => a - b);
     const entries = sortedKeys.map((k) => [k, encodeV3Layers(keyMap.get(k))]);
@@ -505,7 +533,10 @@ export function compileComposerDocToHybrid(doc, startOffsetMs = 100, { preserveS
     pitch: rootPitch,
     version: 5,
     folderId: null,
-    data: { isComposed: true, isComposedVersion: true, appName: 'Sky' },
+    data: {
+      isComposed: true, isComposedVersion: true, appName: 'Sky',
+      ...(recorded ? { recordedGrid: { origin: doc.gridOrigin, residuals } } : {})
+    },
     reverb: Boolean(doc.reverb),
     breakpoints,
     instruments: instrumentsOut,
@@ -516,8 +547,7 @@ export function compileComposerDocToHybrid(doc, startOffsetMs = 100, { preserveS
     isComposed: true,
     bitsPerPage: 16,
     isEncrypted: false,
-    songNotes: songNotesOut,
-    columns: columnsOut
+    ...(recorded ? {} : { songNotes: songNotesOut, columns: columnsOut })
   }];
 }
 
@@ -546,7 +576,7 @@ export function quantizeLiveRecordingToHybrid({
   tolMs = 18,
   minSubstepMs = 45
 } = {}) {
-  const safeBpm = Math.max(40, Math.min(320, Math.round(Number(bpm) || 120)));
+  const safeBpm = normalizeComposerBpm(bpm);
   const beatMs = 60000 / safeBpm;
   const safePitch = normalizePitchName(rootPitch, 'C');
 
@@ -742,16 +772,16 @@ function copyValues(values, previous) {
 function copyNotes(notes, previous = []) {
   let cursor = 0;
   let same = notes.length === previous.length;
-  const next = notes.map(({ col, key, holdCols }, index) => {
+  const next = notes.map(({ col, key, holdCols, residual }, index) => {
     // Both lists are sorted by (column, key). An insertion should not
     // invalidate every note after the insertion point.
     while (cursor < previous.length && (previous[cursor].col < col ||
            (previous[cursor].col === col && previous[cursor].key < key))) cursor++;
     const old = previous[cursor];
     if (cursor !== index) same = false;
-    if (old && old.col === col && old.key === key && old.holdCols === holdCols) return old;
+    if (old && old.col === col && old.key === key && old.holdCols === holdCols && old.residual === residual) return old;
     same = false;
-    return { col, key, holdCols };
+    return residual ? { col, key, holdCols, residual } : { col, key, holdCols };
   });
   return same ? previous : next;
 }
@@ -760,6 +790,7 @@ function cloneDoc(doc, previous) {
   return {
     name: doc.name,
     bpm: doc.bpm,
+    ...(Number.isFinite(doc.gridOrigin) ? { gridOrigin: doc.gridOrigin } : {}),
     pitch: doc.pitch,
     reverb: doc.reverb,
     columnTempos: copyValues(doc.columnTempos, previous?.columnTempos),
@@ -1127,9 +1158,8 @@ export class ComposerHistory {
   setMeta(patch) {
     this.pushSnapshot();
     if (patch.name !== undefined) this.doc.name = String(patch.name).trim() || 'Bản nhạc';
-    if (patch.bpm !== undefined) {
-      const b = Number(patch.bpm);
-      if (Number.isFinite(b) && b >= 40 && b <= 400) this.doc.bpm = Math.round(b);
+    if (patch.bpm !== undefined && !Number.isFinite(this.doc.gridOrigin)) {
+      this.doc.bpm = normalizeComposerBpm(patch.bpm, this.doc.bpm);
     }
     if (patch.pitch !== undefined) {
       this.doc.pitch = normalizePitchName(patch.pitch, this.doc.pitch);

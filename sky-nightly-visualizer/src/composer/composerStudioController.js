@@ -26,6 +26,7 @@ import { taskProgress } from '../ui/taskProgress.js';
 import { showToast } from '../ui/toast.js';
 import { workerClient } from '../workers/workerClient.js';
 import {
+  normalizeComposerBpm,
   COMPOSER_PITCH_NAMES,
   ComposerHistory,
   compileComposerDocToHybrid,
@@ -388,8 +389,7 @@ export class ComposerStudioController {
     });
 
     this.el.composerBpmInput?.addEventListener('change', () => {
-      const val = Number(this.el.composerBpmInput.value);
-      const clamped = Number.isFinite(val) ? Math.max(40, Math.min(400, Math.round(val))) : this.history.doc.bpm;
+      const clamped = normalizeComposerBpm(this.el.composerBpmInput.value, this.history.doc.bpm);
       this.el.composerBpmInput.value = String(clamped);
       if (clamped !== this.history.doc.bpm) {
         this.stopPreview();
@@ -1202,7 +1202,7 @@ export class ComposerStudioController {
       if (parsed.layers[i]) parsed.layers[i].solo = Boolean(l.solo);
     });
     this.previewSong = parsed;
-    this.previewColTimesMs = computeColumnTimesMs(this.history.doc.bpm, this.history.doc.columnTempos, 100);
+    this.previewColTimesMs = computeColumnTimesMs(this.history.doc.bpm, this.history.doc.columnTempos, this.history.doc.gridOrigin ?? 100);
 
     this.engine.loadSong(parsed);
     this.applyUserReverb();
@@ -1361,7 +1361,10 @@ export class ComposerStudioController {
   syncAllUi() {
     const doc = this.history.doc;
     if (this.el.composerTitleInput) this.el.composerTitleInput.value = doc.name;
-    if (this.el.composerBpmInput) this.el.composerBpmInput.value = String(doc.bpm);
+    if (this.el.composerBpmInput) {
+      this.el.composerBpmInput.value = String(doc.bpm);
+      this.el.composerBpmInput.readOnly = Number.isFinite(doc.gridOrigin);
+    }
     if (this.el.composerPitchSelect) this.el.composerPitchSelect.value = doc.pitch;
     if (this.el.composerAutoStepChk) this.el.composerAutoStepChk.checked = this.autoStep;
     this.renderLayerList();
