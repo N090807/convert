@@ -412,6 +412,13 @@ body.phone-studio .stage-spectrum-canvas {
 .playlist-search-input::placeholder {
   color: var(--text-muted);
 }
+.playlist-query-hint {
+  color: var(--text-muted);
+  font: 11px/1.4 var(--font-mono);
+  margin: -2px 0;
+  white-space: pre-wrap;
+  user-select: text;
+}
 .playlist-search-clear {
   width: 20px;
   height: 20px;

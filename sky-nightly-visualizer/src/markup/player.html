@@ -780,7 +780,7 @@
     <div class="playlist-toolbar">
       <div class="playlist-search-wrap">
         <svg class="ui-icon playlist-search-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-search"></use></svg>
-        <input type="text" id="playlistSearchInput" class="playlist-search-input" placeholder="Tìm tên bài, tệp, tông..." data-i18n-placeholder="playlist.searchPlaceholder" aria-label="Tìm tên bài, tệp, tông..." data-i18n-aria="playlist.searchPlaceholder" autocomplete="off" spellcheck="false" />
+        <input type="text" id="playlistSearchInput" aria-describedby="playlistQueryHint" class="playlist-search-input" placeholder="Tìm tên bài, tệp, tông..." data-i18n-placeholder="playlist.searchPlaceholder" aria-label="Tìm tên bài, tệp, tông..." data-i18n-aria="playlist.searchPlaceholder" autocomplete="off" spellcheck="false" />
         <button type="button" class="mini-btn playlist-search-clear hidden" id="playlistSearchClearBtn" title="Xóa tìm kiếm" data-i18n-title="playlist.clearSearch" aria-label="Xóa tìm kiếm" data-i18n-aria="playlist.clearSearch">
           <svg class="ui-icon" width="11" height="11" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-close"></use></svg>
         </button>
@@ -797,6 +797,7 @@
       </select>
     </div>
 
+    <small class="playlist-query-hint" id="playlistQueryHint">bpm:80-110 layers:2+ pitch:F</small>
     <div class="playlist-cats" id="playlistCategoryTabs" role="tablist">
       <button type="button" class="playlist-cat-btn active" role="tab" aria-selected="true" data-pcat="all" data-i18n="playlist.catAll">Tất cả</button>
       <button type="button" class="playlist-cat-btn" role="tab" aria-selected="false" data-pcat="fav" data-i18n="playlist.catFav">Yêu thích</button>
