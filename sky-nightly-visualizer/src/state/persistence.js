@@ -3,6 +3,8 @@
  * and song library/playlist entries in a separate IndexedDB store.
  */
 
+import { PITCH_NAMES as LIB_PITCH_NAMES } from '../config/skyConstants.js';
+
 const SETTINGS_KEY = 'sky_nightly_visualizer_v2_settings';
 const IDB_AUDIO_NAME = 'sky-nightly-audio-cache';
 const IDB_AUDIO_VERSION = 1;
@@ -13,7 +15,6 @@ const IDB_LIB_VERSION = 2;
 const IDB_LIB_STORE = 'songs';
 const IDB_LIB_PAYLOAD_STORE = 'song_payloads';
 
-const LIB_PITCH_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
 const IDB_UI_NAME = 'sky-nightly-ui-assets';
 const IDB_UI_VERSION = 1;

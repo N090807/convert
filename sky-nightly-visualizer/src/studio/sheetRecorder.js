@@ -6,8 +6,7 @@
  * Web Audio metronome click, and quantizes directly to a strict Hybrid v3+v5 Skysheet.
  */
 
-import { PITCH_OFFSETS } from '../config/skyConstants.js';
-import { COMPOSER_PITCH_NAMES } from '../composer/composerModel.js';
+import { PITCH_OFFSETS, PITCH_NAMES as COMPOSER_PITCH_NAMES } from '../config/skyConstants.js';
 import { store } from '../state/store.js';
 import { setButtonIconText } from '../ui/icons.js';
 import { taskProgress } from '../ui/taskProgress.js';

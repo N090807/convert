@@ -4,7 +4,7 @@
  * Preserves 100% of Sky Music Nightly (Specy/genshin-music) conventions.
  */
 
-import { PITCH_OFFSETS, KEY_SEMITONES, TEMPO_DIVISORS, MIN_HELD_DURATION_MS } from '../config/skyConstants.js';
+import { PITCH_NAMES, PITCH_OFFSETS, KEY_SEMITONES, TEMPO_DIVISORS, MIN_HELD_DURATION_MS } from '../config/skyConstants.js';
 import {
   INSTRUMENT_BASE_MIDI,
   computeAutoStagePan,
@@ -87,7 +87,7 @@ export function parseSkysheet(raw) {
 
   const rootPitch = (typeof song.pitch === 'string' && PITCH_OFFSETS[song.pitch] !== undefined)
     ? song.pitch
-    : Object.keys(PITCH_OFFSETS).find(key => PITCH_OFFSETS[key] === song.pitchLevel) ?? 'C';
+    : PITCH_NAMES[song.pitchLevel] ?? 'C';
   const bpm = Number(song.bpm) > 0 ? Number(song.bpm) : 220;
   const reverb = Boolean(song.reverb);
   const name = song.name || 'Untitled Skysheet';

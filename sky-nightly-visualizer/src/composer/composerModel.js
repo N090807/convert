@@ -6,7 +6,7 @@
  * 100% DOM-free and Node-testable.
  */
 
-import { KEY_SEMITONES, PITCH_OFFSETS, TEMPO_DIVISORS } from '../config/skyConstants.js';
+import { KEY_SEMITONES, PITCH_NAMES, PITCH_OFFSETS, TEMPO_DIVISORS } from '../config/skyConstants.js';
 import {
   INSTRUMENT_BASE_MIDI,
   getInstrumentDisplayName,
@@ -16,7 +16,7 @@ import {
 } from '../config/instruments.js';
 import { midiToSkyKey } from '../parser/skysheetParser.js';
 
-export const COMPOSER_PITCH_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+export const COMPOSER_PITCH_NAMES = PITCH_NAMES;
 const LAYER_ICONS = ['border', 'line', 'circle'];
 const MAX_HISTORY = 60;
 
