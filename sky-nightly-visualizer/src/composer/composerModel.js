@@ -326,6 +326,14 @@ export function importSkysheetToComposerDoc(rawJson, parsedSong = null) {
       layer.notes = normalizeLayerNotes(parsedNotes, curSpec.keyCount, true);
     }
   } else if (hasColumns) {
+    const times = computeColumnTimesMs(bpm, columnTempos);
+    const holds = new Map();
+    for (const n of parsedSong?.notes ?? []) {
+      if (!(n.durationMs > 0)) continue;
+      const start = findColumnAtTimeMs(times, n.time + 0.5);
+      const end = findColumnAtTimeMs(times, n.time + n.durationMs - 0.5);
+      holds.set(`${n.layer}:${n.key}:${start}`, end - start + 1);
+    }
     for (let c = 0; c < song.columns.length; c++) {
       const colEntry = song.columns[c];
       if (!Array.isArray(colEntry) || !Array.isArray(colEntry[1])) continue;
@@ -336,7 +344,7 @@ export function importSkysheetToComposerDoc(rawJson, parsedSong = null) {
         const lIdxs = decodeV3Mask(mask);
         for (const li of lIdxs) {
           if (layers[li]) {
-            layers[li].notes.push({ col: c, key, holdCols: 1 });
+            layers[li].notes.push({ col: c, key, holdCols: holds.get(`${li}:${key}:${c}`) ?? 1 });
             if (c > maxCol) maxCol = c;
           }
         }
@@ -404,7 +412,7 @@ export function compileComposerDocToHybrid(doc, startOffsetMs = 100, { preserveS
     const notes = srcLayers[li]?.notes || [];
     for (let ni = 0; ni < notes.length; ni++) {
       const c = Math.max(0, Math.round(Number(notes[ni].col) || 0));
-      if (c > maxCol) maxCol = c;
+      maxCol = Math.max(maxCol, c + Math.max(1, Math.round(notes[ni].holdCols || 1)) - 1);
     }
   }
 
@@ -459,7 +467,8 @@ export function compileComposerDocToHybrid(doc, startOffsetMs = 100, { preserveS
       const keyMap = colKeyLayers[n.col];
       if (!keyMap.has(n.key)) keyMap.set(n.key, []);
       keyMap.get(n.key).push(li);
-      songNoteRows.push([Math.round(colTimesMs[n.col]), li, n.key]);
+      const duration = n.holdCols > 1 ? colTimesMs[n.col + n.holdCols] - colTimesMs[n.col] : 0;
+      songNoteRows.push([Math.round(colTimesMs[n.col]), li, n.key, duration]);
     }
 
     tracksOut.push({
@@ -477,7 +486,8 @@ export function compileComposerDocToHybrid(doc, startOffsetMs = 100, { preserveS
   }
 
   songNoteRows.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]) || (a[2] - b[2]));
-  const songNotesOut = songNoteRows.map(([tMs, li, k]) => ({
+  const songNotesOut = songNoteRows.map(([tMs, li, k, duration]) => ({
+    ...(duration ? { duration } : {}),
     key: `${li + 1}Key${k}`,
     time: tMs
   }));
