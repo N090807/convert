@@ -1974,9 +1974,13 @@ async function bootstrap() {
       const song = store.getState().song;
       if (!song || !song.layers[idx] || !newInstrumentName) return;
       const layer = song.layers[idx];
+      const builtin = resolveBuiltinInstrument(newInstrumentName);
+      if (builtin && layer.maxKeyUsed >= builtin.keyCount) {
+        showToast(`Nhạc cụ chỉ có ${builtin.keyCount} phím. Hãy chỉnh lại các nốt ngoài quãng trước.`, { type: 'warn' });
+        return;
+      }
       layer.name = newInstrumentName;
       layer.sustainEnabled = isInstrumentSustainable(newInstrumentName);
-      const builtin = resolveBuiltinInstrument(newInstrumentName);
       layer.boardShape = builtin ? builtin.shape : '3x5';
       layer.pitched = builtin ? Boolean(builtin.pitched) : true;
       const dispName = getInstrumentDisplayName(newInstrumentName);

@@ -151,7 +151,10 @@ export function buildModifiedSkysheetJson(rawJson, song, reverbEnabled, sourceFi
         reverbOverride: false
       };
       applyExportInstrumentName(existing, layer.name);
-      existing.pitch = layer.pitch || song.pitch || 'C';
+      const spec = resolveBuiltinInstrument(layer.name);
+      const inherits = layer.declaredPitch === '' && layer.pitch === layer.defaultPitch;
+      existing.pitch = inherits || spec?.pitched === false ? '' : layer.pitch;
+      if (spec && layer.maxKeyUsed >= spec.keyCount) throw new Error('Key outside instrument range');
       existing.volume = Math.round(layer.volume);
       existing.pan = Math.round(layer.pan ?? 0);
       existing.alias = layer.alias;
@@ -162,31 +165,32 @@ export function buildModifiedSkysheetJson(rawJson, song, reverbEnabled, sourceFi
       if (Array.isArray(targetSong.tracks) && targetSong.tracks[idx] && targetSong.tracks[idx].instrument) {
         const trInst = targetSong.tracks[idx].instrument;
         applyExportInstrumentName(trInst, layer.name);
-        trInst.pitch = layer.pitch || song.pitch || 'C';
+        trInst.pitch = existing.pitch;
         trInst.volume = Math.round(layer.volume);
         trInst.alias = layer.alias;
         trInst.muted = Boolean(layer.muted);
         trInst.solo = Boolean(layer.solo);
 
-        if (
-          layer.pitched !== false &&
-          Number.isFinite(layer.defaultSemitone) &&
-          Number.isFinite(layer.semitone) &&
-          layer.semitone !== layer.defaultSemitone &&
-          Array.isArray(targetSong.tracks[idx].notes)
-        ) {
-          const semiDelta = layer.semitone - layer.defaultSemitone;
-          targetSong.tracks[idx].notes = targetSong.tracks[idx].notes.map((entry) => {
-            if (!Array.isArray(entry) || entry.length < 2) return entry;
-            const shiftedMidi = Math.max(0, Math.min(127, Math.round(Number(entry[1]) + semiDelta)));
-            return [entry[0], shiftedMidi, ...entry.slice(2)];
+        const original = resolveBuiltinInstrument(layer.defaultName);
+        const fromSemi = original?.pitched === false ? 0 : layer.defaultSemitone;
+        const toSemi = spec?.pitched === false ? 0 : PITCH_OFFSETS[existing.pitch || song.pitch];
+        const track = targetSong.tracks[idx];
+        if (Array.isArray(track.notes) && (original !== spec || fromSemi !== toSemi)) {
+          // The key is the stable identity shared by v3 and songNotes.
+          const fromBase = original?.baseMidi ?? 60;
+          const toBase = spec?.baseMidi ?? 60;
+          track.notes = track.notes.map(([col, midi, ...span]) => {
+            const key = midiToSkyKey(midi, fromBase, fromSemi, original?.keySemitones);
+            const offset = (spec?.keySemitones ?? KEY_SEMITONES)[key];
+            if (offset == null) throw new Error('Key outside instrument range');
+            return [col, toBase + toSemi + offset, ...span];
           });
         }
       }
     });
-    if (song.layers.length === 1 && song.layers[0]?.pitch) {
-      targetSong.pitch = song.layers[0].pitch;
-    }
+    targetSong.pitch = (song.layers.length === 1 && targetSong.instruments[0].pitch)
+      || song.pitch || targetSong.pitch || 'C';
+    targetSong.pitchLevel = PITCH_OFFSETS[targetSong.pitch];
   } else {
     const srcInsts = targetSong.instruments.length > 0
       ? targetSong.instruments

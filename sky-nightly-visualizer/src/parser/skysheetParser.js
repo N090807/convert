@@ -134,6 +134,7 @@ export function parseSkysheet(raw) {
       defaultAlias: displayName,
       sourceAlias,
       midiSource,
+      declaredPitch: inst.pitch ?? '',
       pitch: effectivePitch,
       defaultPitch: effectivePitch,
       semitone,
