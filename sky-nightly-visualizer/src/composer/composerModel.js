@@ -732,18 +732,42 @@ export function quantizeLiveRecordingToHybrid({
   };
 }
 
-function cloneDoc(doc) {
+// Only snapshots share storage. The active editor always receives a private
+// copy because drag/hold gestures can mutate individual notes in place.
+function copyValues(values, previous) {
+  return previous?.length === values.length && values.every((v, i) => previous[i] === v)
+    ? previous : [...values];
+}
+
+function copyNotes(notes, previous = []) {
+  let cursor = 0;
+  let same = notes.length === previous.length;
+  const next = notes.map(({ col, key, holdCols }, index) => {
+    // Both lists are sorted by (column, key). An insertion should not
+    // invalidate every note after the insertion point.
+    while (cursor < previous.length && (previous[cursor].col < col ||
+           (previous[cursor].col === col && previous[cursor].key < key))) cursor++;
+    const old = previous[cursor];
+    if (cursor !== index) same = false;
+    if (old && old.col === col && old.key === key && old.holdCols === holdCols) return old;
+    same = false;
+    return { col, key, holdCols };
+  });
+  return same ? previous : next;
+}
+
+function cloneDoc(doc, previous) {
   return {
     name: doc.name,
     bpm: doc.bpm,
     pitch: doc.pitch,
     reverb: doc.reverb,
-    columnTempos: [...doc.columnTempos],
-    breakpoints: [...doc.breakpoints],
-    layers: doc.layers.map((l) => ({
+    columnTempos: copyValues(doc.columnTempos, previous?.columnTempos),
+    breakpoints: copyValues(doc.breakpoints, previous?.breakpoints),
+    layers: doc.layers.map((l, i) => ({
       ...l,
       midiSource: l.midiSource ? { ...l.midiSource } : null,
-      notes: l.notes.map((n) => ({ col: n.col, key: n.key, holdCols: n.holdCols }))
+      notes: copyNotes(l.notes, previous?.layers[i]?.notes)
     }))
   };
 }
@@ -773,22 +797,22 @@ export class ComposerHistory {
   }
 
   pushSnapshot() {
-    this.undoStack.push(cloneDoc(this.doc));
+    this.undoStack.push(cloneDoc(this.doc, this.undoStack.at(-1)));
     if (this.undoStack.length > MAX_HISTORY) this.undoStack.shift();
     this.redoStack.length = 0;
   }
 
   undo() {
     if (this.undoStack.length === 0) return false;
-    this.redoStack.push(cloneDoc(this.doc));
-    this.doc = this.undoStack.pop();
+    this.redoStack.push(cloneDoc(this.doc, this.redoStack.at(-1)));
+    this.doc = cloneDoc(this.undoStack.pop());
     return true;
   }
 
   redo() {
     if (this.redoStack.length === 0) return false;
-    this.undoStack.push(cloneDoc(this.doc));
-    this.doc = this.redoStack.pop();
+    this.undoStack.push(cloneDoc(this.doc, this.undoStack.at(-1)));
+    this.doc = cloneDoc(this.redoStack.pop());
     return true;
   }
 
