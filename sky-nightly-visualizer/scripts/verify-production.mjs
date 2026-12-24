@@ -33,7 +33,14 @@ function walkFiles(dir, exts, acc = []) {
 }
 
 // 1. DOM ID Parity (src/main.js byId(...) vs index.html id="...")
-const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
+const shell = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
+const fragments = walkFiles(path.join(SRC_DIR, 'markup'), ['.html'])
+  .map(file => fs.readFileSync(file, 'utf8'));
+const indexHtml = [shell, ...fragments].join('\n');
+const slots = [...shell.matchAll(/id="slot-([^"]+)"/g)].map(m => m[1]).sort();
+const templates = [...indexHtml.matchAll(/data-slot="([^"]+)"/g)].map(m => m[1]).sort();
+check(slots.length > 0 && new Set(slots).size === slots.length &&
+  JSON.stringify(slots) === JSON.stringify(templates), 'Template slots match', 'Markup slot mismatch');
 const mainJs = ['shell.js', 'main.js'].map(name => fs.readFileSync(path.join(SRC_DIR, name), 'utf8')).join('\n');
 const byIdList = [...mainJs.matchAll(/byId\(\s*['"]([^'"]+)['"]\s*\)/g)].map((m) => m[1]);
 const htmlIdSet = new Set([...indexHtml.matchAll(/\bid\s*=\s*['"]([^'"]+)['"]/g)].map((m) => m[1]));

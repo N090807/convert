@@ -4,8 +4,6 @@ import './styles/base.css';
 import './styles/sidebar.css';
 import './styles/layout.css';
 import './styles/components.css';
-import './styles/phone-studio.css';
-import './styles/fullscreen-hud.css';
 import './styles/controls.css';
 import './styles/transitions.css';
 import './styles/mobile-orientation.css';
@@ -14,6 +12,18 @@ import { loadSettings, loadSongLibrary } from './state/persistence.js';
 import { StarfieldRenderer } from './renderer/starfieldRenderer.js';
 import { SKY_THEMES } from './config/skyConstants.js';
 import { initToast, showToast } from './ui/toast.js';
+
+// Only the two bundled HTML assets are parsed here, never song data.
+async function mountMarkup(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Unable to load ${url.pathname} (${response.status})`);
+  const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+  const templates = doc.querySelectorAll('template[data-slot]');
+  if (!templates.length) throw new Error('Missing interface templates');
+  for (const template of templates) {
+    document.getElementById('slot-' + template.dataset.slot)?.replaceWith(template.content);
+  }
+}
 
 const saved = loadSettings();
 const starfield = new StarfieldRenderer(document.getElementById('sky-bg'));
@@ -25,11 +35,14 @@ document.body.classList.toggle('sidebar-collapsed', Boolean(saved.sidebarCollaps
 starfield.setTheme(theme.id);
 starfield.setEffect(saved.bgEffect);
 initToast(document.getElementById('toast'));
-const locale = initI18n(saved.language).catch(error => showToast(error.message, { type: 'error' }));
+const locale = mountMarkup(new URL('./markup/home.html', import.meta.url))
+  .then(() => initI18n(saved.language))
+  .catch(error => showToast(error.message, { type: 'error' }));
 const library = loadSongLibrary();
-library.then(items => {
+Promise.all([library, locale]).then(([items]) => {
   for (const id of ['emptyPlaylistCount', 'sidebarPlaylistCount']) {
-    document.getElementById(id).textContent = String(items.length);
+    const counter = document.getElementById(id);
+    if (counter) counter.textContent = String(items.length);
   }
 });
 
@@ -50,7 +63,9 @@ let loading;
 async function enter(perform) {
   document.body.setAttribute('aria-busy', 'true');
   try {
-    loading ??= Promise.all([import('./main.js'), locale]).then(async ([player]) => {
+    loading ??= Promise.all([
+      import('./main.js'), locale, mountMarkup(new URL('./markup/player.html', import.meta.url))
+    ]).then(async ([player]) => {
       const actions = await player.bootstrap(starfield, library);
       listeners.abort();
       cancelAnimationFrame(frame);

@@ -3,6 +3,8 @@
  * MIDI/LRC parsers, renderers, playlist, and editor/practice/recording controllers.
  */
 
+import './styles/phone-studio.css';
+import './styles/fullscreen-hud.css';
 import './styles/midi-studio.css';
 import './styles/practice.css';
 import './styles/composer.css';
