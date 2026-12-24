@@ -52,8 +52,8 @@ export class PlaylistController {
     store.on('lang:changed', () => this.render());
   }
 
-  async init() {
-    const items = await loadSongLibrary();
+  async init(library) {
+    const items = await (library ?? loadSongLibrary());
     store.setState({ playlist: items }, 'playlist:changed');
     this.render();
   }

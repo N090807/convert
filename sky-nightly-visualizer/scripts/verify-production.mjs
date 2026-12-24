@@ -34,7 +34,7 @@ function walkFiles(dir, exts, acc = []) {
 
 // 1. DOM ID Parity (src/main.js byId(...) vs index.html id="...")
 const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
-const mainJs = fs.readFileSync(path.join(SRC_DIR, 'main.js'), 'utf8');
+const mainJs = ['shell.js', 'main.js'].map(name => fs.readFileSync(path.join(SRC_DIR, name), 'utf8')).join('\n');
 const byIdList = [...mainJs.matchAll(/byId\(\s*['"]([^'"]+)['"]\s*\)/g)].map((m) => m[1]);
 const htmlIdSet = new Set([...indexHtml.matchAll(/\bid\s*=\s*['"]([^'"]+)['"]/g)].map((m) => m[1]));
 const missingIds = byIdList.filter((id) => !htmlIdSet.has(id));
@@ -189,7 +189,7 @@ for (const [file, txt] of jsTextMap) {
 
 const graphErrors = [];
 const reachableJs = new Set([
-  path.normalize(path.join(SRC_DIR, 'main.js')),
+  path.normalize(path.join(SRC_DIR, 'shell.js')),
   path.normalize(path.join(SRC_DIR, 'workers/processingWorker.js'))
 ]);
 
