@@ -112,6 +112,7 @@ export function renderComposerSkyStrip(canvas, state) {
     playheadCol = null,
     playheadAnchorRatio = 0.26,
     isPlaying = false,
+    editLocked = false,
     fxPool = null,
     perfNow = performance.now()
   } = state;
@@ -120,7 +121,7 @@ export function renderComposerSkyStrip(canvas, state) {
   const colTempos = doc?.columnTempos || [0];
   const layers = doc?.layers || [];
   const bpSet = new Set(doc?.breakpoints || []);
-  const colTimesMs = computeColumnTimesMs(doc?.bpm || 120, colTempos, 0);
+  const colTimesMs = Number.isFinite(doc.gridOrigin) ? null : computeColumnTimesMs(doc?.bpm || 120, colTempos, 0);
 
   const layout = resolveBoardGridLayout(spec.shape || '3x5', true, Math.max(0, (spec.keyCount || 15) - 1), false);
   const cols = layout.cols;
@@ -205,7 +206,7 @@ export function renderComposerSkyStrip(canvas, state) {
       ctx.beginPath();
       ctx.moveTo(x1, gy);
       ctx.lineTo(x2, gy);
-      ctx.strokeStyle = rgba(activeRgb, isStrikingSpan ? 0.72 : 0.34);
+      ctx.strokeStyle = rgba(activeRgb, isStrikingSpan ? 0.95 : 0.66);
       ctx.lineWidth = isStrikingSpan ? 3.2 : 2.2;
       ctx.lineCap = 'round';
       ctx.stroke();
@@ -219,8 +220,8 @@ export function renderComposerSkyStrip(canvas, state) {
 
     // Subtle measure divider bar before every 4th column (Sky Nightly beat grouping)
     if (c > 0 && c % 4 === 0) {
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.28)';
-      ctx.fillRect(x - SKY_CARD_GAP * 0.5 - 0.5, cardY + 2, 1.5, cardH - 4);
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.62)';
+      ctx.fillRect(x - SKY_CARD_GAP * 0.5 - 0.5, cardY + 2, 2, cardH - 4);
     }
 
     const isSelected = hasSel && c >= sMin && c <= sMax;
@@ -234,10 +235,10 @@ export function renderComposerSkyStrip(canvas, state) {
     ctx.save();
     roundRect(ctx, x, cardY, SKY_CARD_W, cardH, 10);
     if (isActiveCard) {
-      ctx.fillStyle = rgba(activeRgb, isStriking ? 0.28 : 0.2);
+      ctx.fillStyle = rgba(activeRgb, isStriking ? 0.38 : 0.29);
       ctx.fill();
       ctx.strokeStyle = isStriking ? rgba(PLAYHEAD_RGB, 0.96) : rgba(activeRgb, 0.92);
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 2.4;
       ctx.stroke();
     } else if (isSelected) {
       ctx.fillStyle = rgba(ACCENT_RGB, 0.16);
@@ -248,25 +249,25 @@ export function renderComposerSkyStrip(canvas, state) {
     } else {
       ctx.fillStyle = 'rgba(15, 23, 44, 0.42)';
       ctx.fill();
-      ctx.strokeStyle = isBp ? rgba(FLAG_RGB, 0.55) : 'rgba(148, 163, 184, 0.2)';
-      ctx.lineWidth = isBp ? 1.4 : 1;
+      ctx.strokeStyle = isBp ? rgba(FLAG_RGB, 0.92) : 'rgba(148, 163, 184, 0.2)';
+      ctx.lineWidth = isBp ? 2 : 1;
       ctx.stroke();
     }
     ctx.restore();
 
     // Card top row: column number + breakpoint flag + tempo pill
-    ctx.fillStyle = isActiveCard ? '#f8fafc' : 'rgba(148, 163, 184, 0.8)';
-    ctx.font = '600 9.5px var(--font-mono), monospace';
+    ctx.fillStyle = isActiveCard ? '#f8fafc' : 'rgba(203, 213, 225, 0.93)';
+    ctx.font = '600 9.5px "JetBrains Mono", monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(`#${c + 1}`, x + 7, cardY + 5);
+    ctx.fillText(`#${c + 1}`, x + 7, cardY + 5, 44);
 
     if (isBp) {
       ctx.fillStyle = rgba(FLAG_RGB, 0.95);
       ctx.beginPath();
-      ctx.moveTo(x + 34, cardY + 5);
-      ctx.lineTo(x + 41, cardY + 8.5);
-      ctx.lineTo(x + 34, cardY + 12);
+      ctx.moveTo(x + 54, cardY + 5);
+      ctx.lineTo(x + 61, cardY + 8.5);
+      ctx.lineTo(x + 54, cardY + 12);
       ctx.closePath();
       ctx.fill();
     }
@@ -277,10 +278,10 @@ export function renderComposerSkyStrip(canvas, state) {
     const tpX = x + SKY_CARD_W - tpW - 5;
     const tpY = cardY + 4;
     roundRect(ctx, tpX, tpY, tpW, tpH, 4);
-    ctx.fillStyle = rgba(tRgb, tc === 0 ? 0.1 : 0.24);
+    ctx.fillStyle = rgba(tRgb, tc === 0 ? 0.18 : 0.28);
     ctx.fill();
-    ctx.fillStyle = rgba(tRgb, tc === 0 ? 0.72 : 0.98);
-    ctx.font = '600 8.5px var(--font-mono), monospace';
+    ctx.fillStyle = tc === 0 ? '#e2e8f0' : rgba(tRgb, 1);
+    ctx.font = '600 9.5px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(TEMPO_LABELS[tc], tpX + tpW * 0.5, tpY + tpH * 0.5 + 0.5);
@@ -306,9 +307,9 @@ export function renderComposerSkyStrip(canvas, state) {
           // Sustained continuation dot
           ctx.beginPath();
           ctx.arc(gx, gy, glyphR * 0.65, 0, Math.PI * 2);
-          ctx.fillStyle = rgba(activeRgb, 0.48);
+          ctx.fillStyle = rgba(activeRgb, 0.65);
           ctx.fill();
-          ctx.strokeStyle = rgba(activeRgb, 0.85);
+          ctx.strokeStyle = rgba(activeRgb, 1);
           ctx.lineWidth = 1;
           ctx.stroke();
         }
@@ -317,7 +318,7 @@ export function renderComposerSkyStrip(canvas, state) {
         if (ghost) {
           ctx.beginPath();
           ctx.arc(gx, gy, 2.5, 0, Math.PI * 2);
-          ctx.fillStyle = rgba(ghost.rgb, 0.52);
+          ctx.fillStyle = rgba(ghost.rgb, 0.34);
           ctx.fill();
         } else {
           ctx.beginPath();
@@ -337,24 +338,24 @@ export function renderComposerSkyStrip(canvas, state) {
     }
     if (maxHoldHere >= 2) {
       ctx.fillStyle = rgba(activeRgb, 0.95);
-      ctx.font = '600 8.5px var(--font-mono), monospace';
+      ctx.font = '600 8.5px "JetBrains Mono", monospace';
       ctx.textAlign = 'right';
       ctx.textBaseline = 'bottom';
-      ctx.fillText(`x${maxHoldHere}`, x + SKY_CARD_W - 6, cardY + cardH - 3);
+      ctx.fillText(`x${maxHoldHere}`, x + SKY_CARD_W - 2, cardY + cardH + 13, 29);
     }
 
     // Timestamp under card
-    const tSec = (colTimesMs[c] ?? 0) / 1000;
-    ctx.fillStyle = isActiveCard ? '#f8fafc' : 'rgba(148, 163, 184, 0.72)';
-    ctx.font = `${isActiveCard ? '600 ' : ''}10px var(--font-mono), monospace`;
+    const tSec = (colTimesMs?.[c] ?? (doc.gridOrigin + c)) / 1000;
+    ctx.fillStyle = isActiveCard ? '#f8fafc' : 'rgba(203, 213, 225, 0.92)';
+    ctx.font = `${isActiveCard ? '600 ' : ''}10px "JetBrains Mono", monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText(`${tSec.toFixed(2)}s`, x + SKY_CARD_W * 0.5, cardY + cardH + 3);
+    ctx.fillText(`${tSec.toFixed(2)}s`, x + (maxHoldHere >= 2 ? 36 : SKY_CARD_W * 0.5), cardY + cardH + 3, 68);
   }
 
   // Trailing "+ Thêm cột" card
   const addX = numCols * SKY_CARD_STRIDE - skyScrollX;
-  if (addX < width + 10 && addX + SKY_CARD_W > -10) {
+  if (!editLocked && addX < width + 10 && addX + SKY_CARD_W > -10) {
     ctx.save();
     roundRect(ctx, addX, cardY, SKY_CARD_W * 0.78, cardH, 10);
     ctx.fillStyle = 'rgba(15, 23, 44, 0.28)';

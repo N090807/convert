@@ -53,6 +53,17 @@ import {
   renderComposerSkyStrip
 } from './composerSkyStripRenderer.js';
 
+function pastTapThreshold(start, e) {
+  return Math.hypot(e.clientX - start.startX, e.clientY - start.startY) > 7;
+}
+
+function holdPreview(start, end) {
+  if (end.zone !== 'cell' || end.key !== start.key || end.col === start.col) return null;
+  const col = start.hitNote?.col ?? start.col;
+  if (end.col < col || (end.col < start.col && !start.isHoldRightEdge)) return null;
+  return { col, key: start.key, span: end.col - col + 1 };
+}
+
 export class ComposerStudioController {
   constructor(el, engine, actions) {
     this.el = el;
@@ -66,6 +77,9 @@ export class ComposerStudioController {
     this.selStart = null;
     this.selEnd = null;
     this.tool = 'draw'; // 'draw' | 'erase' | 'select'
+    this.editLocked = false;
+    this.lockButton = el.composerStudio?.querySelector('[data-edit-lock]');
+    this.padTap = null;
     this.viewMode = 'sky'; // Default to Sky Music Nightly visual composer ('sky' | 'grid')
     this.playheadAnchorRatio = 0.26;
     this.scrollX = 0;
@@ -95,7 +109,8 @@ export class ComposerStudioController {
     this.bindEvents();
     store.on('lang:changed', () => {
       if (this.active) {
-        this.syncToolbarUI();
+        this.syncToolbarUi();
+        this.syncPlayBtn();
         this.renderLayerList();
       }
     });
@@ -165,6 +180,7 @@ export class ComposerStudioController {
   }
 
   setViewMode(nextMode) {
+    this.cancelGestures();
     const mode = nextMode === 'sky' ? 'sky' : 'grid';
     this.viewMode = mode;
     this.el.composerStudio?.classList.toggle('sky-view-mode', mode === 'sky');
@@ -252,7 +268,8 @@ export class ComposerStudioController {
     this.lastStrikeCol = -1;
     this.fxPool.reset();
     this.hoverCell = null;
-    this.dragState = null;
+    this.tool = 'draw';
+    this.setEditLocked(false);
     this.padManualFlashes.clear();
     this.padLiveHolds.clear();
 
@@ -291,7 +308,7 @@ export class ComposerStudioController {
     this.closeExportMenu();
     this.stopPreview();
     this.active = false;
-    this.dragState = null;
+    this.cancelGestures();
     this.hoverCell = null;
 
     document.body.classList.remove('composer-active');
@@ -327,6 +344,11 @@ export class ComposerStudioController {
   }
 
   bindEvents() {
+    this.lockButton?.addEventListener('click', () => {
+      this.setEditLocked(!this.editLocked);
+      this.syncAllUi();
+    });
+    window.addEventListener('blur', () => this.cancelGestures());
     this.el.composerExitBtn?.addEventListener('click', () => this.close({ applied: false }));
     this.el.composerPlayBtn?.addEventListener('click', () => this.togglePreviewPlay());
     this.el.composerApplyBtn?.addEventListener('click', () => this.applyToPlayer());
@@ -548,271 +570,172 @@ export class ComposerStudioController {
     });
   }
 
-  setTool(tool) {
-    if (!['draw', 'erase', 'select'].includes(tool)) return;
-    this.tool = tool;
-    if (this.el.composerGridCanvas) {
-      this.el.composerGridCanvas.style.cursor =
-        tool === 'erase' ? 'not-allowed' : (tool === 'select' ? 'text' : 'crosshair');
+  cancelGestures() {
+    this.dragState = this.padTap = this.skyDrag = null;
+    this.el.composerSkyViewWrap?.classList.remove('panning');
+    if (this.el.composerGridCanvas) this.el.composerGridCanvas.style.cursor = this.gridCursor();
+  }
+
+  gridCursor() {
+    if (this.editLocked) return 'grab';
+    return this.tool === 'erase' ? 'not-allowed' : (this.tool === 'select' ? 'text' : 'crosshair');
+  }
+
+  setEditLocked(locked) {
+    this.editLocked = locked;
+    this.cancelGestures();
+    if (locked) this.liveRec = false;
+    const studio = this.el.composerStudio;
+    const next = this.el.composerSkyNextBtn?.querySelector('span');
+    if (next) {
+      next.dataset.i18n = locked ? 'common.next' : 'composer.nextOrAdd';
+      next.textContent = t(next.dataset.i18n);
     }
+    studio?.classList.toggle('edit-locked', locked);
+    this.lockButton?.setAttribute('aria-pressed', String(locked));
+    for (const control of studio?.querySelectorAll('[data-edit], [data-tool], [data-tc]') ?? []) {
+      control.disabled = locked;
+    }
+  }
+
+  setTool(tool) {
+    if (this.editLocked || !['draw', 'erase', 'select'].includes(tool)) return;
+    this.tool = tool;
+    this.cancelGestures();
     this.syncToolbarUi();
   }
 
   bindGridPointerEvents() {
     const canvas = this.el.composerGridCanvas;
     if (!canvas) return;
-
+    const hitAt = (e) => {
+      const layer = this.getActiveLayer();
+      return hitTestComposerGrid(canvas, this.renderScrollX, e.clientX, e.clientY,
+        getComposerInstSpec(layer.name).keyCount, this.history.doc.columnTempos.length,
+        layer.notes, this.playheadAnchorRatio);
+    };
+    const scrollTo = (x) => {
+      const min = getMinScrollX(canvas, this.playheadAnchorRatio);
+      const max = getMaxScrollX(canvas, this.history.doc.columnTempos.length, this.playheadAnchorRatio);
+      this.scrollX = Math.max(min, Math.min(max, x));
+    };
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-
     canvas.addEventListener('wheel', (e) => {
       if (!this.active) return;
       e.preventDefault();
-      if (this.isPreviewPlaying) this.stopPreview();
+      this.cancelGestures();
+      this.stopPreview();
       const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      const minScroll = getMinScrollX(canvas, this.playheadAnchorRatio);
-      const maxScroll = getMaxScrollX(canvas, this.history.doc.columnTempos.length, this.playheadAnchorRatio);
-      this.scrollX = Math.max(minScroll, Math.min(maxScroll, this.scrollX + delta * 0.9));
+      scrollTo(this.scrollX + delta * 0.9);
     }, { passive: false });
 
     canvas.addEventListener('pointerdown', (e) => {
-      if (!this.active) return;
-      const layer = this.getActiveLayer();
-      if (!layer) return;
-      const spec = getComposerInstSpec(layer.name);
-      const numCols = this.history.doc.columnTempos.length;
-      const hit = hitTestComposerGrid(
-        canvas,
-        this.scrollX,
-        e.clientX,
-        e.clientY,
-        spec.keyCount,
-        numCols,
-        layer.notes,
-        this.playheadAnchorRatio
-      );
-
-      if (hit.zone === 'playheadHandle') {
-        canvas.setPointerCapture?.(e.pointerId);
-        this.dragState = { mode: 'playheadAnchor' };
-        canvas.style.cursor = 'ew-resize';
-        return;
-      }
-
-      if (hit.zone === 'keyLegend' && hit.key >= 0) {
-        this.auditionKey(layer, hit.key, 0.35);
-        this.flashPadKey(hit.key);
-        return;
-      }
-
-      if (hit.zone === 'ruler' && hit.col >= 0) {
-        this.cursorCol = hit.col;
-        if (e.shiftKey && this.selStart !== null) {
-          this.selEnd = hit.col;
-        } else {
-          this.selStart = null;
-          this.selEnd = null;
-        }
-        if (this.isPreviewPlaying && this.previewColTimesMs.length > hit.col) {
-          this.engine.seek(this.previewColTimesMs[hit.col]);
-        } else {
-          this.auditionColumn(hit.col);
-        }
-        this.syncToolbarUi();
-        return;
-      }
-
-      if (hit.zone === 'tempo' && hit.col >= 0) {
-        this.stopPreview();
-        const curTc = this.history.doc.columnTempos[hit.col] ?? 0;
-        const nextTc = (curTc + 1) % 4;
-        this.history.setColumnTempo(hit.col, hit.col, nextTc);
-        this.cursorCol = hit.col;
-        this.syncToolbarUi();
-        return;
-      }
-
-      if (hit.zone !== 'cell' || hit.col < 0 || hit.key < 0) return;
-
+      if (!this.active || !this.getActiveLayer()) return;
+      if (this.dragState || e.isPrimary === false) return this.cancelGestures();
+      this.scrollX = this.renderScrollX;
+      const hit = hitAt(e);
+      const tool = e.button === 2 ? 'erase' : this.tool;
+      let mode = 'navigate';
+      if (e.button === 1) mode = 'pan';
+      else if (hit.zone === 'playheadHandle') mode = 'anchor';
+      else if (!this.editLocked && !this.isPreviewPlaying && hit.zone === 'cell') mode = tool;
       canvas.setPointerCapture?.(e.pointerId);
-      const isRightErase = e.button === 2 || this.tool === 'erase';
-
-      if (this.tool === 'select' && e.button !== 2) {
-        this.cursorCol = hit.col;
-        this.selStart = hit.col;
-        this.selEnd = hit.col;
-        this.dragState = { mode: 'select', anchorCol: hit.col };
-        this.syncToolbarUi();
-        return;
-      }
-
-      this.stopPreview();
-      this.cursorCol = hit.col;
-      this.selStart = null;
-      this.selEnd = null;
-
-      if (isRightErase) {
-        this.dragState = { mode: 'erase', pushed: false };
-        if (this.history.findNoteSpanning(this.activeLayerIdx, hit.col, hit.key)) {
-          this.history.pushSnapshot();
-          this.dragState.pushed = true;
-          this.history.eraseNote(this.activeLayerIdx, hit.col, hit.key, { recordHistory: false });
-          this.renderLayerList();
-          this.syncToolbarUi();
-        }
-        return;
-      }
-
-      // Draw tool: drag existing note's right edge to resize sustain, toggle onset, or draw + drag new sustain span
-      if (hit.hitNote) {
-        if (hit.isHoldRightEdge && hit.hitNote.holdCols >= 2) {
-          this.history.pushSnapshot();
-          this.dragState = {
-            mode: 'resize',
-            noteCol: hit.hitNote.col,
-            noteKey: hit.hitNote.key,
-            didMove: false
-          };
-          return;
-        }
-        if (hit.hitNote.col === hit.col) {
-          // Clicking onset: arm potential sustain drag; if released on same col, remove note
-          this.history.pushSnapshot();
-          this.dragState = {
-            mode: 'toggleOrResize',
-            noteCol: hit.col,
-            noteKey: hit.key,
-            origHold: hit.hitNote.holdCols,
-            didMove: false
-          };
-          return;
-        }
-        // Clicked middle of sustain ribbon -> resize down to clicked col
-        const newHold = Math.max(1, hit.col - hit.hitNote.col + 1);
-        this.history.setNoteHold(this.activeLayerIdx, hit.hitNote.col, hit.hitNote.key, newHold);
-        this.renderLayerList();
-        this.syncToolbarUi();
-        return;
-      }
-
-      // Empty cell: add note and allow immediate horizontal drag to extend sustain holdCols
-      this.history.pushSnapshot();
-      this.history.setNoteHold(this.activeLayerIdx, hit.col, hit.key, 1, { recordHistory: false });
-      this.auditionKey(layer, hit.key, 0.3);
-      this.flashPadKey(hit.key);
       this.dragState = {
-        mode: 'drawHold',
-        noteCol: hit.col,
-        noteKey: hit.key,
-        didMove: false
+        mode, hit, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY,
+        scroll: this.scrollX, layer: this.getActiveLayer(), moved: false,
+        erase: new Set(), preview: null
       };
-      this.renderLayerList();
-      this.syncToolbarUi();
+      if (mode === 'erase' && hit.hitNote) this.dragState.erase.add(hit.hitNote);
+      if (hit.zone === 'keyLegend' || (hit.zone === 'cell' && !['erase', 'pan', 'select'].includes(mode))) {
+        this.auditionKey(this.getActiveLayer(), hit.key, 0.3);
+        this.flashPadKey(hit.key);
+      }
+      if (mode === 'select') {
+        this.selStart = this.selEnd = this.cursorCol = hit.col;
+        this.syncToolbarUi();
+      }
     });
 
     canvas.addEventListener('pointermove', (e) => {
-      if (!this.active) return;
-
-      if (this.dragState?.mode === 'playheadAnchor') {
-        const rect = canvas.getBoundingClientRect();
-        const bodyW = Math.max(80, rect.width - COMPOSER_LEGEND_W);
-        const relX = e.clientX - rect.left - COMPOSER_LEGEND_W;
-        const prevRatio = this.playheadAnchorRatio;
-        const nextRatio = Math.max(0.08, Math.min(0.88, relX / bodyW));
-        this.playheadAnchorRatio = nextRatio;
-        // Keep current column anchored under handle as user drags its fixed position
-        this.scrollX -= (nextRatio - prevRatio) * bodyW;
-        canvas.style.cursor = 'ew-resize';
-        return;
-      }
-
-      const layer = this.getActiveLayer();
-      if (!layer) return;
-      const spec = getComposerInstSpec(layer.name);
-      const numCols = this.history.doc.columnTempos.length;
-      const hit = hitTestComposerGrid(
-        canvas,
-        this.scrollX,
-        e.clientX,
-        e.clientY,
-        spec.keyCount,
-        numCols,
-        layer.notes,
-        this.playheadAnchorRatio
-      );
-
-      this.hoverCell = (hit.zone === 'cell' || hit.zone === 'keyLegend') ? { col: hit.col, key: hit.key } : null;
-
-      if (!this.dragState) {
-        if (hit.zone === 'playheadHandle') {
+      if (!this.active || !this.getActiveLayer()) return;
+      const drag = this.dragState;
+      if (drag && drag.pointerId !== e.pointerId) return;
+      const hit = hitAt(e);
+      this.hoverCell = ['cell', 'keyLegend'].includes(hit.zone) ? hit : null;
+      if (!drag) {
+        if (hit.zone === 'playheadHandle' || (!this.editLocked && this.tool === 'draw' && hit.isHoldRightEdge)) {
           canvas.style.cursor = 'ew-resize';
-        } else if (this.tool === 'draw' && hit.zone === 'cell' && hit.hitNote && hit.isHoldRightEdge && hit.hitNote.holdCols >= 2) {
-          canvas.style.cursor = 'ew-resize';
-        } else if (hit.zone === 'ruler' || hit.zone === 'tempo' || hit.zone === 'keyLegend') {
+        } else if (['ruler', 'tempo', 'keyLegend'].includes(hit.zone)) {
           canvas.style.cursor = 'pointer';
         } else {
-          canvas.style.cursor = this.tool === 'erase' ? 'not-allowed' : (this.tool === 'select' ? 'text' : 'crosshair');
+          canvas.style.cursor = this.gridCursor();
         }
         return;
       }
-
-      if (hit.col < 0) return;
-
-      if (this.dragState.mode === 'select') {
-        this.selEnd = hit.col;
-        this.cursorCol = hit.col;
+      if (drag.mode === 'anchor') {
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(80, rect.width - COMPOSER_LEGEND_W);
+        const ratio = Math.max(0.08, Math.min(0.88, (e.clientX - rect.left - COMPOSER_LEGEND_W) / w));
+        this.scrollX -= (ratio - this.playheadAnchorRatio) * w;
+        this.playheadAnchorRatio = ratio;
+        return;
+      }
+      if (!drag.moved && !pastTapThreshold(drag, e)) return;
+      drag.moved = true;
+      if (drag.mode === 'navigate' || (e.pointerType === 'touch' && drag.mode !== 'select')) drag.mode = 'pan';
+      if (drag.mode === 'pan') {
+        this.stopPreview();
+        canvas.style.cursor = 'grabbing';
+        scrollTo(drag.scroll + drag.startX - e.clientX);
+        this.renderScrollX = this.scrollX;
+      } else if (drag.mode === 'select' && hit.col >= 0) {
+        this.selEnd = this.cursorCol = hit.col;
         this.syncToolbarUi();
-      } else if (this.dragState.mode === 'erase' && hit.key >= 0) {
-        if (this.history.findNoteSpanning(this.activeLayerIdx, hit.col, hit.key)) {
-          if (!this.dragState.pushed) {
-            this.history.pushSnapshot();
-            this.dragState.pushed = true;
-          }
-          this.history.eraseNote(this.activeLayerIdx, hit.col, hit.key, { recordHistory: false });
-          this.renderLayerList();
-          this.syncToolbarUi();
-        }
-      } else if (
-        this.dragState.mode === 'drawHold' ||
-        this.dragState.mode === 'resize' ||
-        this.dragState.mode === 'toggleOrResize'
-      ) {
-        const span = Math.max(1, hit.col - this.dragState.noteCol + 1);
-        if (hit.col > this.dragState.noteCol || (this.dragState.mode === 'resize' && span !== 1)) {
-          this.dragState.didMove = true;
-        }
-        if (this.dragState.didMove) {
-          this.history.setNoteHold(
-            this.activeLayerIdx,
-            this.dragState.noteCol,
-            this.dragState.noteKey,
-            span,
-            { recordHistory: false }
-          );
-          this.syncToolbarUi();
-        }
+      } else if (drag.mode === 'erase' && hit.hitNote) {
+        drag.erase.add(hit.hitNote);
+      } else if (drag.mode === 'draw') {
+        drag.preview = holdPreview(drag.hit, hit);
       }
     });
 
-    const endDrag = () => {
-      if (!this.dragState) return;
-      if (this.dragState.mode === 'toggleOrResize' && !this.dragState.didMove) {
-        this.history.eraseNote(
-          this.activeLayerIdx,
-          this.dragState.noteCol,
-          this.dragState.noteKey,
-          { recordHistory: false }
-        );
-        this.renderLayerList();
-        this.syncToolbarUi();
-      }
+    // Commit once on release. Cancellation, scrolling and focus changes discard the draft.
+    const finish = (e) => {
+      const drag = this.dragState;
+      if (!drag || drag.pointerId !== e.pointerId) return;
       this.dragState = null;
-    };
+      canvas.style.cursor = this.gridCursor();
+      if (e.type !== 'pointerup' || !this.active || drag.layer !== this.getActiveLayer()) return;
+      const { hit, mode } = drag;
+      if (mode === 'pan' || mode === 'anchor' || mode === 'select' || hit.col < 0) return;
+      const end = hitAt(e);
+      const tap = !drag.moved && !pastTapThreshold(drag, e) &&
+        end.zone === hit.zone && end.col === hit.col && end.key === hit.key;
+      const hold = drag.preview && holdPreview(hit, end);
+      if (!tap && !hold && !(mode === 'erase' && drag.moved && end.zone === 'cell')) return;
+      this.cursorCol = hit.col;
+      if (e.shiftKey && this.selStart !== null) this.selEnd = hit.col;
+      else this.selStart = this.selEnd = null;
 
-    canvas.addEventListener('pointerup', endDrag);
-    canvas.addEventListener('pointercancel', endDrag);
-    canvas.addEventListener('pointerleave', () => {
-      this.hoverCell = null;
-    });
+      if (this.isPreviewPlaying) {
+        this.engine.seek(this.previewColTimesMs[hit.col]);
+      } else if (hit.zone === 'ruler' || (this.editLocked && hit.zone === 'tempo')) {
+        this.auditionColumn(hit.col);
+      } else if (!this.editLocked && hit.zone === 'tempo') {
+        this.history.setColumnTempo(hit.col, hit.col, (this.history.doc.columnTempos[hit.col] + 1) % 4);
+      } else if (!this.editLocked && mode === 'erase' && drag.erase.size) {
+        this.history.pushSnapshot();
+        for (const note of drag.erase) {
+          this.history.eraseNote(this.activeLayerIdx, note.col, note.key, { recordHistory: false });
+        }
+        this.renderLayerList();
+      } else if (!this.editLocked && mode === 'draw' && (hold || !hit.hitNote)) {
+        this.history.setNoteHold(this.activeLayerIdx, hold?.col ?? hit.col, hit.key, hold?.span ?? 1);
+        this.renderLayerList();
+      }
+      this.syncToolbarUi();
+    };
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(event, finish);
+    canvas.addEventListener('pointerleave', () => { this.hoverCell = null; });
   }
 
   bindSkyStripPointerEvents() {
@@ -823,6 +746,7 @@ export class ComposerStudioController {
     canvas.addEventListener('wheel', (e) => {
       if (!this.active) return;
       e.preventDefault();
+      this.cancelGestures();
       if (this.isPreviewPlaying) this.stopPreview();
       const b = getSkyStripBounds(canvas, this.history.doc.columnTempos.length, this.playheadAnchorRatio);
       const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
@@ -831,6 +755,8 @@ export class ComposerStudioController {
 
     canvas.addEventListener('pointerdown', (e) => {
       if (!this.active) return;
+      if (this.skyDrag || e.isPrimary === false) return this.cancelGestures();
+      this.skyScrollX = this.renderSkyScrollX;
       const numCols = this.history.doc.columnTempos.length;
       const hit = hitTestComposerSkyStrip(canvas, this.skyScrollX, this.playheadAnchorRatio, e.clientX, e.clientY, numCols);
 
@@ -907,10 +833,13 @@ export class ComposerStudioController {
       const drag = this.skyDrag;
       this.skyDrag = null;
       wrap?.classList.remove('panning');
-      if (drag.mode !== 'panOrClick' || drag.moved) return;
+      if (e.type !== 'pointerup' || drag.mode !== 'panOrClick' || drag.moved || pastTapThreshold(drag, e)) return;
 
       const hit = drag.hit;
-      if (hit.zone === 'append') {
+      const end = hitTestComposerSkyStrip(canvas, this.renderSkyScrollX, this.playheadAnchorRatio,
+        e.clientX, e.clientY, this.history.doc.columnTempos.length);
+      if (end.zone !== hit.zone || end.col !== hit.col) return;
+      if (hit.zone === 'append' && !this.editLocked && !this.isPreviewPlaying) {
         this.stopPreview();
         const prevLen = this.history.doc.columnTempos.length;
         this.history.appendColumns(8, this.history.doc.columnTempos[prevLen - 1] ?? 0);
@@ -919,7 +848,7 @@ export class ComposerStudioController {
         this.syncToolbarUi();
         return;
       }
-      if (hit.zone === 'tempo' && hit.col >= 0) {
+      if (!this.editLocked && !this.isPreviewPlaying && hit.zone === 'tempo' && hit.col >= 0) {
         this.stopPreview();
         const curTc = this.history.doc.columnTempos[hit.col] ?? 0;
         this.history.setColumnTempo(hit.col, hit.col, (curTc + 1) % 4);
@@ -927,7 +856,7 @@ export class ComposerStudioController {
         this.syncToolbarUi();
         return;
       }
-      if (hit.zone === 'card' && hit.col >= 0) {
+      if ((hit.zone === 'card' || hit.zone === 'tempo') && hit.col >= 0) {
         if (e.shiftKey) {
           if (this.selStart === null) this.selStart = this.cursorCol;
           this.selEnd = hit.col;
@@ -948,6 +877,7 @@ export class ComposerStudioController {
 
     canvas.addEventListener('pointerup', endSkyDrag);
     canvas.addEventListener('pointercancel', endSkyDrag);
+    canvas.addEventListener('lostpointercapture', endSkyDrag);
   }
 
   bindPadPointerEvents() {
@@ -955,16 +885,37 @@ export class ComposerStudioController {
     if (!pad) return;
 
     pad.addEventListener('pointerdown', (e) => {
-      if (!this.active) return;
-      const keyIdx = hitTestSkyKey(pad, e.clientX, e.clientY);
-      if (keyIdx < 0) return;
-      this.toggleKeyAtCursor(keyIdx, { cycleHold: e.shiftKey });
+      if (!this.active || e.button !== 0) return;
+      if (this.padTap || e.isPrimary === false) return this.cancelGestures();
+      const key = hitTestSkyKey(pad, e.clientX, e.clientY);
+      if (key < 0) return;
+      const layer = this.getActiveLayer();
+      this.auditionKey(layer, key, this.holdColsInput > 1 ? 0.55 : 0.3);
+      this.flashPadKey(key);
+      if (this.editLocked || (this.isPreviewPlaying && !this.liveRec)) return;
+      pad.setPointerCapture?.(e.pointerId);
+      this.padTap = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY,
+        key, layer, col: this.cursorCol, cycleHold: e.shiftKey, live: this.isPreviewPlaying };
     });
+    pad.addEventListener('pointermove', (e) => {
+      if (this.padTap?.pointerId === e.pointerId && pastTapThreshold(this.padTap, e)) this.padTap = null;
+    });
+    const finish = (e) => {
+      const tap = this.padTap;
+      if (!tap || tap.pointerId !== e.pointerId) return;
+      this.padTap = null;
+      if (e.type !== 'pointerup' || !this.active || this.editLocked || pastTapThreshold(tap, e) ||
+          tap.layer !== this.getActiveLayer() || tap.live !== this.isPreviewPlaying ||
+          (!tap.live && tap.col !== this.cursorCol) || hitTestSkyKey(pad, e.clientX, e.clientY) !== tap.key) return;
+      this.toggleKeyAtCursor(tap.key, { cycleHold: tap.cycleHold, auditioned: true, col: tap.col });
+    };
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(event, finish);
+    pad.addEventListener('wheel', () => { this.padTap = null; }, { passive: true });
   }
 
   stepNextNightly() {
     const maxCol = Math.max(0, this.history.doc.columnTempos.length - 1);
-    if (this.cursorCol >= maxCol) {
+    if (!this.editLocked && this.cursorCol >= maxCol) {
       const tc = this.history.doc.columnTempos[maxCol] ?? 0;
       this.history.appendColumns(1, tc);
     }
@@ -973,6 +924,7 @@ export class ComposerStudioController {
   }
 
   shiftSelectionKeys(delta) {
+    if (this.editLocked) return;
     this.stopPreview();
     const [a, b] = this.getActiveRange();
     if (this.history.transposeRangeKeys(this.activeLayerIdx, a, b, delta)) {
@@ -999,18 +951,27 @@ export class ComposerStudioController {
     }
   }
 
-  toggleKeyAtCursor(keyIdx, { cycleHold = false } = {}) {
+  toggleKeyAtCursor(keyIdx, { cycleHold = false, auditioned = false, col = this.cursorCol } = {}) {
     const layer = this.getActiveLayer();
     if (!layer) return;
     const spec = getComposerInstSpec(layer.name);
     if (keyIdx < 0 || keyIdx >= spec.keyCount) return;
 
+    if (this.editLocked || (this.isPreviewPlaying && !this.liveRec)) {
+      if (!auditioned) {
+        this.auditionKey(layer, keyIdx);
+        this.flashPadKey(keyIdx);
+      }
+      return;
+    }
     // Live Record mode: while preview is playing, write note into the live column without stopping!
     if (this.isPreviewPlaying && this.liveRec) {
       const holdSpan = Math.max(1, this.holdColsInput);
-      this.history.setNoteHold(this.activeLayerIdx, this.cursorCol, keyIdx, holdSpan);
-      this.auditionKey(layer, keyIdx, holdSpan >= 2 ? 0.5 : 0.28);
-      this.flashPadKey(keyIdx);
+      this.history.setNoteHold(this.activeLayerIdx, col, keyIdx, holdSpan);
+      if (!auditioned) {
+        this.auditionKey(layer, keyIdx, holdSpan >= 2 ? 0.5 : 0.28);
+        this.flashPadKey(keyIdx);
+      }
       this.spawnStripFeedback(keyIdx);
       this.renderLayerList();
       this.syncToolbarUi();
@@ -1022,8 +983,10 @@ export class ComposerStudioController {
       const existing = this.history.getNote(this.activeLayerIdx, this.cursorCol, keyIdx);
       const nextHold = existing ? ((existing.holdCols % 6) + 1) : Math.max(2, this.holdColsInput);
       this.history.setNoteHold(this.activeLayerIdx, this.cursorCol, keyIdx, nextHold);
-      this.auditionKey(layer, keyIdx, nextHold >= 2 ? 0.55 : 0.3);
-      this.flashPadKey(keyIdx);
+      if (!auditioned) {
+        this.auditionKey(layer, keyIdx, nextHold >= 2 ? 0.55 : 0.3);
+        this.flashPadKey(keyIdx);
+      }
       this.spawnStripFeedback(keyIdx);
       this.renderLayerList();
       this.syncToolbarUi();
@@ -1033,8 +996,10 @@ export class ComposerStudioController {
     const holdSpan = this.viewMode === 'sky' ? Math.max(1, this.holdColsInput) : 1;
     const res = this.history.toggleNote(this.activeLayerIdx, this.cursorCol, keyIdx, holdSpan);
     if (res.added) {
-      this.auditionKey(layer, keyIdx, holdSpan >= 2 ? 0.55 : 0.3);
-      this.flashPadKey(keyIdx);
+      if (!auditioned) {
+        this.auditionKey(layer, keyIdx, holdSpan >= 2 ? 0.55 : 0.3);
+        this.flashPadKey(keyIdx);
+      }
       this.spawnStripFeedback(keyIdx);
       if (this.autoStep) {
         if (this.cursorCol >= this.history.doc.columnTempos.length - 1) {
@@ -1151,6 +1116,7 @@ export class ComposerStudioController {
   }
 
   undo() {
+    if (this.editLocked) return;
     this.stopPreview();
     if (!this.history.undo()) return;
     this.clampCursor();
@@ -1158,6 +1124,7 @@ export class ComposerStudioController {
   }
 
   redo() {
+    if (this.editLocked) return;
     this.stopPreview();
     if (!this.history.redo()) return;
     this.clampCursor();
@@ -1173,6 +1140,7 @@ export class ComposerStudioController {
   }
 
   pasteAtCursor() {
+    if (this.editLocked) return;
     if (!this.clipboard) return;
     this.stopPreview();
     if (this.history.pasteAt(this.activeLayerIdx, this.cursorCol, this.clipboard)) {
@@ -1183,6 +1151,7 @@ export class ComposerStudioController {
   }
 
   clearSelectionNotes() {
+    if (this.editLocked) return;
     const [a, b] = this.getActiveRange();
     this.stopPreview();
     if (this.history.clearRange(this.activeLayerIdx, a, b)) {
@@ -1376,17 +1345,21 @@ export class ComposerStudioController {
     if (!this.el.composerPlayBtn) return;
     this.el.composerPlayBtn.classList.toggle('active', this.isPreviewPlaying);
     if (this.isPreviewPlaying) {
-      setButtonIconText(this.el.composerPlayBtn, 'pause', 'Tạm dừng', null, 14);
+      setButtonIconText(this.el.composerPlayBtn, 'pause', t('common.pause'), null, 14);
     } else {
-      setButtonIconText(this.el.composerPlayBtn, 'play', 'Nghe thử', null, 14);
+      setButtonIconText(this.el.composerPlayBtn, 'play', t('composer.preview'), null, 14);
     }
   }
 
   syncToolbarUi() {
     const doc = this.history.doc;
+    if (this.lockButton) {
+      this.lockButton.textContent = t(this.editLocked ? 'composer.locked' : 'composer.editing');
+      this.lockButton.title = t(this.editLocked ? 'composer.unlockHint' : 'composer.lockHint');
+    }
     if (this.el.composerToolGroup) {
       for (const btn of this.el.composerToolGroup.querySelectorAll('button[data-tool]')) {
-        btn.classList.toggle('active', btn.dataset.tool === this.tool);
+        btn.classList.toggle('active', !this.editLocked && btn.dataset.tool === this.tool);
       }
     }
 
@@ -1419,10 +1392,10 @@ export class ComposerStudioController {
       this.el.composerBreakpointBtn.classList.toggle('active', hasBp);
     }
 
-    if (this.el.composerUndoBtn) this.el.composerUndoBtn.disabled = !this.history.canUndo();
-    if (this.el.composerRedoBtn) this.el.composerRedoBtn.disabled = !this.history.canRedo();
-    if (this.el.composerPasteBtn) this.el.composerPasteBtn.disabled = !this.clipboard;
-    if (this.el.composerDeleteColBtn) this.el.composerDeleteColBtn.disabled = doc.columnTempos.length <= 1;
+    if (this.el.composerUndoBtn) this.el.composerUndoBtn.disabled = this.editLocked || !this.history.canUndo();
+    if (this.el.composerRedoBtn) this.el.composerRedoBtn.disabled = this.editLocked || !this.history.canRedo();
+    if (this.el.composerPasteBtn) this.el.composerPasteBtn.disabled = this.editLocked || !this.clipboard;
+    if (this.el.composerDeleteColBtn) this.el.composerDeleteColBtn.disabled = this.editLocked || doc.columnTempos.length <= 1;
     if (this.el.composerHoldVal) this.el.composerHoldVal.textContent = String(this.holdColsInput);
     const hasSelection = this.selStart !== null && this.selEnd !== null;
     this.el.composerHoldWrap?.classList.toggle('hidden', this.viewMode !== 'sky' && !hasSelection);
@@ -1619,6 +1592,11 @@ export class ComposerStudioController {
       }
 
       item.append(head, ctrlRow, actRow);
+      if (this.editLocked) {
+        for (const control of item.querySelectorAll('button, select')) {
+          if (control !== infoBtn) control.disabled = true;
+        }
+      }
       container.appendChild(item);
     });
   }
@@ -1726,6 +1704,7 @@ export class ComposerStudioController {
         playheadAnchorRatio: this.playheadAnchorRatio,
         isPlaying: this.isPreviewPlaying,
         hoverCell: this.hoverCell,
+        holdPreview: this.dragState?.preview,
         fxPool: this.fxPool,
         perfNow
       });
@@ -1741,6 +1720,7 @@ export class ComposerStudioController {
         playheadCol,
         playheadAnchorRatio: this.playheadAnchorRatio,
         isPlaying: this.isPreviewPlaying,
+        editLocked: this.editLocked,
         fxPool: this.fxPool,
         perfNow
       });

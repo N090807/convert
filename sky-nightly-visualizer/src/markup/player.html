@@ -328,11 +328,11 @@
       <section class="composer-studio hidden" id="composerStudio" aria-label="Chỉnh sửa bản nhạc" data-i18n-aria="composer.aria">
         <div class="composer-topbar">
           <div class="composer-meta-group">
-            <input type="text" id="composerTitleInput" class="composer-title-input" value="Bản nhạc mới"
+            <input type="text" id="composerTitleInput" data-edit class="composer-title-input" value="Bản nhạc mới"
               placeholder="Tên bản nhạc" data-i18n-placeholder="composer.titlePlaceholder" aria-label="Tên bản nhạc" data-i18n-aria="composer.titlePlaceholder" />
             <label class="composer-field" for="composerBpmInput">
               <span>BPM</span>
-              <input type="number" id="composerBpmInput" class="composer-bpm-input" min="20" max="2000" step="any"
+              <input type="number" id="composerBpmInput" data-edit class="composer-bpm-input" min="20" max="2000" step="any"
                 value="120" />
             </label>
             <label class="composer-field" for="composerPitchSelect">
@@ -409,6 +409,8 @@
         </div>
 
         <div class="composer-toolbar">
+        <button type="button" class="composer-edit-lock" data-edit-lock aria-pressed="false"
+          data-i18n-aria="composer.lockEdit" aria-label="Khóa sửa"></button>
           <div class="seg-group composer-seg" id="composerToolGroup" role="group" aria-label="Tools">
             <button type="button" data-tool="draw" class="active" title="Vẽ nốt (kéo ngang để ngân)" data-i18n-title="composer.toolDrawTitle">
               <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-edit"></use></svg>
@@ -436,13 +438,13 @@
           <span class="composer-toolbar-sep" aria-hidden="true"></span>
 
           <div class="composer-toolbar-group">
-            <button type="button" id="composerInsertColBtn" title="Chèn 1 cột tại con trỏ" data-i18n-title="composer.insertColTitle">
+            <button type="button" data-edit id="composerInsertColBtn" title="Chèn 1 cột tại con trỏ" data-i18n-title="composer.insertColTitle">
               <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-plus"></use></svg>
               <span data-i18n="composer.insertCol">Chèn cột</span>
             </button>
-            <button type="button" id="composerAppend16Btn" title="Thêm 16 cột cuối bài" data-i18n-title="composer.append16Title" data-i18n="composer.append16">+16 cột</button>
-            <button type="button" id="composerDeleteColBtn" title="Xóa cột đang chọn" data-i18n-title="composer.deleteColTitle" data-i18n="composer.deleteCol">Xóa cột</button>
-            <button type="button" id="composerBreakpointBtn" title="Đặt / bỏ mốc ngắt trang" data-i18n-title="composer.breakpointTitle">
+            <button type="button" data-edit id="composerAppend16Btn" title="Thêm 16 cột cuối bài" data-i18n-title="composer.append16Title" data-i18n="composer.append16">+16 cột</button>
+            <button type="button" data-edit id="composerDeleteColBtn" title="Xóa cột đang chọn" data-i18n-title="composer.deleteColTitle" data-i18n="composer.deleteCol">Xóa cột</button>
+            <button type="button" data-edit id="composerBreakpointBtn" title="Đặt / bỏ mốc ngắt trang" data-i18n-title="composer.breakpointTitle">
               <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-flag"></use></svg>
               <span data-i18n="composer.breakpoint">Ngắt trang</span>
             </button>
@@ -459,7 +461,7 @@
               <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-paste"></use></svg>
               <span data-i18n="composer.paste">Dán</span>
             </button>
-            <button type="button" id="composerClearSelBtn" title="Xóa nốt trong cột/vùng chọn (Del)" data-i18n-title="composer.clearNotesTitle" data-i18n="composer.clearNotes">Dọn nốt</button>
+            <button type="button" data-edit id="composerClearSelBtn" title="Xóa nốt trong cột/vùng chọn (Del)" data-i18n-title="composer.clearNotesTitle" data-i18n="composer.clearNotes">Dọn nốt</button>
           </div>
 
           <span class="composer-toolbar-sep" aria-hidden="true"></span>
@@ -485,7 +487,7 @@
                 <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-layers"></use></svg>
                 <span data-i18n="composer.layers">Tầng nhạc cụ</span>
               </span>
-              <button type="button" id="composerAddLayerBtn" class="mini-btn" title="Thêm tầng nhạc cụ" data-i18n-title="composer.addLayer" aria-label="Thêm tầng nhạc cụ" data-i18n-aria="composer.addLayer">
+              <button type="button" data-edit id="composerAddLayerBtn" class="mini-btn" title="Thêm tầng nhạc cụ" data-i18n-title="composer.addLayer" aria-label="Thêm tầng nhạc cụ" data-i18n-aria="composer.addLayer">
                 <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-plus"></use></svg>
               </button>
             </div>
@@ -512,29 +514,29 @@
             <div class="composer-pad-body">
               <div class="composer-sky-stage">
                 <div class="composer-sky-rail composer-sky-rail-left" id="composerSkyLeftRail">
-                  <button type="button" id="composerSkyInsertBtn" title="Chèn 1 cột tại con trỏ" data-i18n-title="composer.insertColTitle">
+                  <button type="button" data-edit id="composerSkyInsertBtn" title="Chèn 1 cột tại con trỏ" data-i18n-title="composer.insertColTitle">
                     <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-plusCol"></use></svg>
                     <span data-i18n="composer.insertCol">Chèn cột</span>
                   </button>
-                  <button type="button" id="composerSkyDupBtn" title="Nhân đôi cột / vùng chọn" data-i18n-title="composer.duplicateTitle">
+                  <button type="button" data-edit id="composerSkyDupBtn" title="Nhân đôi cột / vùng chọn" data-i18n-title="composer.duplicateTitle">
                     <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-duplicate"></use></svg>
                     <span data-i18n="composer.duplicate">Nhân đôi</span>
                   </button>
                   <div class="composer-rail-pair">
-                    <button type="button" id="composerSkyShiftUpBtn" title="Dịch nốt lên +1 phím" data-i18n-title="composer.shiftUpTitle">
+                    <button type="button" data-edit id="composerSkyShiftUpBtn" title="Dịch nốt lên +1 phím" data-i18n-title="composer.shiftUpTitle">
                       <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-shiftUp"></use></svg>
                       <span>+1</span>
                     </button>
-                    <button type="button" id="composerSkyShiftDownBtn" title="Dịch nốt xuống −1 phím" data-i18n-title="composer.shiftDownTitle">
+                    <button type="button" data-edit id="composerSkyShiftDownBtn" title="Dịch nốt xuống −1 phím" data-i18n-title="composer.shiftDownTitle">
                       <svg class="ui-icon" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-shiftDown"></use></svg>
                       <span>−1</span>
                     </button>
                   </div>
-                  <button type="button" id="composerSkyClearColBtn" title="Xóa nốt trong cột/vùng chọn (Del)" data-i18n-title="composer.clearNotesTitle">
+                  <button type="button" data-edit id="composerSkyClearColBtn" title="Xóa nốt trong cột/vùng chọn (Del)" data-i18n-title="composer.clearNotesTitle">
                     <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-eraser"></use></svg>
                     <span data-i18n="composer.clearNotes">Dọn nốt</span>
                   </button>
-                  <button type="button" id="composerSkyDelColBtn" title="Xóa cột đang chọn" data-i18n-title="composer.deleteColTitle">
+                  <button type="button" data-edit id="composerSkyDelColBtn" title="Xóa cột đang chọn" data-i18n-title="composer.deleteColTitle">
                     <svg class="ui-icon" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./icons/sprite.svg#icon-trash"></use></svg>
                     <span data-i18n="composer.deleteCol">Xóa cột</span>
                   </button>
@@ -561,7 +563,7 @@
                   </div>
                   <label class="popover-toggle composer-live-rec-toggle" title="Gõ phím ghi trực tiếp khi nghe thử" data-i18n-title="composer.liveRecTitle">
                     <span data-i18n="composer.liveRec">Ghi nhịp</span>
-                    <input type="checkbox" id="composerLiveRecChk" />
+                    <input type="checkbox" data-edit id="composerLiveRecChk" />
                   </label>
                 </div>
               </div>
@@ -579,14 +581,14 @@
                 </div>
                 <div class="composer-hold-ctrl hidden" id="composerHoldWrap">
                   <span data-i18n="composer.hold">Ngân:</span>
-                  <button type="button" id="composerHoldMinusBtn" class="mini-btn">−</button>
+                  <button type="button" data-edit id="composerHoldMinusBtn" class="mini-btn">−</button>
                   <span id="composerHoldVal" class="transpose-val">1</span>
-                  <button type="button" id="composerHoldPlusBtn" class="mini-btn">+</button>
-                  <button type="button" id="composerApplyHoldBtn" class="mini-btn mini-btn-auto hidden" data-i18n="composer.applyHold">Áp dụng vùng chọn</button>
+                  <button type="button" data-edit id="composerHoldPlusBtn" class="mini-btn">+</button>
+                  <button type="button" data-edit id="composerApplyHoldBtn" class="mini-btn mini-btn-auto hidden" data-i18n="composer.applyHold">Áp dụng vùng chọn</button>
                 </div>
                 <label class="popover-toggle">
                   <span data-i18n="composer.autoStep">Tự qua cột sau</span>
-                  <input type="checkbox" id="composerAutoStepChk" />
+                  <input type="checkbox" data-edit id="composerAutoStepChk" />
                 </label>
               </div>
             </div>
