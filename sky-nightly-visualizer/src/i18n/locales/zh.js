@@ -203,6 +203,8 @@ export default {
   "composer.nextOrAdd": "下 / +",
   "composer.liveRec": "实时录入",
   "composer.liveRecTitle": "试听时按键直接记录音符",
+  "composer.applyHold": "应用到选区",
+  "composer.holdsChanged": "已修改音符 · {count}",
   "composer.hold": "长音:",
   "composer.autoStep": "自动下一列",
   "composer.colLabel": "列",

@@ -544,10 +544,18 @@ body.composer-active .controls-dock {
 
 .composer-hold-ctrl {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   font-size: 11.5px;
   color: var(--text-muted);
+}
+
+@media (pointer: coarse) {
+  .composer-hold-ctrl .mini-btn {
+    min-width: 36px;
+    min-height: 36px;
+  }
 }
 
 .composer-pad-hint {

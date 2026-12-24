@@ -203,6 +203,8 @@ export default {
   "composer.nextOrAdd": "다음 / +",
   "composer.liveRec": "실시간 기록",
   "composer.liveRecTitle": "미리듣기 중 키 입력 기록",
+  "composer.applyHold": "선택 영역에 적용",
+  "composer.holdsChanged": "변경된 음표 · {count}",
   "composer.hold": "길이:",
   "composer.autoStep": "자동 다음 열",
   "composer.colLabel": "열",

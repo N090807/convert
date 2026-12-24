@@ -203,6 +203,8 @@ export default {
   "composer.nextOrAdd": "Sau / +",
   "composer.liveRec": "Ghi nhịp",
   "composer.liveRecTitle": "Gõ phím ghi trực tiếp khi nghe thử",
+  "composer.applyHold": "Áp dụng vùng chọn",
+  "composer.holdsChanged": "Số nốt đã đổi · {count}",
   "composer.hold": "Ngân:",
   "composer.autoStep": "Tự qua cột sau",
   "composer.colLabel": "Cột",

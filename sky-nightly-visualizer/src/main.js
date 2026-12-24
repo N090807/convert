@@ -454,6 +454,7 @@ function gatherElements() {
     composerHoldWrap: byId('composerHoldWrap'),
     composerHoldMinusBtn: byId('composerHoldMinusBtn'),
     composerHoldVal: byId('composerHoldVal'),
+    composerApplyHoldBtn: byId('composerApplyHoldBtn'),
     composerHoldPlusBtn: byId('composerHoldPlusBtn'),
     composerAutoStepChk: byId('composerAutoStepChk'),
     composerPadCanvas: byId('composerPadCanvas'),

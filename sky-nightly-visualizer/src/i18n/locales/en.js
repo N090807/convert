@@ -203,6 +203,8 @@ export default {
   "composer.nextOrAdd": "Next / +",
   "composer.liveRec": "Live rec",
   "composer.liveRecTitle": "Record key presses while previewing",
+  "composer.applyHold": "Apply to selection",
+  "composer.holdsChanged": "Notes changed · {count}",
   "composer.hold": "Hold:",
   "composer.autoStep": "Auto-advance",
   "composer.colLabel": "Col",

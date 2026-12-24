@@ -9,6 +9,7 @@
  * - Apply directly to Visualizer & export Hybrid JSON
  */
 
+import { applySelectionHold } from './selectionHold.js';
 import { PITCH_OFFSETS, getKeyboardLayout } from '../config/skyConstants.js';
 import { getLayerColorEntry } from '../config/palette.js';
 import { store } from '../state/store.js';
@@ -417,6 +418,13 @@ export class ComposerStudioController {
     this.el.composerHoldPlusBtn?.addEventListener('click', () => {
       this.holdColsInput = Math.min(16, this.holdColsInput + 1);
       this.syncToolbarUi();
+    });
+
+    this.el.composerApplyHoldBtn?.addEventListener('click', () => {
+      this.stopPreview();
+      const count = applySelectionHold(this.history, this.activeLayerIdx, this.selStart, this.selEnd, this.holdColsInput);
+      this.syncToolbarUi();
+      showToast(t('composer.holdsChanged', { count }));
     });
 
     this.el.composerToolGroup?.addEventListener('click', (e) => {
@@ -1413,9 +1421,9 @@ export class ComposerStudioController {
     if (this.el.composerPasteBtn) this.el.composerPasteBtn.disabled = !this.clipboard;
     if (this.el.composerDeleteColBtn) this.el.composerDeleteColBtn.disabled = doc.columnTempos.length <= 1;
     if (this.el.composerHoldVal) this.el.composerHoldVal.textContent = String(this.holdColsInput);
-    if (this.el.composerHoldWrap) {
-      this.el.composerHoldWrap.classList.toggle('hidden', this.viewMode !== 'sky');
-    }
+    const hasSelection = this.selStart !== null && this.selEnd !== null;
+    this.el.composerHoldWrap?.classList.toggle('hidden', this.viewMode !== 'sky' && !hasSelection);
+    this.el.composerApplyHoldBtn?.classList.toggle('hidden', !hasSelection);
 
     if (this.el.composerStatusText) {
       const totalCols = doc.columnTempos.length;

@@ -203,6 +203,8 @@ export default {
   "composer.nextOrAdd": "次 / +",
   "composer.liveRec": "録音入力",
   "composer.liveRecTitle": "試聴しながらリアルタイム記録",
+  "composer.applyHold": "選択範囲に適用",
+  "composer.holdsChanged": "変更した音符 · {count}",
   "composer.hold": "長さ:",
   "composer.autoStep": "自動で次の列へ",
   "composer.colLabel": "列",
