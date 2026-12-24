@@ -4,7 +4,7 @@
  * Preserves 100% of Sky Music Nightly (Specy/genshin-music) conventions.
  */
 
-import { PITCH_OFFSETS, KEY_SEMITONES, TEMPO_DIVISORS, MIN_HELD_DURATION_MS } from '../config/skyConstants.js';
+import { PITCH_NAMES, PITCH_OFFSETS, KEY_SEMITONES, TEMPO_DIVISORS, MIN_HELD_DURATION_MS } from '../config/skyConstants.js';
 import {
   INSTRUMENT_BASE_MIDI,
   computeAutoStagePan,
@@ -87,7 +87,7 @@ export function parseSkysheet(raw) {
 
   const rootPitch = (typeof song.pitch === 'string' && PITCH_OFFSETS[song.pitch] !== undefined)
     ? song.pitch
-    : 'C';
+    : PITCH_NAMES[song.pitchLevel] ?? 'C';
   const bpm = Number(song.bpm) > 0 ? Number(song.bpm) : 220;
   const reverb = Boolean(song.reverb);
   const name = song.name || 'Untitled Skysheet';
@@ -134,6 +134,7 @@ export function parseSkysheet(raw) {
       defaultAlias: displayName,
       sourceAlias,
       midiSource,
+      declaredPitch: inst.pitch ?? '',
       pitch: effectivePitch,
       defaultPitch: effectivePitch,
       semitone,
@@ -252,82 +253,52 @@ export function parseSkysheet(raw) {
     }
   }
 
-  // Compute aligned column timeline using earliest note time (fixes unsorted songNotes bug)
-  const startOffsetMs = Number.isFinite(minNoteTime) ? minNoteTime : 100;
+  const grid = bpm === 60000 && song.data?.recordedGrid;
+  const startOffsetMs = Number.isFinite(grid?.origin) ? grid.origin : 100;
   const { colTimes } = buildColumnTimeline(song, bpm, startOffsetMs);
 
-  // Attach exact durations from hybrid v5 tracks[tIdx].notes ([col, midi] or [col, midi, durCols])
-  if (notes.length > 0 && Array.isArray(song.tracks) && song.tracks.length > 0) {
-    const notesByLayer = Array.from({ length: Math.max(layers.length, song.tracks.length) }, () => []);
-    for (let i = 0; i < notes.length; i++) {
-      const n = notes[i];
-      if (!notesByLayer[n.layer]) notesByLayer[n.layer] = [];
-      notesByLayer[n.layer].push(n);
+  // Anchor the first occupied column, not column zero. Pair repeated
+  // strikes in chronological order within the same physical layer/key.
+  if (notes.length && song.tracks?.length) {
+    const queues = new Map();
+    for (const n of notes) {
+      const id = n.layer * 15 + n.key;
+      if (!queues.has(id)) queues.set(id, { items: [], next: 0 });
+      queues.get(id).items.push(n);
     }
-
-    for (let tIdx = 0; tIdx < song.tracks.length; tIdx++) {
-      const track = song.tracks[tIdx];
-      if (!track || !Array.isArray(track.notes) || track.notes.length === 0) continue;
-      const layerNotes = notesByLayer[tIdx];
-      if (!layerNotes || layerNotes.length === 0) continue;
-      const layer = layers[tIdx];
-      const builtin = layer ? resolveBuiltinInstrument(layer.name) : null;
-      const baseMidi = builtin ? builtin.baseMidi : (INSTRUMENT_BASE_MIDI[(layer?.name || '').toLowerCase()] ?? 60);
-      const effSemitone = (builtin && !builtin.pitched) ? 0 : (layer ? layer.semitone : 0);
-      const isSpecialShortScale = Boolean(
-        builtin && builtin.keyCount < 15
-      );
-
-      const trackChords = new Map();
-      for (let i = 0; i < track.notes.length; i++) {
-        const entry = track.notes[i];
+    for (const { items } of queues.values()) items.sort((a, b) => a.time - b.time);
+    let first = Infinity;
+    const events = [];
+    song.tracks.forEach((track, index) => {
+      const layer = layers[index];
+      if (!layer || !Array.isArray(track?.notes)) return;
+      const spec = resolveBuiltinInstrument(layer.name);
+      const semi = spec?.pitched === false ? 0 : layer.semitone;
+      for (const entry of track.notes) {
         if (!Array.isArray(entry) || entry.length < 2) continue;
-        const col = Math.max(0, Math.round(Number(entry[0]) || 0));
-        const midi = Number(entry[1]) || 0;
-        const durCols = entry.length >= 3 ? Math.max(1, Number(entry[2]) || 1) : 1;
-        const startT = col < colTimes.length ? colTimes[col] : (startOffsetMs + col * baseBeatMs);
-        const endCol = col + durCols;
-        const endT = endCol < colTimes.length ? colTimes[endCol] : (startT + durCols * baseBeatMs);
-        const durMs = Math.max(baseBeatMs * 0.5, endT - startT);
-
-        if (!trackChords.has(col)) trackChords.set(col, { time: startT, items: [] });
-        trackChords.get(col).items.push({ midi, durCols, durMs });
+        const [col, midi, span = 1] = entry;
+        if (!Number.isInteger(col) || col < 0 || !Number.isInteger(span) || span < 1) continue;
+        const key = midiToSkyKey(midi, spec?.baseMidi ?? 60, semi, spec?.keySemitones);
+        events.push({ col, span, id: index * 15 + key });
+        first = Math.min(first, col);
       }
-
-      layerNotes.sort((a, b) => (a.time - b.time) || (a.key - b.key));
-      let scanPtr = 0;
-
-      const sortedChords = [...trackChords.values()].sort((a, b) => a.time - b.time);
-      for (let cIdx = 0; cIdx < sortedChords.length; cIdx++) {
-        const chord = sortedChords[cIdx];
-        chord.items.sort((a, b) => a.midi - b.midi);
-
-        while (scanPtr < layerNotes.length && layerNotes[scanPtr].time < chord.time - 25) {
-          scanPtr++;
-        }
-
-        const matched = [];
-        let p = scanPtr;
-        while (p < layerNotes.length && layerNotes[p].time <= chord.time + 25) {
-          matched.push(layerNotes[p]);
-          p++;
-        }
-
-        if (matched.length === 0) continue;
-        matched.sort((a, b) => a.key - b.key);
-
-        const pairCount = Math.min(matched.length, chord.items.length);
-        for (let k = 0; k < pairCount; k++) {
-          const targetNote = matched[k];
-          const srcItem = chord.items[k];
-          targetNote.durationCols = srcItem.durCols;
-          targetNote.durationMs = srcItem.durMs;
-          targetNote.isHeld = srcItem.durCols >= 2 || srcItem.durMs >= MIN_HELD_DURATION_MS;
-          if (isSpecialShortScale && builtin) {
-            targetNote.key = midiToSkyKey(srcItem.midi, baseMidi, effSemitone, builtin.keySemitones);
-          }
-        }
-      }
+    });
+    const offset = minNoteTime - colTimes[first];
+    events.sort((a, b) => a.col - b.col);
+    for (const { col, span, id } of events) {
+      const queue = queues.get(id);
+      if (!queue) continue;
+      const target = colTimes[col] + offset;
+      const { items } = queue;
+      while (items[queue.next]?.time < target - 25) queue.next++;
+      while (queue.next + 1 < items.length &&
+             Math.abs(items[queue.next + 1].time - target) < Math.abs(items[queue.next].time - target)) queue.next++;
+      const note = items[queue.next];
+      if (!note || Math.abs(note.time - target) > 25) continue;
+      queue.next++;
+      note.durationCols = span;
+      note.durationMs = colTimes[col + span] - colTimes[col];
+      note.isHeld = span >= 2 || note.durationMs >= MIN_HELD_DURATION_MS;
     }
   }
 
@@ -353,16 +324,18 @@ export function parseSkysheet(raw) {
         const startT = col < colTimes.length ? colTimes[col] : (startOffsetMs + col * baseBeatMs);
         const endCol = col + durCols;
         const endT = endCol < colTimes.length ? colTimes[endCol] : (startT + durCols * baseBeatMs);
-        const durMs = Math.max(baseBeatMs * 0.5, endT - startT);
+        const durMs = endT - startT;
         const keyIdx = midiToSkyKey(midi, baseMidi, effSemitone, keySemitones);
 
+        const residual = grid?.residuals?.[tIdx]?.[i];
+        const durationMs = grid ? (residual?.[1] ?? (entry.length < 3 ? 0 : durMs)) : durMs;
         notes.push({
-          time: Math.round(startT),
+          time: grid ? startT + (residual?.[0] ?? 0) : Math.round(startT),
           layer: tIdx,
           key: keyIdx,
           durationCols: durCols,
-          durationMs: durMs,
-          isHeld: durCols >= 2 || durMs >= MIN_HELD_DURATION_MS
+          durationMs,
+          isHeld: (!grid && durCols >= 2) || durationMs >= MIN_HELD_DURATION_MS
         });
       }
     }

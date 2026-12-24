@@ -1711,6 +1711,9 @@ export function validate14Invariants(songData, opts = {}) {
     return { spec, semi };
   });
 
+  const events = [];
+  const timed = [];
+  const remaining = new Set();
   // INV-3, INV-4, INV-9..12, INV-14
   const crossLayerNotes = new Map();
   let maxTrackCol = -1;
@@ -1728,7 +1731,8 @@ export function validate14Invariants(songData, opts = {}) {
         continue;
       }
       const col = e[0];
-      const midi = Math.round(e[1]);
+      const midi = e[1];
+      if (!Number.isInteger(midi)) fail('INV-3', 'Invalid MIDI');
       const hold = e.length >= 3 ? e[2] : 1;
       if (!Number.isInteger(col) || col < 0) {
         fail('INV-3', `Invalid col ${col}`);
@@ -1747,6 +1751,8 @@ export function validate14Invariants(songData, opts = {}) {
       const ck = `${col}:${kIdx}`;
       if (seenCk.has(ck)) metrics.duplicateColKeys++;
       seenCk.add(ck);
+      events.push([li, kIdx, col, hold]);
+      remaining.add(`${li}:${kIdx}:${col}`);
 
       if (!byCol.has(col)) byCol.set(col, []);
       byCol.get(col).push({ keyIdx: kIdx, midi, hold });
@@ -1848,6 +1854,7 @@ export function validate14Invariants(songData, opts = {}) {
         for (let li = 0; li < layers.length; li++) {
           metrics.v3BitCount++;
           const idx = layers[li];
+          if (!remaining.delete(`${idx}:${kIdx}:${c}`)) fail('INV-8', 'Column event differs from track');
           if (idx >= layerSpecs.length || kIdx < 0 || kIdx >= layerSpecs[idx].spec.keyCount) {
             fail('INV-6', `Out-of-bounds bit at col ${c}`);
           }
@@ -1868,6 +1875,9 @@ export function validate14Invariants(songData, opts = {}) {
         fail('INV-7', `Malformed songNotes[${i}]`);
         break;
       }
+      const [, layer, key] = SONG_NOTE_KEY_RE.exec(sn.key);
+      timed.push([layer ? Number(layer) - 1 : 0, Number(key), sn.time,
+        sn.duration ?? sn.dur ?? sn.hold ?? sn.length]);
     }
   } else if (strictHybrid) {
     fail('INV-7', 'Missing songNotes');
@@ -1878,6 +1888,24 @@ export function validate14Invariants(songData, opts = {}) {
   }
   if (tracks.length > 0 && songNotes && metrics.v5NoteCount !== metrics.songNotesCount) {
     fail('INV-8', `v5 (${metrics.v5NoteCount}) != songNotes (${metrics.songNotesCount})`);
+  }
+
+  if (tracks.length && songNotes && events.length === timed.length) {
+    const times = buildColumnTimesMsInternal(song.bpm, colTempos);
+    const order = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+    timed.sort(order);
+    events.sort(order);
+    for (let i = 0; i < events.length; i++) {
+      const [layer, key, col, hold] = events[i];
+      const [li, k, onset, duration] = timed[i];
+      if (li !== layer || k !== key || !Number.isFinite(onset) || !Number.isFinite(times[col]) ||
+          Math.abs(100 + times[col] - onset) > 1 ||
+          (duration != null && (!Number.isFinite(duration) || !Number.isFinite(times[col + hold]) ||
+           Math.abs(times[col + hold] - times[col] - duration) > 1))) {
+        fail('INV-8', `Timed event mismatch at layer ${layer}, key ${key}, column ${col}`);
+        break;
+      }
+    }
   }
 
   // INV-13: Ornament survival & onset timing budget

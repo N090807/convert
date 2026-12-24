@@ -1,7 +1,5 @@
 /**
- * Stage Note Highway Strip Controller (Right-to-Left Chord Flow):
- * Displays the live right-to-left scrolling Sky chord-frame strip in the main Visualizer
- * whenever viewing a single instrument:
+ * Stage chord cards follow the current onset across two rows when viewing a single instrument:
  *   1. Single-layer / Solo 15-key song (`song.layers.length === 1 && !song.isFreePlay`)
  *   2. Enlarged single-instrument Focus mode (`focusLayer >= 0`)
  *   3. Audio Solo on a single layer (`layers.filter(l => l.solo).length === 1`)
@@ -17,10 +15,15 @@ import {
   hitTestPracticeStrip,
   renderPracticeStrip
 } from '../renderer/practiceStripRenderer.js';
-import { WaterfallFxPool, dampScroll } from '../renderer/waterfallFx.js';
+import { WaterfallFxPool } from '../renderer/waterfallFx.js';
 import { buildChordFrames, findFrameIndexAtOrAfter } from '../practice/practiceSession.js';
 
 const songFrameCache = new WeakMap();
+
+export function currentStageFrame(frames, nowMs) {
+  const next = findFrameIndexAtOrAfter(frames, nowMs);
+  return frames[next]?.time === nowMs ? next : Math.max(0, next - 1);
+}
 
 function getCachedChordFrames(song, layerIdx) {
   if (!song || layerIdx < 0 || !song.layers?.[layerIdx]) return [];
@@ -30,7 +33,17 @@ function getCachedChordFrames(song, layerIdx) {
     songFrameCache.set(song, perLayer);
   }
   if (!perLayer.has(layerIdx)) {
-    perLayer.set(layerIdx, buildChordFrames(song, layerIdx));
+    // A fast eighth-beat column can be much shorter than the practice grading window.
+    const tolerance = Math.min(22, Math.floor(3750 / (song.bpm || 120)));
+    const frames = buildChordFrames(song, layerIdx, tolerance);
+    // Explicit short holds on fast sheets still need a tail below the key matrix.
+    let index = 0;
+    for (const note of song.notes ?? []) {
+      if (note.layer !== layerIdx || !note.isHeld) continue;
+      while (index + 1 < frames.length && frames[index + 1].time <= note.time) index++;
+      if (frames[index]) frames[index].isHeld = true;
+    }
+    perLayer.set(layerIdx, frames);
   }
   return perLayer.get(layerIdx);
 }
@@ -78,9 +91,7 @@ export class StageNoteStripController {
     this.frames = [];
     this.lastSong = null;
     this.lastTargetIdx = -1;
-    this._lastTargetScroll = null;
     this.manualScrollPx = null;
-    this.visualScrollPx = null;
     this.velocityPx = 0;
     this.drag = null;
     this.fxPool = new WaterfallFxPool();
@@ -106,11 +117,7 @@ export class StageNoteStripController {
 
   isAnimating() {
     if (!this.visible || this.frames.length === 0) return false;
-    if (this.drag || Math.abs(this.velocityPx) > 0.25 || this.fxPool.activeCount > 0) return true;
-    if (this.manualScrollPx === null && this.visualScrollPx !== null && this._lastTargetScroll !== null) {
-      return Math.abs(this.visualScrollPx - this._lastTargetScroll) > 0.5;
-    }
-    return false;
+    return Boolean(this.drag || Math.abs(this.velocityPx) > 0.25 || this.fxPool.activeCount > 0);
   }
 
   syncVisibility() {
@@ -127,8 +134,8 @@ export class StageNoteStripController {
 
     if (layerChanged) {
       this.manualScrollPx = null;
-      this.visualScrollPx = null;
-      this._lastTargetScroll = null;
+      this.drag = null;
+      this.wrapEl.classList.remove('panning');
       this.velocityPx = 0;
       this.lastTargetIdx = -1;
       this.fxPool.reset();
@@ -150,18 +157,15 @@ export class StageNoteStripController {
     if (!canvas) return;
 
     canvas.addEventListener('pointerdown', (e) => {
-      if (!this.isActive()) return;
-      const bounds = getPracticeStripScrollBounds(canvas, this.frames.length);
-      const targetIdx = findFrameIndexAtOrAfter(this.frames, this.engine.getCurrentTimeMs() - 25);
-      const safeTarget = Math.min(Math.max(0, targetIdx), Math.max(0, this.frames.length - 1));
-      const curScroll = this.manualScrollPx !== null
-        ? this.manualScrollPx
-        : bounds.autoScrollForIndex(safeTarget);
+      if (!this.isActive() || e.button !== 0 || e.isPrimary === false) return;
+      const bounds = getPracticeStripScrollBounds(canvas, this.frames.length, true);
+      const target = currentStageFrame(this.frames, this.engine.getCurrentTimeMs());
+      const curScroll = this.manualScrollPx ?? bounds.autoScrollForIndex(target);
 
       this.velocityPx = 0;
       this.drag = {
         pointerId: e.pointerId,
-        pointerType: e.pointerType || 'mouse',
+        startFrame: hitTestPracticeStrip(canvas, e.clientX, e.clientY),
         startX: e.clientX,
         startY: e.clientY,
         lastX: e.clientX,
@@ -208,12 +212,14 @@ export class StageNoteStripController {
 
     const endPan = (e) => {
       if (!this.drag || e.pointerId !== this.drag.pointerId) return;
-      const wasTap = !this.drag.moved;
+      const startFrame = this.drag.startFrame;
+      const wasTap = e.type === 'pointerup' && !this.drag.moved &&
+        Math.hypot(e.clientX - this.drag.startX, e.clientY - this.drag.startY) <= 6;
       this.drag = null;
       this.wrapEl?.classList.remove('panning');
       if (wasTap) {
         const fi = hitTestPracticeStrip(canvas, e.clientX, e.clientY);
-        if (fi >= 0 && fi < this.frames.length) {
+        if (fi === startFrame && fi >= 0 && fi < this.frames.length) {
           this.manualScrollPx = null;
           this.velocityPx = 0;
           this.engine.seek(Math.max(0, this.frames[fi].time));
@@ -223,17 +229,15 @@ export class StageNoteStripController {
 
     canvas.addEventListener('pointerup', endPan);
     canvas.addEventListener('pointercancel', endPan);
+    canvas.addEventListener('lostpointercapture', endPan);
 
     canvas.addEventListener('wheel', (e) => {
       if (!this.isActive()) return;
       e.preventDefault();
-      const bounds = getPracticeStripScrollBounds(canvas, this.frames.length);
+      const bounds = getPracticeStripScrollBounds(canvas, this.frames.length, true);
       if (bounds.maxScrollPx <= 0) return;
-      const rawIdx = findFrameIndexAtOrAfter(this.frames, this.engine.getCurrentTimeMs() - 25);
-      const safeTarget = Math.min(Math.max(0, rawIdx), Math.max(0, this.frames.length - 1));
-      const base = this.manualScrollPx !== null
-        ? this.manualScrollPx
-        : bounds.autoScrollForIndex(safeTarget);
+      const target = currentStageFrame(this.frames, this.engine.getCurrentTimeMs());
+      const base = this.manualScrollPx ?? bounds.autoScrollForIndex(target);
       const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       this.velocityPx = 0;
       this.manualScrollPx = Math.max(0, Math.min(bounds.maxScrollPx, base + delta * 0.95));
@@ -256,34 +260,22 @@ export class StageNoteStripController {
       false
     );
 
-    const rawTargetIdx = findFrameIndexAtOrAfter(this.frames, nowMs - 25);
-    const targetIdx = Math.min(rawTargetIdx, this.frames.length);
-
-    let floatIdx = targetIdx;
-    if (rawTargetIdx <= 0) {
-      floatIdx = 0;
-    } else if (rawTargetIdx >= this.frames.length) {
-      floatIdx = this.frames.length - 1;
-    } else {
-      const prevT = this.frames[rawTargetIdx - 1].time;
-      const nextT = this.frames[rawTargetIdx].time;
-      const span = Math.max(40, nextT - prevT);
-      floatIdx = (rawTargetIdx - 1) + Math.max(0, Math.min(1, (nowMs - prevT) / span));
-    }
-
-    const ultraFx = Boolean(state.experimentalMode && state.expHdrBloom);
-    const bounds = getPracticeStripScrollBounds(this.canvas, this.frames.length);
+    const targetIdx = currentStageFrame(this.frames, nowMs);
+    const liteMode = canvasManager.mobileLite || Boolean(state.liteMode);
+    const ultraFx = !liteMode && Boolean(state.experimentalMode && state.expHdrBloom);
+    const bounds = getPracticeStripScrollBounds(this.canvas, this.frames.length, true);
     if (this.lastTargetIdx >= 0 && targetIdx !== this.lastTargetIdx && !this.drag) {
       this.manualScrollPx = null;
       this.velocityPx = 0;
-      if (this.engine.isPlaying && state.particlesEnabled !== false) {
-        this.fxPool.spawnStrike(bounds.anchorX, bounds.height * 0.44, layer.rgb, ultraFx ? 10 : 3, ultraFx ? 22 : 16);
+      if (!liteMode && this.engine.isPlaying && state.particlesEnabled !== false) {
+        const pos = bounds.cardPosition(targetIdx, bounds.autoScrollForIndex(targetIdx));
+        this.fxPool.spawnStrike(pos.x + bounds.cellW / 2, pos.y + 2, layer.rgb, ultraFx ? 6 : 2, 12);
       }
     }
     this.lastTargetIdx = targetIdx;
 
-    let renderScrollPx = this.manualScrollPx;
     if (this.manualScrollPx !== null) {
+      this.manualScrollPx = Math.min(bounds.maxScrollPx, this.manualScrollPx);
       if (!this.drag && Math.abs(this.velocityPx) > 0.25) {
         const dtScale = Math.min(2.5, Math.max(0.4, dtMs / 16.67));
         this.manualScrollPx = Math.max(
@@ -293,35 +285,25 @@ export class StageNoteStripController {
         this.velocityPx *= Math.pow(0.91, dtScale);
         if (Math.abs(this.velocityPx) <= 0.25) this.velocityPx = 0;
       }
-      this._lastTargetScroll = null;
-      this.visualScrollPx = this.manualScrollPx;
-      renderScrollPx = this.manualScrollPx;
-    } else {
-      const targetScroll = bounds.autoScrollForIndex(floatIdx);
-      this._lastTargetScroll = targetScroll;
-      if (this.visualScrollPx === null || this.engine.isPlaying) {
-        this.visualScrollPx = targetScroll;
-      } else {
-        this.visualScrollPx = dampScroll(this.visualScrollPx, targetScroll, dtMs, 0.02);
-      }
-      renderScrollPx = this.visualScrollPx;
     }
 
     renderPracticeStrip(this.canvas, {
       frames: this.frames,
-      targetIdx: Math.min(targetIdx, this.frames.length - 1),
-      floatIdx,
+      targetIdx,
+      stage: bounds,
+      bpm: state.song.bpm,
+      liteMode,
       rgb: layer.rgb,
       cols: layout.cols,
       rows: layout.rows,
       keyCount: layout.keyCount,
-      scrollPx: renderScrollPx,
+      scrollPx: this.manualScrollPx,
       hideHints: false,
       isPlaying: Boolean(this.engine.isPlaying),
       loopA: state.loopA,
       loopB: state.loopB,
       loopEnabled: state.loopEnabled,
-      fxPool: this.fxPool,
+      fxPool: liteMode ? null : this.fxPool,
       ultraFx,
       perfNow
     });

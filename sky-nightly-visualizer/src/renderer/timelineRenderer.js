@@ -27,33 +27,35 @@ function drawDensityNote(ctx, x, y, drawH, rw, rgb, isRibbon) {
   }
 }
 
-export function buildTimelineDensityBitmap(song, globalSustainEnabled) {
-  const w = 1200;
-  const h = 60;
+function createDensityPainter(song, globalSustainEnabled) {
+  const layerCount = Math.max(1, song?.layers?.length ?? 0);
+  const w = 1600;
+  const h = Math.min(1024, Math.max(84, layerCount * 5 + 8));
   const off = document.createElement('canvas');
   off.width = w;
   off.height = h;
   const ctx = off.getContext('2d');
-  ctx.clearRect(0, 0, w, h);
+  const bandH = (h - 8) / layerCount;
+  const drawH = bandH - Math.min(2, bandH * 0.22);
 
-  if (!song || song.notes.length === 0 || song.durationMs <= 0) {
-    return off;
+  function paint(start, end) {
+    for (let i = start; i < end; i++) {
+      const n = song.notes[i];
+      const layer = song.layers[n.layer];
+      if (!layer) continue;
+      const x = Math.floor((n.time / song.durationMs) * w);
+      const y = 4 + n.layer * bandH;
+      const isRibbon = globalSustainEnabled && layer.sustainEnabled && n.isHeld && n.durationMs >= 150;
+      const rw = isRibbon ? Math.max(3, Math.ceil((n.durationMs / song.durationMs) * w)) : 2.2;
+      drawDensityNote(ctx, x, y, drawH, rw, layer.rgb, isRibbon);
+    }
   }
+  return { off, paint };
+}
 
-  const layerCount = Math.max(1, song.layers.length);
-  const bandH = Math.max(2.5, (h - 8) / layerCount);
-  const drawH = Math.max(1.8, bandH - 1.2);
-
-  for (let i = 0; i < song.notes.length; i++) {
-    const n = song.notes[i];
-    const layer = song.layers[n.layer];
-    if (!layer) continue;
-    const x = Math.floor((n.time / song.durationMs) * w);
-    const y = 4 + n.layer * bandH;
-    const isRibbon = globalSustainEnabled && layer.sustainEnabled && n.isHeld && n.durationMs >= 150;
-    const rw = isRibbon ? Math.max(3, Math.ceil((n.durationMs / song.durationMs) * w)) : 2.2;
-    drawDensityNote(ctx, x, y, drawH, rw, layer.rgb, isRibbon);
-  }
+export function buildTimelineDensityBitmap(song, globalSustainEnabled) {
+  const { off, paint } = createDensityPainter(song, globalSustainEnabled);
+  if (song?.durationMs > 0) paint(0, song.notes.length);
   return off;
 }
 
@@ -66,33 +68,14 @@ export async function buildTimelineDensityBitmapAsync(song, globalSustainEnabled
     return buildTimelineDensityBitmap(song, globalSustainEnabled);
   }
 
-  const w = 1200;
-  const h = 60;
-  const off = document.createElement('canvas');
-  off.width = w;
-  off.height = h;
-  const ctx = off.getContext('2d');
-  ctx.clearRect(0, 0, w, h);
-
-  const layerCount = Math.max(1, song.layers.length);
-  const bandH = Math.max(2.5, (h - 8) / layerCount);
-  const drawH = Math.max(1.8, bandH - 1.2);
+  const { off, paint } = createDensityPainter(song, globalSustainEnabled);
   const notes = song.notes;
   const chunkSize = 1500;
 
   for (let start = 0; start < notes.length; start += chunkSize) {
     if (isCancelled && isCancelled()) return null;
     const end = Math.min(notes.length, start + chunkSize);
-    for (let i = start; i < end; i++) {
-      const n = notes[i];
-      const layer = song.layers[n.layer];
-      if (!layer) continue;
-      const x = Math.floor((n.time / song.durationMs) * w);
-      const y = 4 + n.layer * bandH;
-      const isRibbon = globalSustainEnabled && layer.sustainEnabled && n.isHeld && n.durationMs >= 150;
-      const rw = isRibbon ? Math.max(3, Math.ceil((n.durationMs / song.durationMs) * w)) : 2.2;
-      drawDensityNote(ctx, x, y, drawH, rw, layer.rgb, isRibbon);
-    }
+    paint(start, end);
     if (end < notes.length) {
       await yieldToMain();
     }
@@ -106,7 +89,7 @@ export function renderTimeline(canvas, nowMs, song, bitmap, loopState) {
   if (!prep) return;
   const { ctx, width, height, resized } = prep;
 
-  const duration = song ? song.durationMs : 1;
+  const duration = Math.max(1, song?.durationMs || 1);
   const progress = Math.max(0, Math.min(1, nowMs / duration));
   const px = progress * width;
   const qPx = Math.round(px * 2);
@@ -132,13 +115,11 @@ export function renderTimeline(canvas, nowMs, song, bitmap, loopState) {
 
   ctx.clearRect(0, 0, width, height);
 
-  // Played fill + subtle top crystal sheen
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+  if (bitmap) ctx.drawImage(bitmap, 0, 0, width, height);
+  ctx.fillStyle = 'rgba(3, 9, 22, 0.38)';
   ctx.fillRect(0, 0, px, height);
-  if (px > 2) {
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.24)';
-    ctx.fillRect(0, 0, px, 1.5);
-  }
+  ctx.fillStyle = '#67e8f9';
+  ctx.fillRect(0, height - 3, px, 3);
 
   // A-B Loop region & markers
   if (song && loopState) {
@@ -151,26 +132,23 @@ export function renderTimeline(canvas, nowMs, song, bitmap, loopState) {
     }
 
     if (ax !== null) {
-      ctx.fillStyle = loopEnabled ? '#fde047' : 'rgba(253, 224, 71, 0.65)';
+      ctx.fillStyle = loopEnabled ? '#fde047' : '#bda550';
       ctx.fillRect(ax, 0, 2, height);
+      ctx.fillRect(ax, 0, 8, 5);
     }
     if (bx !== null) {
-      ctx.fillStyle = loopEnabled ? '#fb923c' : 'rgba(251, 146, 60, 0.65)';
+      ctx.fillStyle = loopEnabled ? '#fb923c' : '#c68a58';
       ctx.fillRect(Math.max(0, bx - 2), 0, 2, height);
+      ctx.fillRect(bx - 8, height - 5, 8, 5);
     }
-  }
-
-  if (bitmap) {
-    ctx.drawImage(bitmap, 0, 0, width, height);
   }
 
   // Multi-pass luminous playhead needle + diamond cap (zero Gaussian shadowBlur)
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
-  ctx.fillRect(Math.max(0, px - 5.5), 0, 11, height);
-  ctx.fillStyle = 'rgba(125, 211, 252, 0.36)';
-  ctx.fillRect(Math.max(0, px - 2.4), 0, 4.8, height);
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(Math.max(0, px - 1), 0, 2, height);
+  const headX = Math.max(1, Math.min(width - 1, px));
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.88)';
+  ctx.fillRect(headX - 2.5, 0, 5, height);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(headX - 1, 0, 2, height);
   const capR = Math.min(4.2, Math.max(2.6, height * 0.14));
   ctx.beginPath();
   ctx.moveTo(px, 0.5);

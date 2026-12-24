@@ -154,6 +154,7 @@ export function renderComposerGrid(canvas, state) {
     playheadAnchorRatio = 0.26,
     isPlaying = false,
     hoverCell = null,
+    holdPreview = null,
     fxPool = null,
     perfNow = performance.now()
   } = state;
@@ -211,15 +212,15 @@ export function renderComposerGrid(canvas, state) {
       ctx.fillRect(cx, bodyY, COMPOSER_COL_W, bodyH);
     }
     if (c === cursorCol && !isPlaying) {
-      ctx.fillStyle = rgba(ACCENT_RGB, 0.1);
+      ctx.fillStyle = rgba(ACCENT_RGB, 0.21);
       ctx.fillRect(cx, bodyY, COMPOSER_COL_W, bodyH);
     }
     const isMeasure = c % 4 === 0;
     const isBp = bpSet.has(c) && c > 0;
     ctx.fillStyle = isBp
-      ? rgba(FLAG_RGB, 0.44)
-      : rgba(SLATE_RGB, isMeasure ? 0.22 : 0.09);
-    ctx.fillRect(cx, bodyY, isBp ? 1.5 : 1, bodyH);
+      ? rgba(FLAG_RGB, 0.85)
+      : rgba(SLATE_RGB, isMeasure ? 0.48 : 0.18);
+    ctx.fillRect(cx, bodyY, isBp ? 2.5 : (isMeasure ? 1.5 : 1), bodyH);
   }
 
   // Hover cell highlight
@@ -255,7 +256,7 @@ export function renderComposerGrid(canvas, state) {
       const nw = Math.max(10, span * COMPOSER_COL_W - 8);
       const nr = keyCount - 1 - n.key;
       const ny = bodyY + nr * rowH + ghostPadY;
-      ctx.fillStyle = rgba(color, isStriking ? 0.65 : (layer.muted ? 0.12 : 0.26));
+      ctx.fillStyle = rgba(color, isStriking ? 0.44 : (layer.muted ? 0.12 : 0.18));
       roundRect(ctx, nx, ny, nw, ghostH, Math.min(4, ghostH * 0.45));
       ctx.fill();
     }
@@ -313,16 +314,16 @@ export function renderComposerGrid(canvas, state) {
           ctx.fill();
           roundRect(ctx, nx, ny, nw, noteH, rad);
         } else {
-          ctx.fillStyle = rgba(rgb, isPassed ? 0.16 : (isStriking ? 0.68 : (isAtCursor ? 0.38 : 0.28)));
+          ctx.fillStyle = rgba(rgb, isPassed ? 0.16 : (isStriking ? 0.68 : (isAtCursor ? 0.52 : 0.39)));
           ctx.fill();
         }
-        ctx.strokeStyle = isStriking ? '#f8fafc' : rgba(rgb, isPassed ? 0.36 : (isAtCursor ? 0.92 : 0.68));
+        ctx.strokeStyle = isStriking ? '#f8fafc' : rgba(rgb, isPassed ? 0.36 : (isAtCursor ? 1 : 0.88));
         ctx.lineWidth = isStriking ? 1.85 : 1.25;
         ctx.stroke();
 
         const headW = COMPOSER_COL_W - notePadX * 2;
         roundRect(ctx, nx, ny, headW, noteH, rad);
-        ctx.fillStyle = rgba(rgb, isPassed ? 0.22 : (isStriking ? 0.85 : (isAtCursor ? 0.56 : 0.42)));
+        ctx.fillStyle = rgba(rgb, isPassed ? 0.22 : (isStriking ? 0.85 : (isAtCursor ? 0.76 : 0.62)));
         ctx.fill();
 
         const handleX = nx + nw - 5;
@@ -366,10 +367,20 @@ export function renderComposerGrid(canvas, state) {
   }
 
   // Cursor column outline when paused
+  if (holdPreview) {
+    const x = bodyX + holdPreview.col * COMPOSER_COL_W - scrollX;
+    const y = bodyY + (keyCount - holdPreview.key - 1) * rowH;
+    const w = holdPreview.span * COMPOSER_COL_W;
+    ctx.fillStyle = rgba(ACCENT_RGB, 0.38);
+    ctx.fillRect(x, y, w, rowH);
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.strokeRect(x + 1, y + 1, w - 2, Math.max(1, rowH - 2));
+  }
+
   if (!isPlaying && cursorCol >= firstVisCol && cursorCol <= lastVisCol) {
     const cx = bodyX + cursorCol * COMPOSER_COL_W - scrollX;
-    ctx.strokeStyle = rgba(ACCENT_RGB, 0.55);
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = rgba(ACCENT_RGB, 0.97);
+    ctx.lineWidth = 2;
     ctx.strokeRect(cx + 0.75, bodyY + 0.75, COMPOSER_COL_W - 1.5, bodyH - 1.5);
   }
 
@@ -408,19 +419,19 @@ export function renderComposerGrid(canvas, state) {
     const isBp = bpSet.has(c) && c > 0;
 
     if (isCursor) {
-      ctx.fillStyle = rgba(ACCENT_RGB, 0.22);
+      ctx.fillStyle = rgba(ACCENT_RGB, 0.4);
       ctx.fillRect(cx, 0, COMPOSER_COL_W, COMPOSER_RULER_H);
     }
 
-    ctx.fillStyle = rgba(SLATE_RGB, isMeasure ? 0.28 : 0.1);
+    ctx.fillStyle = rgba(SLATE_RGB, isMeasure ? 0.54 : 0.2);
     ctx.fillRect(cx, 0, 1, COMPOSER_HEADER_H);
 
     if (isMeasure || isCursor) {
       ctx.fillStyle = isCursor ? '#f8fafc' : 'rgba(148, 163, 184, 0.86)';
-      ctx.font = isCursor ? '600 10px var(--font-mono), monospace' : '500 10px var(--font-mono), monospace';
+      ctx.font = isCursor ? '600 10px "JetBrains Mono", monospace' : '500 10px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(String(c + 1), cx + COMPOSER_COL_W * 0.5, COMPOSER_RULER_H * 0.52);
+      ctx.fillText(String(c + 1), cx + COMPOSER_COL_W * 0.5, COMPOSER_RULER_H * 0.52, COMPOSER_COL_W - 6);
     } else {
       ctx.fillStyle = 'rgba(148, 163, 184, 0.3)';
       ctx.fillRect(cx + COMPOSER_COL_W * 0.5 - 1, COMPOSER_RULER_H * 0.5 - 1, 2, 2);
@@ -443,15 +454,15 @@ export function renderComposerGrid(canvas, state) {
     const pillW = COMPOSER_COL_W - 6;
     const pillH = COMPOSER_TEMPO_H - 4;
     roundRect(ctx, pillX, pillY, pillW, pillH, 4);
-    ctx.fillStyle = rgba(tRgb, tc === 0 ? 0.08 : 0.22);
+    ctx.fillStyle = rgba(tRgb, tc === 0 ? 0.16 : 0.28);
     ctx.fill();
     if (tc > 0) {
-      ctx.strokeStyle = rgba(tRgb, 0.5);
+      ctx.strokeStyle = rgba(tRgb, 0.8);
       ctx.lineWidth = 1;
       ctx.stroke();
     }
-    ctx.fillStyle = rgba(tRgb, tc === 0 ? 0.65 : 0.98);
-    ctx.font = '600 9px var(--font-mono), monospace';
+    ctx.fillStyle = tc === 0 ? '#e2e8f0' : rgba(tRgb, 1);
+    ctx.font = '600 10px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(TEMPO_LABELS[tc], cx + COMPOSER_COL_W * 0.5, pillY + pillH * 0.5 + 0.5);

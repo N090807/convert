@@ -4,6 +4,7 @@
  */
 
 export default {
+  "toast.libraryFailed": "Không thể lưu vào thư viện · {msg}",
   "meta.description": "Trình phát Skysheet, chuyển đổi MIDI, luyện tập và soạn nhạc cho Sky: Children of the Light.",
   "lang.auto": "Tự động ({name})",
   "common.close": "Đóng",
@@ -170,6 +171,11 @@ export default {
   "composer.export": "Xuất tệp",
   "composer.exportTitle": "Xuất JSON, Skysheet, MIDI hoặc âm thanh",
   "composer.exitTitle": "Đóng Chỉnh sửa (Esc)",
+  "composer.lockEdit": "Khóa sửa",
+  "composer.editing": "Đang sửa",
+  "composer.locked": "Đã khóa",
+  "composer.lockHint": "Khóa sửa để chỉ nghe thử và di chuyển",
+  "composer.unlockHint": "Mở khóa để sửa nốt",
   "composer.toolDraw": "Vẽ",
   "composer.toolDrawTitle": "Vẽ nốt (kéo ngang để ngân)",
   "composer.toolErase": "Xóa",
@@ -202,6 +208,8 @@ export default {
   "composer.nextOrAdd": "Sau / +",
   "composer.liveRec": "Ghi nhịp",
   "composer.liveRecTitle": "Gõ phím ghi trực tiếp khi nghe thử",
+  "composer.applyHold": "Áp dụng vùng chọn",
+  "composer.holdsChanged": "Số nốt đã đổi · {count}",
   "composer.hold": "Ngân:",
   "composer.autoStep": "Tự qua cột sau",
   "composer.colLabel": "Cột",

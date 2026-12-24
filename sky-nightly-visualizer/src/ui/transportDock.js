@@ -215,8 +215,10 @@ export class TransportDock {
 
   bindTimeline() {
     let touchPending = null;
-
-    this.el.timelineWrap.addEventListener('pointerdown', (e) => {
+    const wrap = this.el.timelineWrap;
+    const clearPreview = () => wrap.classList.remove('seeking');
+    wrap.addEventListener('pointerleave', clearPreview);
+    wrap.addEventListener('pointerdown', (e) => {
       if (!store.getState().song) return;
       if (e.pointerType === 'touch') {
         // Yield to vertical touch scrolling if user swipes up/down over the timeline bar
@@ -240,6 +242,7 @@ export class TransportDock {
         const dy = e.clientY - touchPending.startY;
         if (Math.abs(dy) > 6 && Math.abs(dy) >= Math.abs(dx)) {
           touchPending = null;
+          clearPreview();
           return;
         }
         if (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) {
@@ -251,12 +254,15 @@ export class TransportDock {
       const rect = this.el.timelineWrap.getBoundingClientRect();
       const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
       const ms = (x / rect.width) * song.durationMs;
-      this.el.timelineTooltip.style.left = `${x}px`;
-      this.el.timelineTooltip.textContent = formatTime(ms);
+      wrap.style.setProperty('--seek-x', `${x}px`);
+      wrap.classList.add('seeking');
+      const hundredths = Math.floor(ms / 10) % 100;
+      this.el.timelineTooltip.textContent = `${formatTime(ms)}.${String(hundredths).padStart(2, '0')}`;
       if (this.scrubbing) this.engine.seek(ms);
     });
 
     const endScrub = (e) => {
+      if (e.pointerType === 'touch' || e.type === 'pointercancel') clearPreview();
       if (touchPending && e.pointerId === touchPending.pointerId) {
         const isCleanTap = e.type === 'pointerup';
         touchPending = null;

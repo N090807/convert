@@ -38,8 +38,11 @@ import {
 import { store, getEffectiveViewMode } from '../src/state/store.js';
 import {
   StageNoteStripController,
+  currentStageFrame,
   resolveStageStripLayerIndex
 } from '../src/ui/stageNoteStripController.js';
+import { computeStageStripMetrics, hitTestPracticeStrip, renderPracticeStrip } from '../src/renderer/practiceStripRenderer.js';
+import { buildTimelineDensityBitmap, buildTimelineDensityBitmapAsync } from '../src/renderer/timelineRenderer.js';
 import { TransportDock } from '../src/ui/transportDock.js';
 import {
   convertMidiBufferWithReport,
@@ -238,6 +241,61 @@ test('WaterfallFxPool & StageNoteStripController render cleanly in Solo, Focus, 
 
   // Cleanup shared store state
   store.setState({ song: null, homeViewActive: true }, null);
+});
+
+test('Stage highlights the sounding chord until the exact next onset, including dense frames', () => {
+  const frames = [100, 109, 117, 800].map(time => ({ time }));
+  assert.deepEqual([0, 100, 108.99, 109, 116, 117, 795, 900].map(ms => currentStageFrame(frames, ms)),
+    [0, 0, 0, 1, 1, 2, 2, 3]);
+});
+
+test('Square stage cards wrap in reading order and keep both rows seekable across pages', () => {
+  const frames = Array.from({ length: 125 }, (_, i) => ({
+    time: i * 125, keys: [0, 3], isHeld: true, maxDurationMs: 500
+  }));
+  for (const [width, height, rows, cols] of [[1352, 196, 3, 5], [360, 162, 2, 4], [720, 130, 2, 3], [320, 150, 2, 2]]) {
+    const canvas = createMockCanvas(width, height);
+    const stage = computeStageStripMetrics(width, height, frames.length);
+    const { perRow, pageSize, cellW, cellH, labelH } = stage;
+    assert.equal(cellH, cellW);
+    assert.ok(stage.cardPosition(0, 0).y + cellH + labelH < stage.cardPosition(perRow, 0).y);
+    assert.equal(stage.autoScrollForIndex(pageSize - 1), 0);
+    assert.equal(stage.autoScrollForIndex(pageSize), width);
+    for (const start of [0, pageSize]) {
+      renderPracticeStrip(canvas, { stage, frames, rows, cols, keyCount: rows * cols,
+        targetIdx: start + perRow, liteMode: width < 400, bpm: 480 });
+      for (let i = start; i < start + pageSize; i++) {
+        const { x, y } = stage.cardPosition(i, stage.autoScrollForIndex(i));
+        assert.ok(x >= 0 && x + cellW <= width && y + cellH + labelH <= height);
+        assert.equal(hitTestPracticeStrip(canvas, x + cellW / 2, y + cellH / 2), i);
+      }
+    }
+  }
+});
+
+test('Timeline density keeps the final layer inside the bitmap for sync and chunked builds', async () => {
+  const saved = globalThis.document;
+  const marks = [];
+  globalThis.document = { createElement() {
+    const canvas = createMockCanvas();
+    canvas.getContext().fillRect = (x, y, w, h) => marks.push([y, y + h]);
+    return canvas;
+  } };
+  try {
+    const song = { durationMs: 5000, layers: Array.from({ length: 40 }, () => ({ rgb: [125, 211, 252] })),
+      notes: Array.from({ length: 1201 }, (_, time) => ({ time, layer: time % 40 })) };
+    const bitmap = buildTimelineDensityBitmap(song, false);
+    assert.equal(marks.length, song.notes.length);
+    assert.ok(marks[39][1] <= bitmap.height && marks[39][0] > marks[38][1]);
+    const sync = marks.splice(0);
+    const asyncBitmap = await buildTimelineDensityBitmapAsync(song, false);
+    assert.equal(asyncBitmap.height, bitmap.height);
+    assert.deepEqual(marks, sync);
+    assert.equal(await buildTimelineDensityBitmapAsync(song, false, () => true), null);
+  } finally {
+    if (saved === undefined) delete globalThis.document;
+    else globalThis.document = saved;
+  }
 });
 
 test('getEffectiveViewMode forces multi layout for Solo / 1-layer songs even when saved viewMode is merged', () => {

@@ -216,6 +216,14 @@ main {
   box-shadow: 0 0 28px rgba(56, 189, 248, 0.18);
 }
 
+.empty-state .ui-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .empty-state h2 {
   font-size: 18px;
   font-weight: 650;

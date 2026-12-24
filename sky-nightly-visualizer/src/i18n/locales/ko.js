@@ -4,6 +4,7 @@
  */
 
 export default {
+  "toast.libraryFailed": "라이브러리에 저장할 수 없습니다 · {msg}",
   "meta.description": "Sky: 빛의 아이들용 악보 재생, MIDI 변환, 연습 및 작곡 도구.",
   "lang.auto": "자동 ({name})",
   "common.close": "닫기",
@@ -170,6 +171,11 @@ export default {
   "composer.export": "내보내기",
   "composer.exportTitle": "JSON, Skysheet, MIDI, 오디오 내보내기",
   "composer.exitTitle": "편집기 닫기 (Esc)",
+  "composer.lockEdit": "편집 잠금",
+  "composer.editing": "편집 중",
+  "composer.locked": "잠김",
+  "composer.lockHint": "잠그고 미리 듣기와 이동만 허용",
+  "composer.unlockHint": "잠금을 해제하고 음표 편집",
   "composer.toolDraw": "그리기",
   "composer.toolDrawTitle": "음표 입력 (가로 드래그로 지속음)",
   "composer.toolErase": "지우기",
@@ -202,6 +208,8 @@ export default {
   "composer.nextOrAdd": "다음 / +",
   "composer.liveRec": "실시간 기록",
   "composer.liveRecTitle": "미리듣기 중 키 입력 기록",
+  "composer.applyHold": "선택 영역에 적용",
+  "composer.holdsChanged": "변경된 음표 · {count}",
   "composer.hold": "길이:",
   "composer.autoStep": "자동 다음 열",
   "composer.colLabel": "열",

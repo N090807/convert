@@ -8,7 +8,7 @@
 import { zipSync, strToU8 } from 'fflate';
 import { KEY_SEMITONES, PITCH_OFFSETS, TEMPO_DIVISORS } from '../config/skyConstants.js';
 import { INSTRUMENT_BASE_MIDI, resolveBuiltinInstrument } from '../config/instruments.js';
-import { midiToSkyKey } from './skysheetParser.js';
+import { midiToSkyKey, parseSkysheet } from './skysheetParser.js';
 
 const GENERIC_SONG_TITLE_RE = /^(?:(?:acoustic|bright|electric|grand|upright|honky[- ]?tonk|nylon|steel|clean|synth)\s+)?(?:piano|keyboard|keys?|harp|guitar|violin|cello|flute|horn|drum|drums|percussion|bass|strings?|synth|pad|lead|voice|vocal|choir|organ|bell|bells|kalimba|ukulele|pipa|guzheng|ocarina|panflute|saxophone|sax|trumpet|clarinet|oboe|music\s*box|right\s*hand|left\s*hand|melody|chords?|accompaniment|tempo|conductor|master|untitled(?:\s+skysheet)?|skysheet|midi(?:\s*song)?|track\s*\d+|ch(?:annel)?\s*\d+|part\s*\d+|inst(?:rument)?\s*\d+)(?:\s*\d+)?$/i;
 
@@ -151,7 +151,10 @@ export function buildModifiedSkysheetJson(rawJson, song, reverbEnabled, sourceFi
         reverbOverride: false
       };
       applyExportInstrumentName(existing, layer.name);
-      existing.pitch = layer.pitch || song.pitch || 'C';
+      const spec = resolveBuiltinInstrument(layer.name);
+      const inherits = layer.declaredPitch === '' && layer.pitch === layer.defaultPitch;
+      existing.pitch = inherits || spec?.pitched === false ? '' : layer.pitch;
+      if (spec && layer.maxKeyUsed >= spec.keyCount) throw new Error('Key outside instrument range');
       existing.volume = Math.round(layer.volume);
       existing.pan = Math.round(layer.pan ?? 0);
       existing.alias = layer.alias;
@@ -162,31 +165,32 @@ export function buildModifiedSkysheetJson(rawJson, song, reverbEnabled, sourceFi
       if (Array.isArray(targetSong.tracks) && targetSong.tracks[idx] && targetSong.tracks[idx].instrument) {
         const trInst = targetSong.tracks[idx].instrument;
         applyExportInstrumentName(trInst, layer.name);
-        trInst.pitch = layer.pitch || song.pitch || 'C';
+        trInst.pitch = existing.pitch;
         trInst.volume = Math.round(layer.volume);
         trInst.alias = layer.alias;
         trInst.muted = Boolean(layer.muted);
         trInst.solo = Boolean(layer.solo);
 
-        if (
-          layer.pitched !== false &&
-          Number.isFinite(layer.defaultSemitone) &&
-          Number.isFinite(layer.semitone) &&
-          layer.semitone !== layer.defaultSemitone &&
-          Array.isArray(targetSong.tracks[idx].notes)
-        ) {
-          const semiDelta = layer.semitone - layer.defaultSemitone;
-          targetSong.tracks[idx].notes = targetSong.tracks[idx].notes.map((entry) => {
-            if (!Array.isArray(entry) || entry.length < 2) return entry;
-            const shiftedMidi = Math.max(0, Math.min(127, Math.round(Number(entry[1]) + semiDelta)));
-            return [entry[0], shiftedMidi, ...entry.slice(2)];
+        const original = resolveBuiltinInstrument(layer.defaultName);
+        const fromSemi = original?.pitched === false ? 0 : layer.defaultSemitone;
+        const toSemi = spec?.pitched === false ? 0 : PITCH_OFFSETS[existing.pitch || song.pitch];
+        const track = targetSong.tracks[idx];
+        if (Array.isArray(track.notes) && (original !== spec || fromSemi !== toSemi)) {
+          // The key is the stable identity shared by v3 and songNotes.
+          const fromBase = original?.baseMidi ?? 60;
+          const toBase = spec?.baseMidi ?? 60;
+          track.notes = track.notes.map(([col, midi, ...span]) => {
+            const key = midiToSkyKey(midi, fromBase, fromSemi, original?.keySemitones);
+            const offset = (spec?.keySemitones ?? KEY_SEMITONES)[key];
+            if (offset == null) throw new Error('Key outside instrument range');
+            return [col, toBase + toSemi + offset, ...span];
           });
         }
       }
     });
-    if (song.layers.length === 1 && song.layers[0]?.pitch) {
-      targetSong.pitch = song.layers[0].pitch;
-    }
+    targetSong.pitch = (song.layers.length === 1 && targetSong.instruments[0].pitch)
+      || song.pitch || targetSong.pitch || 'C';
+    targetSong.pitchLevel = PITCH_OFFSETS[targetSong.pitch];
   } else {
     const srcInsts = targetSong.instruments.length > 0
       ? targetSong.instruments
@@ -205,9 +209,46 @@ export function buildModifiedSkysheetJson(rawJson, song, reverbEnabled, sourceFi
   return cloned;
 }
 
+function recordedTracks(target, song) {
+  // Native v5 uses positive column spans and normally starts at 100 ms.
+  // A 1 ms grid avoids merging adjacent strikes. Preserve sub-ms residuals
+  // and the distinction between a tap and a one-column hold in data.
+  const origin = Math.min(100, song.notes[0]?.time ?? 100);
+  const tracks = song.layers.map((layer, i) => ({
+    instrument: target.instruments[i], notes: []
+  }));
+  const residuals = tracks.map(() => ({}));
+  let length = 1;
+  for (const n of song.notes) {
+    const layer = song.layers[n.layer];
+    const spec = resolveBuiltinInstrument(layer.name);
+    const offset = (spec?.keySemitones ?? KEY_SEMITONES)[n.key];
+    if (offset == null) throw new Error('Key outside instrument range');
+    const midi = (spec?.baseMidi ?? 60) + (spec?.pitched === false ? 0 : layer.semitone) + offset;
+    const col = Math.round(n.time - origin);
+    const span = Math.max(1, Math.round(n.durationMs));
+    const notes = tracks[n.layer].notes;
+    if (n.time !== col + origin || (n.durationMs && (span !== n.durationMs || span === 1))) {
+      residuals[n.layer][notes.length] = [n.time - col - origin, n.durationMs];
+    }
+    notes.push(span === 1 ? [col, midi] : [col, midi, span]);
+    length = Math.max(length, col + span);
+  }
+  if (!song.notes.length || length > 3600000) throw new Error('Invalid or oversized recording');
+  target.bpm = 60000;
+  target.columnTempos = Array(length).fill(0);
+  target.data = { ...target.data, isComposed: true, isComposedVersion: true, appName: 'Sky',
+    recordedGrid: { origin, residuals } };
+  target.tracks = tracks;
+}
+
 export function buildPureV5SkysheetJson(rawJson, song, reverbEnabled, sourceFileName = '') {
+  song ??= parseSkysheet(rawJson);
   const modified = buildModifiedSkysheetJson(rawJson, song, reverbEnabled, sourceFileName);
   const target = Array.isArray(modified) ? modified[0] : modified;
+  if (!target.tracks?.some(track => track.notes?.length) && (song.notes.length || target.songNotes?.length)) {
+    recordedTracks(target, song);
+  }
   const rootPitch = target.pitch || (song ? song.pitch : 'C');
   const rootSemi = PITCH_OFFSETS[rootPitch] ?? 0;
 

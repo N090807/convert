@@ -4,6 +4,7 @@
  */
 
 export default {
+  "toast.libraryFailed": "无法保存到曲库 · {msg}",
   "meta.description": "适用于光·遇 (Sky: Children of the Light) 的乐谱播放、MIDI 转换、练习与编曲工具。",
   "lang.auto": "自动 ({name})",
   "common.close": "关闭",
@@ -170,6 +171,11 @@ export default {
   "composer.export": "导出",
   "composer.exportTitle": "导出 JSON、Skysheet、MIDI 或音频",
   "composer.exitTitle": "关闭编辑器 (Esc)",
+  "composer.lockEdit": "锁定编辑",
+  "composer.editing": "编辑中",
+  "composer.locked": "已锁定",
+  "composer.lockHint": "锁定后仅可试听和移动",
+  "composer.unlockHint": "解锁以编辑音符",
   "composer.toolDraw": "绘制",
   "composer.toolDrawTitle": "放置音符（横拖设置长音）",
   "composer.toolErase": "擦除",
@@ -202,6 +208,8 @@ export default {
   "composer.nextOrAdd": "下 / +",
   "composer.liveRec": "实时录入",
   "composer.liveRecTitle": "试听时按键直接记录音符",
+  "composer.applyHold": "应用到选区",
+  "composer.holdsChanged": "已修改音符 · {count}",
   "composer.hold": "长音:",
   "composer.autoStep": "自动下一列",
   "composer.colLabel": "列",

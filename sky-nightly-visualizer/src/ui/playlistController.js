@@ -12,9 +12,9 @@ import {
   updateSongMetaInLibrary,
   deleteSongFromLibrary,
   clearSongLibrary,
-  filterAndSortPlaylist,
   saveSettings
 } from '../state/persistence.js';
+import { queryLibrary } from './libraryQuery.js';
 import { showToast } from './toast.js';
 import { setIcon, setButtonIconText } from './icons.js';
 import { positionSidebarFlyout } from './sidebarController.js';
@@ -52,8 +52,8 @@ export class PlaylistController {
     store.on('lang:changed', () => this.render());
   }
 
-  async init() {
-    const items = await loadSongLibrary();
+  async init(library) {
+    const items = await (library ?? loadSongLibrary());
     store.setState({ playlist: items }, 'playlist:changed');
     this.render();
   }
@@ -94,7 +94,7 @@ export class PlaylistController {
 
   getVisibleItems() {
     const s = store.getState();
-    return filterAndSortPlaylist(s.playlist, {
+    return queryLibrary(s.playlist, {
       query: this.searchQuery,
       category: s.playlistCategory || 'all',
       sortBy: s.playlistSort || 'recent'

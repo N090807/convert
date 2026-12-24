@@ -4,6 +4,7 @@
  */
 
 export default {
+  "toast.libraryFailed": "ライブラリに保存できませんでした · {msg}",
   "meta.description": "Sky: 星を紡ぐ子どもたち向けの楽譜再生・MIDI変換・練習・作曲ツール。",
   "lang.auto": "自動 ({name})",
   "common.close": "閉じる",
@@ -170,6 +171,11 @@ export default {
   "composer.export": "書き出し",
   "composer.exportTitle": "JSON / Skysheet / MIDI / 音声を書き出し",
   "composer.exitTitle": "エディタを閉じる (Esc)",
+  "composer.lockEdit": "編集をロック",
+  "composer.editing": "編集中",
+  "composer.locked": "ロック中",
+  "composer.lockHint": "ロックして試聴と移動のみにする",
+  "composer.unlockHint": "ロックを解除して音符を編集",
   "composer.toolDraw": "入力",
   "composer.toolDrawTitle": "音符を入力（横ドラッグで長音）",
   "composer.toolErase": "削除",
@@ -202,6 +208,8 @@ export default {
   "composer.nextOrAdd": "次 / +",
   "composer.liveRec": "録音入力",
   "composer.liveRecTitle": "試聴しながらリアルタイム記録",
+  "composer.applyHold": "選択範囲に適用",
+  "composer.holdsChanged": "変更した音符 · {count}",
   "composer.hold": "長さ:",
   "composer.autoStep": "自動で次の列へ",
   "composer.colLabel": "列",

@@ -4,6 +4,7 @@
  */
 
 export default {
+  "toast.libraryFailed": "Could not save to the library · {msg}",
   "meta.description": "Skysheet player, MIDI converter, practice mode, and composer for Sky: Children of the Light.",
   "lang.auto": "Auto ({name})",
   "common.close": "Close",
@@ -170,6 +171,11 @@ export default {
   "composer.export": "Export",
   "composer.exportTitle": "Export JSON, Skysheet, MIDI, or audio",
   "composer.exitTitle": "Close editor (Esc)",
+  "composer.lockEdit": "Lock editing",
+  "composer.editing": "Editing",
+  "composer.locked": "Locked",
+  "composer.lockHint": "Lock to audition and navigate only",
+  "composer.unlockHint": "Unlock to edit notes",
   "composer.toolDraw": "Draw",
   "composer.toolDrawTitle": "Place note (drag horizontally to sustain)",
   "composer.toolErase": "Erase",
@@ -202,6 +208,8 @@ export default {
   "composer.nextOrAdd": "Next / +",
   "composer.liveRec": "Live rec",
   "composer.liveRecTitle": "Record key presses while previewing",
+  "composer.applyHold": "Apply to selection",
+  "composer.holdsChanged": "Notes changed · {count}",
   "composer.hold": "Hold:",
   "composer.autoStep": "Auto-advance",
   "composer.colLabel": "Col",

@@ -3,19 +3,11 @@
  * MIDI/LRC parsers, renderers, playlist, and editor/practice/recording controllers.
  */
 
-import './styles/tokens.css';
-import './styles/base.css';
-import './styles/sidebar.css';
-import './styles/layout.css';
-import './styles/components.css';
 import './styles/phone-studio.css';
 import './styles/fullscreen-hud.css';
 import './styles/midi-studio.css';
 import './styles/practice.css';
 import './styles/composer.css';
-import './styles/controls.css';
-import './styles/transitions.css';
-import './styles/mobile-orientation.css';
 
 import {
   APPROACH_MS,
@@ -46,7 +38,6 @@ import {
   triggerBlobDownload
 } from './parser/skysheetExporter.js';
 import { SkyAudioEngine } from './audio/audioEngine.js';
-import { renderSongToAudioBlob } from './audio/wavExporter.js';
 import { WebMidiInput } from './audio/webMidiInput.js';
 import { workerClient } from './workers/workerClient.js';
 import { waitNextPaint, yieldToMain } from './utils/asyncYield.js';
@@ -60,7 +51,6 @@ import {
 } from './utils/mobileLoadGovernor.js';
 import { initI18n, normalizeLanguageSetting, setLanguage as applyI18nLanguage, t } from './i18n/index.js';
 import { canvasManager } from './renderer/canvasManager.js';
-import { StarfieldRenderer } from './renderer/starfieldRenderer.js';
 import { renderSkyBoard } from './renderer/skyBoardRenderer.js';
 import { renderTimeline } from './renderer/timelineRenderer.js';
 import { drawSpectrumBar } from './renderer/effectsRenderer.js';
@@ -78,19 +68,15 @@ import { PlaylistController } from './ui/playlistController.js';
 import { closeLayerInfoPopover } from './ui/layerInfoPopover.js';
 import { TransportDock } from './ui/transportDock.js';
 import { ShortcutsManager } from './ui/shortcutsManager.js';
-import { MidiStudioModal } from './ui/midiStudioModal.js';
 import { StyleChoiceModal } from './ui/styleChoiceModal.js';
 import { StageNoteStripController } from './ui/stageNoteStripController.js';
 import { LayerFocusController } from './ui/layerFocusController.js';
 import { AppearanceController } from './ui/appearanceModal.js';
 import { MobileOrientationController } from './ui/mobileOrientationController.js';
-import { PracticeStudioController } from './practice/practiceStudioController.js';
-import { ComposerStudioController } from './composer/composerStudioController.js';
 
 import { CountdownOverlay } from './studio/countdownOverlay.js';
 import { YoutubeHudController } from './studio/youtubeHudController.js';
 import { PhoneStudioController } from './studio/phoneStudioController.js';
-import { VideoRecorder } from './studio/videoRecorder.js';
 import { SheetRecorder } from './studio/sheetRecorder.js';
 
 function gatherElements() {
@@ -468,6 +454,7 @@ function gatherElements() {
     composerHoldWrap: byId('composerHoldWrap'),
     composerHoldMinusBtn: byId('composerHoldMinusBtn'),
     composerHoldVal: byId('composerHoldVal'),
+    composerApplyHoldBtn: byId('composerApplyHoldBtn'),
     composerHoldPlusBtn: byId('composerHoldPlusBtn'),
     composerAutoStepChk: byId('composerAutoStepChk'),
     composerPadCanvas: byId('composerPadCanvas'),
@@ -603,7 +590,7 @@ function applyThemeToDocument(themeId, starfield) {
   starfield.setTheme(theme.id);
 }
 
-async function bootstrap() {
+export async function bootstrap(starfield, library) {
   const el = gatherElements();
   initToast(el.toast);
   initGlobalErrorBoundary({
@@ -750,7 +737,6 @@ async function bootstrap() {
   engine.setTranspose(saved.transposeSemitones);
   engine.setPracticeWaitMode(saved.practiceWaitMode, -1);
 
-  const starfield = new StarfieldRenderer(el.skyBg);
   starfield.setLiteMode(initialLiteActive);
   starfield.setEffect(initBgEffect);
   applyThemeToDocument(saved.themeId, starfield);
@@ -1121,6 +1107,11 @@ async function bootstrap() {
       closeLayerInfoPopover();
     },
 
+    libraryError(error) {
+      showToast(t('toast.libraryFailed', { msg: error.message }), { duration: 5000, type: 'error' });
+      return false;
+    },
+
     async renameCurrentSong(newName) {
       const s = store.getState();
       const trimmed = String(newName || '').trim();
@@ -1150,7 +1141,9 @@ async function bootstrap() {
       if (el.ytTitleChip) el.ytTitleChip.textContent = trimmed;
 
       if (playlist) {
-        await playlist.renameCurrentSong(trimmed, s.rawJson, s.midiVariants);
+        try {
+          await playlist.renameCurrentSong(trimmed, s.rawJson, s.midiVariants);
+        } catch (err) { return actions.libraryError(err); }
       }
       store.emit('playback:state', { isPlaying: engine.isPlaying });
       showToast(t('toast.renamed', { name: trimmed }), { type: 'success', duration: 2000 });
@@ -1350,6 +1343,7 @@ async function bootstrap() {
           compareWavActive: false
         });
 
+        let saveError;
         if (!opts.skipLibrarySave && playlist && sourceLabel !== 'default') {
           await playlist.addOrUpdateSong({
             name: parsed.name,
@@ -1358,6 +1352,9 @@ async function bootstrap() {
             lyrics: store.getState().lyrics,
             midiVariants,
             activeMidiStyle
+          }).catch(err => {
+            saveError = err;
+            store.setState({ currentSongId: null });
           });
         }
 
@@ -1383,9 +1380,12 @@ async function bootstrap() {
             if (fetchProg) fetchProg.fail();
           }
         }
+        if (saveError) return actions.libraryError(saveError);
+        return true;
       } catch (err) {
         reportRuntimeError('loadSkysheetData', err);
         showToast(t('toast.readError', { source: sourceLabel ? ` (${sourceLabel})` : '', msg: err.message }), { duration: 4000, type: 'error' });
+        return false;
       }
     },
 
@@ -1480,7 +1480,9 @@ async function bootstrap() {
       el.mergedView?.classList.toggle('hidden', activeVm !== 'merged');
 
       if (playlist) {
-        await playlist.updateCurrentSongMidiStyle(nextStyle, nextRawJson, parsed.name);
+        try {
+          await playlist.updateCurrentSongMidiStyle(nextStyle, nextRawJson, parsed.name);
+        } catch (err) { actions.libraryError(err); silentToast = true; }
       }
 
       if (typeof location !== 'undefined' && location.protocol !== 'file:') {
@@ -1531,8 +1533,8 @@ async function bootstrap() {
       };
     },
 
-    openMidiStudio(opts = {}) {
-      midiStudio?.open(opts);
+    async openMidiStudio(opts = {}) {
+      (await getMidiStudio()).open(opts);
     },
 
     async handleSingleMusicFile(file, loadImmediately = true, batchProgress = null, batchCollector = null) {
@@ -1545,19 +1547,19 @@ async function bootstrap() {
         const runMidi = async (update) => {
           update(6, `Đang đọc ${file.name}`);
           const arr = await file.arrayBuffer();
-          const opts = midiStudio ? midiStudio.getDefaultOptions() : {};
+          const opts = (await getMidiStudio()).getDefaultOptions();
           const { jsonObj, midiVariants, activeMidiStyle } = await workerClient.convertDirectMidi(arr, file.name, opts, {
             wantReferenceWav: false,
             onProgress: (pct, stage) => update(pct, stage)
           });
           if (loadImmediately) {
             update(98, 'Đang mở bản nhạc');
-            await actions.loadSkysheetData(jsonObj, file.name, {
+            if (!await actions.loadSkysheetData(jsonObj, file.name, {
               lazyMidiBuffer: arr,
               lazyMidiName: file.name,
               midiVariants,
               activeMidiStyle
-            });
+            })) return false;
           } else if (batchCollector) {
             const parsed = parseSkysheet(jsonObj);
             batchCollector.push({
@@ -1594,7 +1596,7 @@ async function bootstrap() {
         update(90, 'Đang dựng bản nhạc');
         await yieldToMain();
         if (loadImmediately) {
-          await actions.loadSkysheetData(data, file.name);
+          if (!await actions.loadSkysheetData(data, file.name)) return false;
         } else if (batchCollector) {
           const parsed = parseSkysheet(data);
           batchCollector.push({ name: parsed.name, fileName: file.name, rawJson: data });
@@ -1618,11 +1620,11 @@ async function bootstrap() {
       // Interactive MIDI Studio trigger: single .mid file (unless importing from a folder batch)
       const midiFiles = files.filter((f) => /\.(mid|midi)$/i.test(f.name));
       const jsonFiles = files.filter((f) => /\.(json|txt|skysheet)$/i.test(f.name));
-      if (!forceBatch && midiFiles.length === 1 && jsonFiles.length === 0 && midiStudio) {
+      if (!forceBatch && midiFiles.length === 1 && jsonFiles.length === 0) {
         for (const f of files) {
           if (f.name.toLowerCase().endsWith('.lrc')) await actions.handleLrcFile(f);
         }
-        await midiStudio.loadMidiFile(midiFiles[0]);
+        await (await getMidiStudio()).loadMidiFile(midiFiles[0]);
         return;
       }
 
@@ -1661,7 +1663,11 @@ async function bootstrap() {
             if (batchHandle) {
               batchHandle.update(Math.round((i / musicFiles.length) * 100), `${i + 1}/${musicFiles.length} · ${file.name}`);
             }
-            await actions.handleSingleMusicFile(file, !loadedFirstSong, subReporter, pendingLibraryEntries);
+            const result = await actions.handleSingleMusicFile(file, !loadedFirstSong, subReporter, pendingLibraryEntries);
+            if (result === false) {
+              batchHandle?.fail();
+              return;
+            }
             loadedFirstSong = true;
             addedCount++;
           } catch (err) {
@@ -1676,7 +1682,7 @@ async function bootstrap() {
         if (batchHandle) batchHandle.done();
       } catch (err) {
         if (batchHandle) batchHandle.fail();
-        throw err;
+        return actions.libraryError(err);
       }
 
       if (addedCount > 1) {
@@ -1710,6 +1716,7 @@ async function bootstrap() {
     },
 
     async startFreePlay(instrumentName = 'GrandPiano') {
+      await enableRecording();
       if (composer?.active) composer.close({ applied: false });
       if (practice?.active) practice.close();
       if (engine.isPlaying) {
@@ -1954,9 +1961,13 @@ async function bootstrap() {
       const song = store.getState().song;
       if (!song || !song.layers[idx] || !newInstrumentName) return;
       const layer = song.layers[idx];
+      const builtin = resolveBuiltinInstrument(newInstrumentName);
+      if (builtin && layer.maxKeyUsed >= builtin.keyCount) {
+        showToast(`Nhạc cụ chỉ có ${builtin.keyCount} phím. Hãy chỉnh lại các nốt ngoài quãng trước.`, { type: 'warn' });
+        return;
+      }
       layer.name = newInstrumentName;
       layer.sustainEnabled = isInstrumentSustainable(newInstrumentName);
-      const builtin = resolveBuiltinInstrument(newInstrumentName);
       layer.boardShape = builtin ? builtin.shape : '3x5';
       layer.pitched = builtin ? Boolean(builtin.pitched) : true;
       const dispName = getInstrumentDisplayName(newInstrumentName);
@@ -2188,6 +2199,7 @@ async function bootstrap() {
           async (update) => {
             update(2, 'Đang kiểm tra âm thanh nhạc cụ');
             await ensureCachedSamplesRestored();
+            const { renderSongToAudioBlob } = await import('./audio/wavExporter.js');
             return renderSongToAudioBlob(engine, fmt, {
               song: targetSong,
               kbps: mp3Kbps,
@@ -2270,7 +2282,10 @@ async function bootstrap() {
         if (!chosen) return;
       }
       if (store.getState().homeViewActive) restoreSongStageIfLoaded();
-      composer?.open(opts);
+      const { ComposerStudioController } = await import('./composer/composerStudioController.js');
+      composer ??= new ComposerStudioController(el, engine, actions);
+      shortcuts.composer = composer;
+      composer.open(opts);
     },
 
     toggleComposer() {
@@ -2290,7 +2305,10 @@ async function bootstrap() {
       if (composer?.active) composer.close({ applied: false });
       const curLayers = store.getState().song?.layers?.length || 0;
       const safeIdx = (idx >= 0 && idx < curLayers) ? idx : -1;
-      practice?.open(safeIdx);
+      const { PracticeStudioController } = await import('./practice/practiceStudioController.js');
+      practice ??= new PracticeStudioController(el, engine, interaction, actions);
+      shortcuts.practice = practice;
+      practice.open(safeIdx);
     },
 
     togglePractice() {
@@ -2309,6 +2327,7 @@ async function bootstrap() {
       }
       if (store.getState().homeViewActive) restoreSongStageIfLoaded();
       if (composer?.active) composer.close({ applied: false });
+      await enableRecording();
       phoneStudio.toggle();
     }
   };
@@ -2316,8 +2335,6 @@ async function bootstrap() {
   // Instantiate Views & Controllers
   const multiGrid = new MultiGridView(el.multiGrid, engine, interaction, actions, el);
   new MergedBoardView(el.mergedView, el.mergedCanvas, el.mergedLegend, engine, interaction, actions);
-  practice = new PracticeStudioController(el, engine, interaction, actions);
-  composer = new ComposerStudioController(el, engine, actions);
   sheetRecorder = new SheetRecorder(el, engine, actions);
   new LayerFocusController(el, engine, actions);
   appearance = new AppearanceController(el, starfield, actions);
@@ -2325,7 +2342,12 @@ async function bootstrap() {
   sidebar = new SidebarController(el, actions);
   playlist = new PlaylistController(el, actions);
   styleChoiceModal = new StyleChoiceModal(el);
-  midiStudio = new MidiStudioModal(el, actions);
+  async function getMidiStudio() {
+    const { MidiStudioModal } = await import('./ui/midiStudioModal.js');
+    midiStudio ??= new MidiStudioModal(el, actions);
+    shortcuts.midiStudio = midiStudio;
+    return midiStudio;
+  }
   stageNoteStrip = new StageNoteStripController(el, engine);
   transport = new TransportDock(el, engine, actions);
   const countdown = new CountdownOverlay(el);
@@ -2350,12 +2372,17 @@ async function bootstrap() {
   store.on('composer:changed', syncMobileHeaderBackBtn);
   store.on('state:change', syncMobileHeaderBackBtn);
   syncMobileHeaderBackBtn();
-  const videoRecorder = new VideoRecorder(el, engine, starfield, phoneStudio, countdown, youtubeHud, actions);
-  videoRecorder.initIntroImage();
+  let videoRecorder;
+  async function enableRecording() {
+    const { VideoRecorder } = await import('./studio/videoRecorder.js');
+    if (videoRecorder) return;
+    videoRecorder = new VideoRecorder(el, engine, starfield, phoneStudio, countdown, youtubeHud, actions);
+    videoRecorder.initIntroImage();
+  }
   syncExperimentalSubsystems();
   store.on('view:home', syncExperimentalSubsystems);
   store.on('phoneStudio:changed', syncExperimentalSubsystems);
-  new ShortcutsManager({
+  const shortcuts = new ShortcutsManager({
     engine,
     header,
     transport,
@@ -2386,7 +2413,7 @@ async function bootstrap() {
   });
 
   initWebPlatformIntegration({ engine, playlist, actions });
-  playlist.init();
+  playlist.init(library);
 
   engine.onPracticeWaitChange = (keys) => {
     store.setState({ waitingKeys: keys }, null);
@@ -2953,6 +2980,5 @@ async function bootstrap() {
   }
 
   requestAnimationFrame(mainLoop);
+  return actions;
 }
-
-bootstrap();

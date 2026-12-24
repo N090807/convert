@@ -11,14 +11,6 @@ import {
   sanitizeExportBaseName,
   stripTrailingInstrumentSuffix
 } from '../parser/skysheetExporter.js';
-import { encodeWavChannels16Bit, encodeWavChannels32BitFloat } from '../audio/wavExporter.js';
-import { encodeFlacChannels16Bit, encodeMp3Channels } from '../audio/audioFormatEncoders.js';
-import {
-  importSkysheetToComposerDoc,
-  compileComposerDocToHybrid,
-  quantizeLiveRecordingToHybrid
-} from '../composer/composerModel.js';
-
 // Lazy-loaded fallback module cache (0 KB parsed on main thread when Web Worker is active!)
 let _midiParserMod = null;
 let _midiExporterMod = null;
@@ -108,6 +100,7 @@ async function runFallbackOperation(op, payload, onProgress) {
   await yieldToMain();
 
   if (op === 'wav:encode16') {
+    const { encodeWavChannels16Bit } = await import('../audio/wavExporter.js');
     const wavBuffer = encodeWavChannels16Bit(payload.channels, payload.sampleRate, (p) => {
       report(p, 'Đang đóng gói WAV 16-bit');
     });
@@ -115,6 +108,7 @@ async function runFallbackOperation(op, payload, onProgress) {
   }
 
   if (op === 'wav:encode32f') {
+    const { encodeWavChannels32BitFloat } = await import('../audio/wavExporter.js');
     const wavBuffer = encodeWavChannels32BitFloat(payload.channels, payload.sampleRate, (p) => {
       report(p, 'Đang đóng gói WAV 32-bit Float');
     });
@@ -123,6 +117,7 @@ async function runFallbackOperation(op, payload, onProgress) {
 
   if (op === 'audio:encodeMp3') {
     const kbps = payload.kbps || 192;
+    const { encodeMp3Channels } = await import('../audio/audioFormatEncoders.js');
     const audioBuffer = await encodeMp3Channels(payload.channels, payload.sampleRate, {
       kbps,
       onProgress: (p) => report(p, `Đang nén MP3 ${kbps} kbps`)
@@ -131,6 +126,7 @@ async function runFallbackOperation(op, payload, onProgress) {
   }
 
   if (op === 'audio:encodeFlac') {
+    const { encodeFlacChannels16Bit } = await import('../audio/audioFormatEncoders.js');
     const audioBuffer = encodeFlacChannels16Bit(payload.channels, payload.sampleRate, (p) => {
       report(p, 'Đang nén FLAC Lossless');
     });
@@ -178,6 +174,7 @@ async function runFallbackOperation(op, payload, onProgress) {
 
   if (op === 'composer:import') {
     report(30, 'Đang dựng dữ liệu Sheet Studio');
+    const { importSkysheetToComposerDoc } = await import('../composer/composerModel.js');
     const doc = importSkysheetToComposerDoc(payload.rawJson, payload.songSnapshot);
     report(100, 'Sẵn sàng chỉnh sửa');
     return { doc };
@@ -185,6 +182,7 @@ async function runFallbackOperation(op, payload, onProgress) {
 
   if (op === 'composer:compile') {
     report(35, 'Đang biên dịch Hybrid Skysheet v5');
+    const { compileComposerDocToHybrid } = await import('../composer/composerModel.js');
     const hybridJson = compileComposerDocToHybrid(payload.doc, payload.startOffsetMs ?? 100);
     report(100, 'Hoàn tất biên dịch');
     return { hybridJson };
@@ -192,6 +190,7 @@ async function runFallbackOperation(op, payload, onProgress) {
 
   if (op === 'composer:quantizeLive') {
     report(30, 'Đang lượng tử hóa nhịp 1/2/4/8');
+    const { quantizeLiveRecordingToHybrid } = await import('../composer/composerModel.js');
     const result = quantizeLiveRecordingToHybrid(payload);
     report(100, 'Hoàn tất tạo sheet');
     return result;

@@ -268,6 +268,9 @@ button:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+body:has(.telemetry-hud:not(.hidden)) .stage-note-strip-wrap {
+  margin-top: 32px;
+}
 body.phone-studio .telemetry-hud,
 body.clean-mode .telemetry-hud {
   display: none !important;
@@ -411,6 +414,13 @@ body.phone-studio .stage-spectrum-canvas {
 }
 .playlist-search-input::placeholder {
   color: var(--text-muted);
+}
+.playlist-query-hint {
+  color: var(--text-muted);
+  font: 11px/1.4 var(--font-mono);
+  margin: -2px 0;
+  white-space: pre-wrap;
+  user-select: text;
 }
 .playlist-search-clear {
   width: 20px;
@@ -1512,11 +1522,12 @@ body.free-play-active .multi-grid.cols-1 .layer-sub {
 .timeline-wrap {
   position: relative;
   flex: 1;
-  height: 30px;
+  height: 36px;
+  min-height: 26px;
   border-radius: 8px;
   background: rgba(7, 11, 24, 0.85);
   border: 1px solid var(--border-subtle);
-  overflow: hidden;
+  overflow: visible;
   cursor: pointer;
   touch-action: pan-y;
 }
@@ -1524,14 +1535,17 @@ body.free-play-active .multi-grid.cols-1 .layer-sub {
   display: block;
   width: 100%;
   height: 100%;
+  border-radius: inherit;
   touch-action: pan-y;
 }
 .timeline-tooltip {
   position: absolute;
-  top: 2px;
+  bottom: calc(100% + 5px);
+  left: clamp(42px, var(--seek-x, 50%), 100% - 42px);
   transform: translateX(-50%);
-  padding: 1px 6px;
-  border-radius: 4px;
+  z-index: 3;
+  padding: 3px 7px;
+  border-radius: 6px;
   background: rgba(15, 23, 42, 0.92);
   border: 1px solid var(--border-bright);
   color: #f8fafc;
@@ -1541,8 +1555,17 @@ body.free-play-active .multi-grid.cols-1 .layer-sub {
   opacity: 0;
   transition: opacity 0.12s;
 }
-.timeline-wrap:hover .timeline-tooltip {
+.timeline-wrap.seeking .timeline-tooltip {
   opacity: 1;
+}
+.timeline-wrap.seeking::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: clamp(0px, var(--seek-x), 100% - 1px);
+  border-left: 1px dashed #e0f2fe;
+  filter: drop-shadow(0 0 1px #020617);
+  pointer-events: none;
 }
 
 .transport-row {
@@ -1915,16 +1938,16 @@ body.free-play-active .multi-grid.cols-1 .layer-sub {
   }
 }
 
-/* Stage Right-to-Left Note Highway Strip (Solo / Focus / Single-Instrument) */
+/* Two rows of square chord cards. Reserve room for both timestamp baselines. */
 .stage-note-strip-wrap {
-  height: clamp(84px, 14.5vh, 126px);
+  height: clamp(158px, 24vh, 224px);
+  min-height: 136px;
   flex-shrink: 0;
   margin-bottom: 8px;
   border-radius: var(--radius);
-  background: var(--bg-surface-soft, rgba(12, 19, 38, 0.30));
-  border: 1px solid var(--border-subtle);
-  backdrop-filter: blur(calc(var(--card-blur, 0px) * 0.5));
-  padding: 4px 8px;
+  background: rgba(8, 16, 34, 0.94);
+  border: 1px solid rgba(148, 180, 215, 0.32);
+  padding: 3px 6px;
   cursor: grab;
   overflow: hidden;
 }
@@ -2459,7 +2482,7 @@ body.phone-studio .appearance-drawer {
     transform-origin: bottom center;
   }
   .stage-note-strip-wrap {
-    height: 78px;
+    height: clamp(146px, 22vh, 184px);
     margin-bottom: 6px;
     padding: 3px 6px;
   }

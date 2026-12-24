@@ -2,6 +2,7 @@
  * Sky Music Nightly (Specy/genshin-music) conventions, timing & QWERTY keymap constants.
  */
 
+export const PITCH_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 export const PITCH_OFFSETS = {
   C: 0,
   Db: 1,
