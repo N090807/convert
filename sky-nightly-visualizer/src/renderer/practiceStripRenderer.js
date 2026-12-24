@@ -70,13 +70,33 @@ export function computeStripMetrics(width, height, frameCount) {
   };
 }
 
-/**
- * Pure helper (Node-testable) to query scroll bounds for a practice strip canvas.
- */
-export function getPracticeStripScrollBounds(canvas, frameCount) {
+// A stage page reads across the first row, then the second. Practice keeps its single highway.
+export function computeStageStripMetrics(width, height, count) {
+  const rowH = Math.floor((height - 4) / 2);
+  const labelH = rowH < 72 ? 14 : 17;
+  const side = Math.max(20, rowH - labelH - 8);
+  const perRow = Math.max(1, Math.min(Math.ceil(count / 2), Math.floor((width - 2) / (side + GAP))));
+  const pageSize = perRow * 2;
+  const pages = Math.max(1, Math.ceil(count / pageSize));
+  const stride = Math.min(side + 18, width / perRow);
+  const left = (width - perRow * stride + stride - side) / 2;
+  const autoScrollForIndex = (i) => Math.floor(Math.max(0, Math.min(count - 1, i)) / pageSize) * width;
+  const cardPosition = (i, scrollPx) => ({
+    x: Math.round(left + (i % perRow) * stride + autoScrollForIndex(i) - scrollPx),
+    y: 4 + (Math.floor(i / perRow) % 2) * rowH
+  });
+  return {
+    width, height, cellW: side, cellH: side, stride, pageSize, perRow, labelH,
+    totalContentW: pages * width, maxScrollPx: (pages - 1) * width,
+    autoScrollForIndex, cardPosition
+  };
+}
+
+export function getPracticeStripScrollBounds(canvas, frameCount, twoRows = false) {
   const prep = (canvas && typeof canvas.getContext === 'function') ? canvasManager.prepareCanvas(canvas) : null;
   const width = prep ? prep.width : (canvas?.clientWidth || 640);
   const height = prep ? prep.height : (canvas?.clientHeight || 110);
+  if (twoRows) return computeStageStripMetrics(width, height, frameCount);
   return computeStripMetrics(width, height, frameCount);
 }
 
@@ -96,6 +116,9 @@ export function renderPracticeStrip(canvas, {
   loopEnabled = false,
   fxPool = null,
   ultraFx = false,
+  stage = null,
+  bpm = 0,
+  liteMode = false,
   perfNow = performance.now()
 }) {
   const prep = canvasManager.prepareCanvas(canvas);
@@ -115,22 +138,25 @@ export function renderPracticeStrip(canvas, {
     return;
   }
 
-  const m = computeStripMetrics(width, height, frames.length);
+  const m = stage ?? computeStripMetrics(width, height, frames.length);
   const focusPos = (floatIdx !== null && Number.isFinite(floatIdx)) ? floatIdx : targetIdx;
   const effScrollPx = (scrollPx !== null && Number.isFinite(scrollPx))
     ? Math.max(0, Math.min(m.maxScrollPx, scrollPx))
     : m.autoScrollForIndex(focusPos);
 
-  const y = PAD;
   const hasLoop = Boolean(loopEnabled && loopA !== null && loopB !== null && loopB > loopA);
-
-  // Subtle strike zone beam behind cards
-  const strikeCardX = m.centeredOffsetX + focusPos * m.stride - effScrollPx + m.cellW * 0.5;
-  const clampedStrikeX = Math.max(12, Math.min(width - 12, strikeCardX));
-  drawLivingStrikeBar(ctx, clampedStrikeX, y - 2, y + m.cellH + 2, isPlaying ? PLAYHEAD_RGB : rgb, perfNow, isPlaying, isPlaying ? 1 : 0);
-
-  const firstVis = Math.max(0, Math.floor((effScrollPx - m.centeredOffsetX - m.cellW) / m.stride));
-  const lastVis = Math.min(frames.length - 1, Math.ceil((effScrollPx - m.centeredOffsetX + width + m.cellW) / m.stride));
+  const beatMs = bpm > 0 && bpm !== 60000 ? 60000 / bpm : 0;
+  let firstVis, lastVis;
+  if (stage) {
+    firstVis = Math.floor(effScrollPx / width) * m.pageSize;
+    lastVis = Math.min(frames.length - 1, (Math.ceil(effScrollPx / width) + 1) * m.pageSize - 1);
+  } else {
+    const strikeCardX = m.centeredOffsetX + focusPos * m.stride - effScrollPx + m.cellW * 0.5;
+    const clampedStrikeX = Math.max(12, Math.min(width - 12, strikeCardX));
+    drawLivingStrikeBar(ctx, clampedStrikeX, PAD - 2, PAD + m.cellH + 2, isPlaying ? PLAYHEAD_RGB : rgb, perfNow, isPlaying, isPlaying ? 1 : 0);
+    firstVis = Math.max(0, Math.floor((effScrollPx - m.centeredOffsetX - m.cellW) / m.stride));
+    lastVis = Math.min(frames.length - 1, Math.ceil((effScrollPx - m.centeredOffsetX + width + m.cellW) / m.stride));
+  }
 
   const rects = [];
   const safeCols = Math.max(2, cols);
@@ -138,32 +164,49 @@ export function renderPracticeStrip(canvas, {
 
   for (let fi = firstVis; fi <= lastVis; fi++) {
     const frame = frames[fi];
-    const x = m.centeredOffsetX + fi * m.stride - effScrollPx;
+    const { x, y } = stage ? m.cardPosition(fi, effScrollPx)
+      : { x: m.centeredOffsetX + fi * m.stride - effScrollPx, y: PAD };
     if (x + m.cellW < -4 || x > width + 4) continue;
 
     const isTarget = fi === targetIdx;
     const isPast = fi < targetIdx;
-    const inLoop = hasLoop && frame.time >= loopA - 25 && frame.time <= loopB + 25;
+    const margin = stage ? 0 : 25;
+    const inLoop = hasLoop && frame.time >= loopA - margin && frame.time <= loopB + margin;
+    if (stage && beatMs && fi > 0 && fi % m.perRow !== 0) {
+      const beat = Math.floor((frame.time - frames[0].time + 0.5) / beatMs);
+      const prev = Math.floor((frames[fi - 1].time - frames[0].time + 0.5) / beatMs);
+      if (beat > prev) {
+        const bar = Math.floor(beat / 4) !== Math.floor(prev / 4);
+        ctx.fillStyle = bar ? '#93b5cf' : '#425979';
+        ctx.fillRect(Math.round(x - (m.stride - m.cellW) / 2) - 1,
+          y + m.cellH * (bar ? 0.1 : 0.35), bar ? 2 : 1, m.cellH * (bar ? 0.8 : 0.3));
+      }
+    }
     const maskKeys = Boolean(hideHints && !isPast);
 
     // Subtle A-B loop region backdrop strip
     if (inLoop) {
       ctx.fillStyle = rgba(LOOP_GOLD_RGB, 0.08);
-      ctx.fillRect(x - GAP * 0.5, y - 3, m.stride, m.cellH + 6);
+      ctx.fillRect(x - (m.stride - m.cellW) * 0.5, y - 3, m.stride, m.cellH + 6);
       ctx.fillStyle = rgba(LOOP_GOLD_RGB, 0.72);
-      ctx.fillRect(x - GAP * 0.5, y - 3, m.stride, 2);
+      ctx.fillRect(x - (m.stride - m.cellW) * 0.5, y - 3, m.stride, 2);
     }
 
     // Airy translucent crystal frame card
     ctx.save();
-    roundRectPath(ctx, x, y, m.cellW, m.cellH, 10);
+    roundRectPath(ctx, x, y, m.cellW, m.cellH, stage ? 7 : 10);
     if (isTarget) {
-      const pulse = 0.22 + 0.06 * Math.sin(perfNow * 0.007);
+      if (stage && !liteMode) {
+        ctx.shadowColor = rgba(rgb, 0.95);
+        ctx.shadowBlur = 10;
+      }
+      const pulse = stage ? 0.31 : 0.22 + 0.06 * Math.sin(perfNow * 0.007);
       ctx.fillStyle = rgba(rgb, pulse);
       ctx.fill();
-      ctx.strokeStyle = rgba(rgb, 0.96);
-      ctx.lineWidth = 1.9;
+      ctx.strokeStyle = stage ? '#e0f7ff' : rgba(rgb, 0.96);
+      ctx.lineWidth = stage ? 2.5 : 1.9;
       ctx.stroke();
+      if (stage) ctx.shadowBlur = 0;
       // Top crystal specular highlight line on active target card
       ctx.beginPath();
       ctx.moveTo(x + 9, y + 1.2);
@@ -173,15 +216,15 @@ export function renderPracticeStrip(canvas, {
       ctx.lineCap = 'round';
       ctx.stroke();
     } else if (isPast) {
-      ctx.fillStyle = 'rgba(15, 23, 44, 0.18)';
+      ctx.fillStyle = 'rgba(15, 23, 44, 0.32)';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
       ctx.lineWidth = 1;
       ctx.stroke();
     } else {
-      ctx.fillStyle = 'rgba(15, 23, 44, 0.46)';
+      ctx.fillStyle = 'rgba(15, 23, 44, 0.68)';
       ctx.fill();
-      ctx.strokeStyle = inLoop ? rgba(LOOP_GOLD_RGB, 0.36) : 'rgba(148, 163, 184, 0.24)';
+      ctx.strokeStyle = inLoop ? rgba(LOOP_GOLD_RGB, 0.36) : 'rgba(148, 163, 184, 0.38)';
       ctx.lineWidth = 1;
       ctx.stroke();
       // Subtle top rim gleam on upcoming chord cards
@@ -195,13 +238,14 @@ export function renderPracticeStrip(canvas, {
     ctx.restore();
 
     // Inner dot/key matrix
-    const insetX = m.cellW * 0.15;
-    const insetY = m.cellH * 0.19;
+    const insetX = m.cellW * (stage ? 0.135 : 0.15);
+    const insetY = m.cellH * (stage ? 0.16 : 0.19);
     const innerW = Math.max(10, m.cellW - insetX * 2);
-    const innerH = Math.max(10, m.cellH - insetY * 2);
+    const innerH = Math.max(10, m.cellH - insetY * 2 - (stage ? (m.cellH >= 60 ? 12 : 5) : 0));
     const stepX = innerW / (safeCols - 1);
     const stepY = innerH / (safeRows - 1);
-    const sqSize = Math.max(5.5, Math.min(stepX, stepY) * 0.52);
+    const sqSize = stage ? Math.min(stepX * 0.68, stepY * 0.68, m.cellW * 0.15)
+      : Math.max(5.5, Math.min(stepX, stepY) * 0.52);
 
     for (let k = 0; k < keyCount; k++) {
       const col = k % cols;
@@ -218,7 +262,7 @@ export function renderPracticeStrip(canvas, {
           ctx.fillStyle = rgba(rgb, 0.26);
           ctx.fill();
         }
-        ctx.fillStyle = rgba(rgb, isPast ? 0.35 : 0.96);
+        ctx.fillStyle = stage && isTarget ? '#ffffff' : rgba(rgb, isPast ? 0.49 : 1);
         if (isTarget && kShape === 'circle') {
           ctx.beginPath();
           ctx.arc(gx, gy, sqSize * 0.54, 0, Math.PI * 2);
@@ -244,17 +288,31 @@ export function renderPracticeStrip(canvas, {
         }
       } else {
         ctx.beginPath();
-        ctx.arc(gx, gy, 1.5, 0, Math.PI * 2);
+        ctx.arc(gx, gy, stage ? Math.min(1.6, sqSize * 0.23) : 1.5, 0, Math.PI * 2);
         ctx.fillStyle = isPast
           ? 'rgba(148, 163, 184, 0.24)'
-          : (maskKeys ? 'rgba(148, 163, 184, 0.32)' : 'rgba(148, 163, 184, 0.52)');
+          : (maskKeys ? 'rgba(148, 163, 184, 0.32)' : 'rgba(148, 163, 184, 0.65)');
         ctx.fill();
       }
       ctx.restore();
     }
 
     // Sustain indicator bar + duration badge
-    if (frame.isHeld && !maskKeys) {
+    if (stage && frame.isHeld) {
+      const showTime = m.cellH >= 60;
+      const w = m.cellW - 10 - (showTime ? 31 : 0);
+      const barY = y + m.cellH - (showTime ? 9 : 5);
+      ctx.fillStyle = '#354762';
+      ctx.fillRect(x + 5, barY, w, 3);
+      ctx.fillStyle = isPast ? '#8498b5' : '#fde68a';
+      ctx.fillRect(x + 5, barY, w * Math.min(1, Math.max(0.22, frame.maxDurationMs / 1800)), 3);
+      if (showTime) {
+        ctx.font = '600 9px "JetBrains Mono", monospace';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${(frame.maxDurationMs / 1000).toFixed(2)}s`, x + m.cellW - 4, barY + 1, 29);
+      }
+    } else if (frame.isHeld && !maskKeys) {
       ctx.save();
       const col = isPast ? 'rgba(148, 163, 184, 0.45)' : rgba(rgb, 0.95);
       const durRatio = Math.min(1, Math.max(0.22, (frame.maxDurationMs || 400) / 1800));
@@ -275,14 +333,15 @@ export function renderPracticeStrip(canvas, {
 
     // Timestamp under card
     ctx.save();
-    ctx.fillStyle = isTarget ? '#f8fafc' : (isPast ? 'rgba(148, 163, 184, 0.46)' : 'rgba(148, 163, 184, 0.82)');
-    ctx.font = `${isTarget ? '600 ' : ''}10.5px "JetBrains Mono", system-ui, sans-serif`;
+    ctx.fillStyle = isTarget ? '#f8fafc' : (isPast ? '#8599b6' : '#d1e1f5');
+    ctx.font = `${isTarget ? '600 ' : ''}${stage && m.cellW < 60 ? 9 : 10.5}px "JetBrains Mono", system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText(`${(frame.time / 1000).toFixed(2)}s`, x + m.cellW / 2, y + m.cellH + 3);
+    const dense = stage && (frame.time - frames[fi - 1]?.time < 10 || frames[fi + 1]?.time - frame.time < 10);
+    ctx.fillText(`${(frame.time / 1000).toFixed(dense ? 3 : 2)}s`, x + m.cellW / 2, y + m.cellH + 3, m.cellW);
     ctx.restore();
 
-    rects.push({ fi, x, y, w: m.cellW, h: m.cellH + LABEL_H });
+    rects.push({ fi, x, y, w: m.cellW, h: m.cellH + (m.labelH ?? LABEL_H) });
   }
 
   // Render strike sparks / shockwaves
