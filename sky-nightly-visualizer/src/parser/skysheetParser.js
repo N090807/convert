@@ -87,7 +87,7 @@ export function parseSkysheet(raw) {
 
   const rootPitch = (typeof song.pitch === 'string' && PITCH_OFFSETS[song.pitch] !== undefined)
     ? song.pitch
-    : 'C';
+    : Object.keys(PITCH_OFFSETS).find(key => PITCH_OFFSETS[key] === song.pitchLevel) ?? 'C';
   const bpm = Number(song.bpm) > 0 ? Number(song.bpm) : 220;
   const reverb = Boolean(song.reverb);
   const name = song.name || 'Untitled Skysheet';
@@ -253,7 +253,9 @@ export function parseSkysheet(raw) {
   }
 
   // Compute aligned column timeline using earliest note time (fixes unsorted songNotes bug)
-  const startOffsetMs = Number.isFinite(minNoteTime) ? minNoteTime : 100;
+  const grid = bpm === 60000 && song.data?.recordedGrid;
+  const startOffsetMs = Number.isFinite(minNoteTime) ? minNoteTime
+    : Number.isFinite(grid?.origin) ? grid.origin : 100;
   const { colTimes } = buildColumnTimeline(song, bpm, startOffsetMs);
 
   // Attach exact durations from hybrid v5 tracks[tIdx].notes ([col, midi] or [col, midi, durCols])
@@ -356,13 +358,15 @@ export function parseSkysheet(raw) {
         const durMs = Math.max(baseBeatMs * 0.5, endT - startT);
         const keyIdx = midiToSkyKey(midi, baseMidi, effSemitone, keySemitones);
 
+        const residual = grid?.residuals?.[tIdx]?.[i];
+        const durationMs = grid ? (residual?.[1] ?? (entry.length < 3 ? 0 : durMs)) : durMs;
         notes.push({
-          time: Math.round(startT),
+          time: grid ? startT + (residual?.[0] ?? 0) : Math.round(startT),
           layer: tIdx,
           key: keyIdx,
           durationCols: durCols,
-          durationMs: durMs,
-          isHeld: durCols >= 2 || durMs >= MIN_HELD_DURATION_MS
+          durationMs,
+          isHeld: (!grid && durCols >= 2) || durationMs >= MIN_HELD_DURATION_MS
         });
       }
     }
