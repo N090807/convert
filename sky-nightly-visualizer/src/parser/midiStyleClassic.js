@@ -82,6 +82,7 @@ function buildAdaptiveGridClassic(notes, dominantBpm, tolMs = 18.0, minSubstepMs
       colTimesMs: [0, beatMs],
       quantizedNotes: [],
       medianErrorMs: 0,
+      maxErrorMs: 0,
       p95ErrorMs: 0
     };
   }
@@ -207,6 +208,7 @@ function buildAdaptiveGridClassic(notes, dominantBpm, tolMs = 18.0, minSubstepMs
     colTimesMs,
     quantizedNotes,
     medianErrorMs,
+    maxErrorMs: Math.round((errors.at(-1) ?? 0) * 10) / 10,
     p95ErrorMs
   };
 }
@@ -1087,7 +1089,7 @@ export function convertMidiClassicWithReport(arrayBuffer, fileName = 'MIDI Song'
     heldNoteCount,
     columnCount: song.columnTempos.length,
     inScalePct,
-    maxErrorMs: grid.p95ErrorMs,
+    maxErrorMs: grid.maxErrorMs,
     medianErrorMs: grid.medianErrorMs,
     p95ErrorMs: grid.p95ErrorMs,
     phraseOctaveShifts,
@@ -1107,7 +1109,8 @@ export function convertMidiClassicWithReport(arrayBuffer, fileName = 'MIDI Song'
     missedMelodyRecovered: options.auditStats?.missedMelodyRecovered || 0,
     invariantsPassed: invReport.invariantsPassed,
     invariantsTotal: invReport.invariantsTotal,
-    invariantOk: song.songNotes.length === noteCount && song.columns.length === song.columnTempos.length
+    invariantErrors: invReport.errors,
+    invariantOk: invReport.ok && invReport.invariantsPassed === invReport.invariantsTotal
   };
 
   return { skysheetJson, report };
