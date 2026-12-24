@@ -4,6 +4,7 @@
  */
 
 export default {
+  "toast.libraryFailed": "无法保存到曲库 · {msg}",
   "meta.description": "适用于光·遇 (Sky: Children of the Light) 的乐谱播放、MIDI 转换、练习与编曲工具。",
   "lang.auto": "自动 ({name})",
   "common.close": "关闭",

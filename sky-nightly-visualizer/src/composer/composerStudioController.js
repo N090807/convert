@@ -1224,7 +1224,7 @@ export class ComposerStudioController {
     );
     const baseName = sanitizeExportBaseName(docName, 'skysheet');
     this.close({ applied: true });
-    await this.actions.loadSkysheetData(hybrid, `${baseName}.json`, { silentToast: true });
+    if (!await this.actions.loadSkysheetData(hybrid, `${baseName}.json`, { silentToast: true })) return;
     showToast(`Đã áp dụng thay đổi sheet: ${docName}`, { type: 'success' });
   }
 

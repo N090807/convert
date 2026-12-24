@@ -256,7 +256,7 @@ export class SheetRecorder {
     }
 
     const fileName = `${title} - ${instName}.json`;
-    await this.actions.loadSkysheetData(hybridJson, fileName, { silentToast: true });
+    if (!await this.actions.loadSkysheetData(hybridJson, fileName, { silentToast: true })) return;
     const heldSuffix = stats.heldCount > 0 ? ` · ${stats.heldCount} nốt ngân` : '';
     showToast(
       `Đã ghi thành sheet (${stats.noteCount} nốt${heldSuffix}) · Bấm Phát để nghe hoặc Chỉnh sửa`,

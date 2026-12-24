@@ -656,86 +656,45 @@ function writeSingleEntryInTx(metaStore, payloadStore, entry, onDone) {
     if (hasIncomingPayload || (prev && (prev.rawJson || prev.midiVariants))) {
       const pGet = payloadStore.get(entry.id);
       pGet.onsuccess = () => finalizePut(pGet.result || null);
-      pGet.onerror = () => finalizePut(null);
     } else {
       finalizePut(null);
     }
   };
-  getReq.onerror = () => {
-    const normalizedMeta = normalizeLibraryMetaRecord(entry);
-    metaStore.put(normalizedMeta);
-    if (entry.rawJson !== undefined || entry.midiVariants !== undefined || entry.lyrics !== undefined) {
-      payloadStore.put({
-        id: entry.id,
-        rawJson: entry.rawJson || null,
-        midiVariants: entry.midiVariants && typeof entry.midiVariants === 'object' ? entry.midiVariants : null,
-        lyrics: Array.isArray(entry.lyrics) ? entry.lyrics : []
-      });
-    }
-    onDone?.(normalizedMeta);
-  };
+  // Failed reads must abort the transaction. Never substitute an empty payload.
 }
 
 export async function saveSongToLibrary(entry) {
-  if (!entry || !entry.id) return null;
-  if (typeof indexedDB === 'undefined') {
-    return normalizeLibraryMetaRecord(entry);
-  }
-  try {
-    const db = await openLibraryDb();
-    let savedMeta = null;
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction([IDB_LIB_STORE, IDB_LIB_PAYLOAD_STORE], 'readwrite');
-      const metaStore = tx.objectStore(IDB_LIB_STORE);
-      const payloadStore = tx.objectStore(IDB_LIB_PAYLOAD_STORE);
-      writeSingleEntryInTx(metaStore, payloadStore, entry, (meta) => {
-        savedMeta = meta;
-      });
-      tx.oncomplete = () => {
-        db.close();
-        resolve(true);
-      };
-      tx.onerror = () => {
-        db.close();
-        reject(tx.error);
-      };
-    });
-    return savedMeta || normalizeLibraryMetaRecord(entry);
-  } catch (_) {
-    return normalizeLibraryMetaRecord(entry);
-  }
+  if (!entry?.id) throw new TypeError('Library entry requires an id');
+  const [meta] = await saveSongsBatchToLibrary([entry]);
+  return meta;
 }
 
 export async function saveSongsBatchToLibrary(entries) {
-  const validEntries = Array.isArray(entries) ? entries.filter((e) => e && e.id) : [];
-  if (validEntries.length === 0) return [];
-  if (typeof indexedDB === 'undefined') {
-    return validEntries.map((e) => normalizeLibraryMetaRecord(e));
+  if (!Array.isArray(entries) || entries.some(e => !e?.id)) {
+    throw new TypeError('Invalid library entries');
   }
+  if (!entries.length) return [];
+  const db = await openLibraryDb();
   try {
-    const db = await openLibraryDb();
-    const results = new Array(validEntries.length);
-    await new Promise((resolve, reject) => {
+    return await new Promise((resolve, reject) => {
       const tx = db.transaction([IDB_LIB_STORE, IDB_LIB_PAYLOAD_STORE], 'readwrite');
-      const metaStore = tx.objectStore(IDB_LIB_STORE);
-      const payloadStore = tx.objectStore(IDB_LIB_PAYLOAD_STORE);
-      validEntries.forEach((entry, idx) => {
-        writeSingleEntryInTx(metaStore, payloadStore, entry, (meta) => {
-          results[idx] = meta;
+      const results = new Array(entries.length);
+      tx.oncomplete = () => resolve(results);
+      tx.onerror = event => reject(event.target?.error || tx.error || new Error('Library write failed'));
+      tx.onabort = () => reject(tx.error || new DOMException('Library write aborted', 'AbortError'));
+      try {
+        const meta = tx.objectStore(IDB_LIB_STORE);
+        const payload = tx.objectStore(IDB_LIB_PAYLOAD_STORE);
+        entries.forEach((entry, i) => {
+          writeSingleEntryInTx(meta, payload, entry, saved => { results[i] = saved; });
         });
-      });
-      tx.oncomplete = () => {
-        db.close();
-        resolve(true);
-      };
-      tx.onerror = () => {
-        db.close();
-        reject(tx.error);
-      };
+      } catch (error) {
+        tx.abort();
+        reject(error);
+      }
     });
-    return results.filter(Boolean);
-  } catch (_) {
-    return validEntries.map((e) => normalizeLibraryMetaRecord(e));
+  } finally {
+    db.close();
   }
 }
 

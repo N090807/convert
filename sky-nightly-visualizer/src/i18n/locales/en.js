@@ -4,6 +4,7 @@
  */
 
 export default {
+  "toast.libraryFailed": "Could not save to the library · {msg}",
   "meta.description": "Skysheet player, MIDI converter, practice mode, and composer for Sky: Children of the Light.",
   "lang.auto": "Auto ({name})",
   "common.close": "Close",

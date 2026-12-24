@@ -4,6 +4,7 @@
  */
 
 export default {
+  "toast.libraryFailed": "Không thể lưu vào thư viện · {msg}",
   "meta.description": "Trình phát Skysheet, chuyển đổi MIDI, luyện tập và soạn nhạc cho Sky: Children of the Light.",
   "lang.auto": "Tự động ({name})",
   "common.close": "Đóng",

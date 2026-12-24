@@ -4,6 +4,7 @@
  */
 
 export default {
+  "toast.libraryFailed": "라이브러리에 저장할 수 없습니다 · {msg}",
   "meta.description": "Sky: 빛의 아이들용 악보 재생, MIDI 변환, 연습 및 작곡 도구.",
   "lang.auto": "자동 ({name})",
   "common.close": "닫기",

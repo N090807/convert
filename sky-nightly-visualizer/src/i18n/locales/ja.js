@@ -4,6 +4,7 @@
  */
 
 export default {
+  "toast.libraryFailed": "ライブラリに保存できませんでした · {msg}",
   "meta.description": "Sky: 星を紡ぐ子どもたち向けの楽譜再生・MIDI変換・練習・作曲ツール。",
   "lang.auto": "自動 ({name})",
   "common.close": "閉じる",

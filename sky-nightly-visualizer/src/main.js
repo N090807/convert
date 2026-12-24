@@ -1121,6 +1121,11 @@ async function bootstrap() {
       closeLayerInfoPopover();
     },
 
+    libraryError(error) {
+      showToast(t('toast.libraryFailed', { msg: error.message }), { duration: 5000, type: 'error' });
+      return false;
+    },
+
     async renameCurrentSong(newName) {
       const s = store.getState();
       const trimmed = String(newName || '').trim();
@@ -1150,7 +1155,9 @@ async function bootstrap() {
       if (el.ytTitleChip) el.ytTitleChip.textContent = trimmed;
 
       if (playlist) {
-        await playlist.renameCurrentSong(trimmed, s.rawJson, s.midiVariants);
+        try {
+          await playlist.renameCurrentSong(trimmed, s.rawJson, s.midiVariants);
+        } catch (err) { return actions.libraryError(err); }
       }
       store.emit('playback:state', { isPlaying: engine.isPlaying });
       showToast(t('toast.renamed', { name: trimmed }), { type: 'success', duration: 2000 });
@@ -1350,6 +1357,7 @@ async function bootstrap() {
           compareWavActive: false
         });
 
+        let saveError;
         if (!opts.skipLibrarySave && playlist && sourceLabel !== 'default') {
           await playlist.addOrUpdateSong({
             name: parsed.name,
@@ -1358,6 +1366,9 @@ async function bootstrap() {
             lyrics: store.getState().lyrics,
             midiVariants,
             activeMidiStyle
+          }).catch(err => {
+            saveError = err;
+            store.setState({ currentSongId: null });
           });
         }
 
@@ -1383,9 +1394,12 @@ async function bootstrap() {
             if (fetchProg) fetchProg.fail();
           }
         }
+        if (saveError) return actions.libraryError(saveError);
+        return true;
       } catch (err) {
         reportRuntimeError('loadSkysheetData', err);
         showToast(t('toast.readError', { source: sourceLabel ? ` (${sourceLabel})` : '', msg: err.message }), { duration: 4000, type: 'error' });
+        return false;
       }
     },
 
@@ -1480,7 +1494,9 @@ async function bootstrap() {
       el.mergedView?.classList.toggle('hidden', activeVm !== 'merged');
 
       if (playlist) {
-        await playlist.updateCurrentSongMidiStyle(nextStyle, nextRawJson, parsed.name);
+        try {
+          await playlist.updateCurrentSongMidiStyle(nextStyle, nextRawJson, parsed.name);
+        } catch (err) { actions.libraryError(err); silentToast = true; }
       }
 
       if (typeof location !== 'undefined' && location.protocol !== 'file:') {
@@ -1552,12 +1568,12 @@ async function bootstrap() {
           });
           if (loadImmediately) {
             update(98, 'Đang mở bản nhạc');
-            await actions.loadSkysheetData(jsonObj, file.name, {
+            if (!await actions.loadSkysheetData(jsonObj, file.name, {
               lazyMidiBuffer: arr,
               lazyMidiName: file.name,
               midiVariants,
               activeMidiStyle
-            });
+            })) return false;
           } else if (batchCollector) {
             const parsed = parseSkysheet(jsonObj);
             batchCollector.push({
@@ -1594,7 +1610,7 @@ async function bootstrap() {
         update(90, 'Đang dựng bản nhạc');
         await yieldToMain();
         if (loadImmediately) {
-          await actions.loadSkysheetData(data, file.name);
+          if (!await actions.loadSkysheetData(data, file.name)) return false;
         } else if (batchCollector) {
           const parsed = parseSkysheet(data);
           batchCollector.push({ name: parsed.name, fileName: file.name, rawJson: data });
@@ -1661,7 +1677,11 @@ async function bootstrap() {
             if (batchHandle) {
               batchHandle.update(Math.round((i / musicFiles.length) * 100), `${i + 1}/${musicFiles.length} · ${file.name}`);
             }
-            await actions.handleSingleMusicFile(file, !loadedFirstSong, subReporter, pendingLibraryEntries);
+            const result = await actions.handleSingleMusicFile(file, !loadedFirstSong, subReporter, pendingLibraryEntries);
+            if (result === false) {
+              batchHandle?.fail();
+              return;
+            }
             loadedFirstSong = true;
             addedCount++;
           } catch (err) {
@@ -1676,7 +1696,7 @@ async function bootstrap() {
         if (batchHandle) batchHandle.done();
       } catch (err) {
         if (batchHandle) batchHandle.fail();
-        throw err;
+        return actions.libraryError(err);
       }
 
       if (addedCount > 1) {
