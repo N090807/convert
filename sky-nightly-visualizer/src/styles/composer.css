@@ -104,14 +104,15 @@ body.composer-active .controls-dock {
 .composer-toolbar {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: thin;
+  scrollbar-color: #52708e transparent;
   overscroll-behavior-x: contain;
-  padding: 6px 11px;
+  padding: 6px 8px;
   border-radius: var(--radius);
-  background: var(--bg-card);
+  background: rgba(12, 21, 41, 0.88);
   border: 1px solid var(--border-subtle);
   backdrop-filter: blur(var(--card-blur, 12px));
   flex-shrink: 0;
@@ -151,11 +152,18 @@ body.composer-active .controls-dock {
   flex-wrap: nowrap;
 }
 
+.composer-toolbar .composer-seg button {
+  padding-inline: 6px;
+}
+.composer-toolbar-group > button:not(.mini-btn) {
+  padding-inline: 8px;
+}
+
 .composer-toolbar-sep {
   width: 1px;
   height: 20px;
   background: var(--border-subtle);
-  margin: 0 2px;
+  margin: 0 1px;
 }
 
 .composer-seg {
@@ -732,15 +740,13 @@ body.composer-active .controls-dock {
     white-space: nowrap;
   }
   .composer-topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     gap: 5px;
     padding: 5px 8px;
   }
   .composer-meta-group {
     display: contents;
-  }
-  .composer-topbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
   }
   #composerViewToggleGroup {
     grid-column: 1 / 3;
